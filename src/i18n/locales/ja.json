@@ -12354,6 +12354,8 @@
       "visualUnavailable": "Visual regression is unavailable; check the browser rendering backend",
       "baselineAccepted": "Current visuals accepted as the baseline",
       "baselineFailed": "Failed to accept the visual baseline",
+      "checkBaseline": "ベースラインを確認",
+      "baselineUnconfirmed": "ベースラインの変更を確認できていません。現在のベースラインを確認するか、レビューをやり直してください。",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "シナリオのビューポートと静的チェックに合格",
       "visualNeedsBaseline": "Differences found or no baseline exists",

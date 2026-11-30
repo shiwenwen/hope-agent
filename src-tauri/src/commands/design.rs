@@ -10,7 +10,8 @@ use ha_core::session::SessionMeta;
 use ha_design::design::extract::Direction;
 use ha_design::design::quality::{ComponentPreviewUnavailable, StaleReviewedScenarios};
 use ha_design::design::quality_store::{
-    ReviewUnavailable, StaleBaselineRevision, StaleReviewedArtifact,
+    BaselineNotPublished, BaselineState, ReviewUnavailable, StaleBaselineRevision,
+    StaleReviewedArtifact,
 };
 use ha_design::design::service::BindingSyncReport;
 use ha_design::design::service::{
@@ -384,7 +385,21 @@ fn visual_review_error(error: anyhow::Error) -> CmdError {
     if error.is::<ReviewUnavailable>() {
         return CmdError::msg(ReviewUnavailable::CODE);
     }
+    if error.is::<BaselineNotPublished>() {
+        return CmdError::msg(BaselineNotPublished::CODE);
+    }
     error.into()
+}
+
+#[tauri::command]
+pub async fn get_design_visual_baseline_cmd(
+    artifact_id: String,
+) -> Result<BaselineState, CmdError> {
+    ha_core::blocking::run_blocking(move || {
+        ha_design::design::quality_store::baseline_state(&artifact_id)
+    })
+    .await
+    .map_err(Into::into)
 }
 
 #[tauri::command]

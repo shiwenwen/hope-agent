@@ -12354,6 +12354,8 @@
       "visualUnavailable": "视觉回归不可用，请检查浏览器渲染后端",
       "baselineAccepted": "已接受当前画面为视觉基线",
       "baselineFailed": "接受视觉基线失败",
+      "checkBaseline": "核對基準",
+      "baselineUnconfirmed": "基準變更尚未確認。請核對目前的基準或重新審查。",
       "visualTitle": "确定性视觉回归",
       "visualPassed": "場景視口與靜態檢查皆通過",
       "visualNeedsBaseline": "存在差异或尚未建立基线",

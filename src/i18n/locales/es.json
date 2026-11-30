@@ -12354,6 +12354,8 @@
       "visualUnavailable": "Visual regression is unavailable; check the browser rendering backend",
       "baselineAccepted": "Current visuals accepted as the baseline",
       "baselineFailed": "Failed to accept the visual baseline",
+      "checkBaseline": "Comprobar referencia",
+      "baselineUnconfirmed": "El cambio de referencia aún no está confirmado. Comprueba la referencia actual o repite la revisión.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Vistas de escenarios y comprobaciones estáticas superadas",
       "visualNeedsBaseline": "Differences found or no baseline exists",

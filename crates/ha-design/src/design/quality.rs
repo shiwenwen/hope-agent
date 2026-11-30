@@ -109,6 +109,8 @@ pub struct AcceptBaselineInput {
     pub expected_artifact_hash: String,
     pub review_id: String,
     #[serde(default)]
+    pub operation_id: Option<String>,
+    #[serde(default)]
     pub expected_baseline_revision: Option<String>,
     #[serde(default)]
     pub expected_scenarios_hash: Option<String>,
@@ -829,7 +831,10 @@ pub async fn run(artifact_id: &str) -> Result<QualityRun> {
 
 /// 显式 owner 操作：以期望源码哈希防止把陈旧画面接受为当前基线。
 pub async fn accept(input: AcceptBaselineInput) -> Result<QualityManifest> {
-    ha_core::blocking::run_blocking(move || accept_review(input)).await
+    ha_core::blocking::run_blocking(move || {
+        super::quality_store::classify_baseline_write(accept_review(input))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -1087,6 +1092,7 @@ mod tests {
             artifact_id: artifact.id.clone(),
             review_id: before.review_id.clone(),
             expected_baseline_revision: before.baseline_revision.clone(),
+            operation_id: None,
             expected_artifact_hash: before.artifact_hash.clone(),
             expected_scenarios_hash: Some(before.scenarios_hash.clone()),
         })
@@ -1099,6 +1105,7 @@ mod tests {
             artifact_id: artifact.id.clone(),
             review_id: before.review_id.clone(),
             expected_baseline_revision: before.baseline_revision.clone(),
+            operation_id: None,
             expected_artifact_hash: before.artifact_hash.clone(),
             expected_scenarios_hash: Some(before.scenarios_hash.clone()),
         })
@@ -1135,6 +1142,7 @@ mod tests {
             expected_artifact_hash: repeated.artifact_hash.clone(),
             expected_scenarios_hash: Some(repeated.scenarios_hash.clone()),
             expected_baseline_revision: repeated.baseline_revision.clone(),
+            operation_id: None,
         })
         .await
         .unwrap();
@@ -1142,6 +1150,7 @@ mod tests {
             artifact_id: artifact.id.clone(),
             revision_id: accepted.revision_id.clone().unwrap(),
             expected_revision_id: second.revision_id.unwrap(),
+            operation_id: None,
         };
         let restored = super::super::quality_store::restore(restore_input).unwrap();
         assert_eq!(
@@ -1180,6 +1189,7 @@ mod tests {
             artifact_id: artifact.id.clone(),
             review_id: before.review_id.clone(),
             expected_baseline_revision: before.baseline_revision.clone(),
+            operation_id: None,
             expected_artifact_hash: before.artifact_hash,
             expected_scenarios_hash: Some(before.scenarios_hash)
         })

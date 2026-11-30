@@ -18,7 +18,7 @@ use ha_core::session::SessionMeta;
 use ha_design::design::extract::Direction;
 use ha_design::design::quality::{ComponentPreviewUnavailable, StaleReviewedScenarios};
 use ha_design::design::quality_store::{
-    ReviewUnavailable, StaleBaselineRevision, StaleReviewedArtifact,
+    BaselineNotPublished, ReviewUnavailable, StaleBaselineRevision, StaleReviewedArtifact,
 };
 use ha_design::design::service::{
     self, BindingSyncReport, CreateArtifactInput, CreateProjectInput, ElementPatch,
@@ -1044,7 +1044,27 @@ fn visual_review_error(error: anyhow::Error) -> AppError {
     if error.is::<ReviewUnavailable>() {
         return AppError::conflict_with_code(ReviewUnavailable::CODE, error.to_string());
     }
+    if error.is::<BaselineNotPublished>() {
+        return AppError {
+            code: Some(BaselineNotPublished::CODE),
+            ..AppError::internal(format!("{error:#}"))
+        };
+    }
     error.into()
+}
+
+pub async fn get_visual_baseline(
+    Path(id): Path<String>,
+) -> Result<impl axum::response::IntoResponse, AppError> {
+    validate_id(&id)?;
+    let state = ha_core::blocking::run_blocking(move || {
+        ha_design::design::quality_store::baseline_state(&id)
+    })
+    .await?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(state),
+    ))
 }
 
 pub async fn accept_visual_baseline(

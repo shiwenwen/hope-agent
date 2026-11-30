@@ -16,6 +16,8 @@ import type { DesignBaselineRevision, DesignQualityRun } from "@/types/design"
 
 type Finding = { lens: string; severity: string; message: string }
 type BaselineState = { revisionId: string | null; revisions: DesignBaselineRevision[] }
+type BaselineWrite = { id: string; previousRevision: string | null; restoring: boolean }
+type BaselineReadback = BaselineState & { artifactId: string; operationId: string | null }
 type Diff = DesignQualityRun["diffs"][number]
 type BaselineStatus =
   | "current"
@@ -25,6 +27,7 @@ type BaselineStatus =
   | "staleArtifact"
   | "componentUnavailable"
 
+const BASELINE_NOT_PUBLISHED = "design_baseline_not_published"
 const BASELINE_REVISION_CONFLICT = "design_baseline_revision_conflict"
 const REVIEWED_SCENARIOS_CONFLICT = "design_reviewed_scenarios_conflict"
 const REVIEWED_ARTIFACT_CONFLICT = "design_reviewed_artifact_conflict"
@@ -62,6 +65,7 @@ export function DesignQualityReview({
   const [selected, setSelected] = useState<number | null>(null)
   const [baseline, setBaseline] = useState<BaselineState>({ revisionId: null, revisions: [] })
   const [baselineStatus, setBaselineStatus] = useState<BaselineStatus>("current")
+  const [pendingCheck, setPendingCheck] = useState<BaselineWrite | null>(null)
   const [reviewUnavailable, setReviewUnavailable] = useState(false)
   const markReviewUnavailable = useCallback(() => setReviewUnavailable(true), [])
   const conflictMessage = conflictMessages[baselineStatus]
@@ -70,11 +74,13 @@ export function DesignQualityReview({
     const scope = { transport: tx }
     scopeRef.current = scope
     setLoading(true)
+    setBusy(false)
     setRun(null)
     setFindings(null)
     setError(null)
     setSelected(null)
     setBaselineStatus("current")
+    setPendingCheck(null)
     setReviewUnavailable(false)
     setBaseline({ revisionId: null, revisions: [] })
     void Promise.allSettled([
@@ -114,6 +120,39 @@ export function DesignQualityReview({
     }
   }, [artifactId, tx, attempt])
 
+  const showUpdatedBaseline = (value: BaselineState, restoring: boolean) => {
+    setBaseline(value)
+    setBaselineStatus("updated")
+    toast.success(
+      t(restoring ? "design.review.baselineRestored" : "design.review.baselineAccepted"),
+    )
+  }
+
+  const checkBaseline = async (operation: BaselineWrite) => {
+    const scope = scopeRef.current
+    const isCurrent = () => scopeRef.current === scope && getTransport() === tx
+    if (!scope || !isCurrent()) return
+    try {
+      const value = await tx.call<BaselineReadback>("get_design_visual_baseline_cmd", {
+        artifactId,
+      })
+      if (!isCurrent() || value.artifactId !== artifactId) return
+      if (value.revisionId && value.revisionId !== operation.previousRevision) {
+        setPendingCheck(null)
+        if (value.operationId === operation.id) {
+          showUpdatedBaseline(value, operation.restoring)
+        } else {
+          setBaselineStatus("stale")
+        }
+      }
+      // An unchanged revision can still be followed by the in-flight write.
+    } catch {
+      // Keep the screenshots and allow another read without submitting again.
+    } finally {
+      if (isCurrent()) setBusy(false)
+    }
+  }
+
   const mutate = async (revisionId?: string) => {
     const scope = scopeRef.current
     if (
@@ -121,6 +160,7 @@ export function DesignQualityReview({
       !scope ||
       scope.transport !== tx ||
       busy ||
+      pendingCheck ||
       loading ||
       getTransport() !== tx ||
       baselineStatus === "stale" ||
@@ -128,12 +168,24 @@ export function DesignQualityReview({
     )
       return
     const isCurrent = () => scopeRef.current === scope && getTransport() === tx
+    const operation: BaselineWrite = {
+      id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join(""),
+      previousRevision: revisionId ? baseline.revisionId : run.baselineRevision,
+      restoring: Boolean(revisionId),
+    }
     setBusy(true)
     try {
       const value = revisionId
         ? await tx.call<BaselineState>("restore_design_visual_baseline_cmd", {
             artifactId,
-            input: { artifactId, revisionId, expectedRevisionId: baseline.revisionId },
+            input: {
+              artifactId,
+              revisionId,
+              expectedRevisionId: operation.previousRevision,
+              operationId: operation.id,
+            },
           })
         : await tx.call<BaselineState>("accept_design_visual_baseline_cmd", {
             input: {
@@ -141,15 +193,12 @@ export function DesignQualityReview({
               reviewId: run.reviewId,
               expectedArtifactHash: run.artifactHash,
               expectedScenariosHash: run.scenariosHash,
-              expectedBaselineRevision: run.baselineRevision,
+              expectedBaselineRevision: operation.previousRevision,
+              operationId: operation.id,
             },
           })
       if (!isCurrent()) return
-      setBaseline(value)
-      setBaselineStatus("updated")
-      toast.success(
-        t(revisionId ? "design.review.baselineRestored" : "design.review.baselineAccepted"),
-      )
+      showUpdatedBaseline(value, operation.restoring)
     } catch (e) {
       if (!isCurrent()) return
       const code = errorCode(e)
@@ -174,7 +223,12 @@ export function DesignQualityReview({
         return
       }
       logger.warn("design", "DesignQualityReview::baseline", "baseline operation failed", e)
-      toast.error(t("design.review.baselineFailed"))
+      if (code === BASELINE_NOT_PUBLISHED) {
+        toast.error(t("design.review.baselineFailed"))
+        return
+      }
+      setPendingCheck(operation)
+      await checkBaseline(operation)
     } finally {
       if (isCurrent()) setBusy(false)
     }
@@ -270,6 +324,7 @@ export function DesignQualityReview({
                 disabled={
                   busy ||
                   loading ||
+                  pendingCheck !== null ||
                   baselineStatus !== "current" ||
                   reviewUnavailable ||
                   !run.reviewId
@@ -278,8 +333,26 @@ export function DesignQualityReview({
               >
                 {t("design.review.acceptBaseline")}
               </Button>
+              {pendingCheck && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true)
+                    void checkBaseline(pendingCheck)
+                  }}
+                >
+                  {t("design.review.checkBaseline")}
+                </Button>
+              )}
               {rerunButton}
             </div>
+            {pendingCheck && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {t("design.review.baselineUnconfirmed")}
+              </p>
+            )}
             {conflictMessage && (
               <p role="alert" className="text-sm text-destructive">
                 {t(conflictMessage)}
@@ -308,7 +381,12 @@ export function DesignQualityReview({
                       size="sm"
                       variant="ghost"
                       className="mr-1 text-xs"
-                      disabled={busy || baselineStatus === "stale" || !baseline.revisionId}
+                      disabled={
+                        busy ||
+                        pendingCheck !== null ||
+                        baselineStatus === "stale" ||
+                        !baseline.revisionId
+                      }
                       onClick={() => void mutate(r.id)}
                     >
                       {t("design.review.restoreBaseline", "恢复基线")} ·{" "}

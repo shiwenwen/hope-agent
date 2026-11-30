@@ -3442,7 +3442,7 @@ fn build_router_with_cors(
         )
         .route(
             "/design/artifacts/{id}/visual-baseline",
-            post(routes::design::accept_visual_baseline),
+            get(routes::design::get_visual_baseline).post(routes::design::accept_visual_baseline),
         )
         .route(
             "/design/artifacts/{id}/quality-image",

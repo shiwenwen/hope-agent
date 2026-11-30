@@ -107,6 +107,7 @@ it("loads a selected pair on demand and accepts its saved receipt without recapt
       expectedArtifactHash: "source",
       expectedScenariosHash: "scenes",
       expectedBaselineRevision: "R1",
+      operationId: expect.stringMatching(/^[a-f0-9]{32}$/),
     },
   })
   expect(
@@ -117,7 +118,12 @@ it("loads a selected pair on demand and accepts its saved receipt without recapt
   await waitFor(() =>
     expect(call).toHaveBeenCalledWith("restore_design_visual_baseline_cmd", {
       artifactId: "A",
-      input: { artifactId: "A", revisionId: "R1", expectedRevisionId: "R2" },
+      input: {
+        artifactId: "A",
+        revisionId: "R1",
+        expectedRevisionId: "R2",
+        operationId: expect.stringMatching(/^[a-f0-9]{32}$/),
+      },
     }),
   )
 })
@@ -227,15 +233,16 @@ it.each([
         expectedArtifactHash: nextRun.artifactHash,
         expectedScenariosHash: nextRun.scenariosHash,
         expectedBaselineRevision: "R1",
+        operationId: expect.stringMatching(/^[a-f0-9]{32}$/),
       },
     })
   },
 )
 
-it("keeps the generic failure and allows retry for an unrelated error", async () => {
+it("allows retry when the server confirms the write did not publish", async () => {
   call.mockImplementation((cmd, args) =>
     cmd === "accept_design_visual_baseline_cmd"
-      ? Promise.reject(new Error("disk error"))
+      ? Promise.reject({ code: "design_baseline_not_published" })
       : fixture(cmd, args),
   )
   render(<DesignQualityReview artifactId="A" onClose={vi.fn()} />)
@@ -244,6 +251,73 @@ it("keeps the generic failure and allows retry for an unrelated error", async ()
   await waitFor(() => expect(error).toHaveBeenCalledWith("design.review.baselineFailed"))
   expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   expect(screen.getByRole("button", { name: "design.review.acceptBaseline" })).toBeEnabled()
+})
+
+it.each([
+  ["accept_design_visual_baseline_cmd", "design.review.acceptBaseline", "baselineAccepted"],
+  ["restore_design_visual_baseline_cmd", /恢复基线/, "baselineRestored"],
+])(
+  "confirms the exact active write after a lost response from %s",
+  async (command, button, key) => {
+    const earlier = { ...run.baselineRevisions[0], id: "R0" }
+    let operationId: string | undefined
+    call.mockImplementation((cmd, args) => {
+      if (cmd === "run_design_visual_regression_cmd")
+        return Promise.resolve({ ...run, baselineRevisions: [earlier, ...run.baselineRevisions] })
+      if (cmd === command) {
+        operationId = (args.input as { operationId: string }).operationId
+        return Promise.reject(new TypeError("connection lost"))
+      }
+      if (cmd === "get_design_visual_baseline_cmd")
+        return Promise.resolve({ ...run, revisionId: "R2", operationId, revisions: [] })
+      return fixture(cmd, args)
+    })
+    render(<DesignQualityReview artifactId="A" onClose={vi.fn()} />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: button }))
+    await waitFor(() => expect(success).toHaveBeenCalledWith(`design.review.${key}`))
+    expect(call).toHaveBeenCalledWith("get_design_visual_baseline_cmd", { artifactId: "A" })
+    expect(call.mock.calls.filter(([cmd]) => cmd === command)).toHaveLength(1)
+    expect(error).not.toHaveBeenCalled()
+  },
+)
+
+it("retains captures and pauses writes until a read can distinguish a concurrent update", async () => {
+  const earlier = { ...run.baselineRevisions[0], id: "R0" }
+  const state = { artifactId: "A", revisionId: "R1", operationId: null, revisions: [] }
+  const read = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(state)
+    .mockResolvedValueOnce({ ...state, revisionId: "other", operationId: "different-operation" })
+  call.mockImplementation((cmd, args) => {
+    if (cmd === "run_design_visual_regression_cmd")
+      return Promise.resolve({ ...run, baselineRevisions: [earlier, ...run.baselineRevisions] })
+    if (cmd === "accept_design_visual_baseline_cmd")
+      return Promise.reject(new TypeError("connection lost"))
+    if (cmd === "get_design_visual_baseline_cmd") return read()
+    return fixture(cmd, args)
+  })
+  render(<DesignQualityReview artifactId="A" onClose={vi.fn()} />)
+  await ready()
+  fireEvent.click(screen.getByRole("button", { name: /Empty/ }))
+  await screen.findByAltText("Empty 本轮截图")
+  fireEvent.click(screen.getByRole("button", { name: "design.review.acceptBaseline" }))
+  const check = await screen.findByRole("button", { name: "design.review.checkBaseline" })
+  await waitFor(() => expect(check).toBeEnabled())
+  expect(screen.getByRole("button", { name: "design.review.acceptBaseline" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: /恢复基线/ })).toBeDisabled()
+  fireEvent.click(check)
+  await waitFor(() => expect(check).toBeEnabled())
+  expect(screen.getByText("design.review.baselineUnconfirmed")).toBeInTheDocument()
+  fireEvent.click(check)
+  expect(await screen.findByRole("alert")).toHaveTextContent("design.review.baselineConflict")
+  expect(screen.getByAltText("Empty 本轮截图")).toBeInTheDocument()
+  expect(success).not.toHaveBeenCalled()
+  expect(error).not.toHaveBeenCalled()
+  expect(
+    call.mock.calls.filter(([cmd]) => cmd === "accept_design_visual_baseline_cmd"),
+  ).toHaveLength(1)
 })
 
 it.each([

@@ -12354,6 +12354,8 @@
       "visualUnavailable": "Visual regression is unavailable; check the browser rendering backend",
       "baselineAccepted": "Current visuals accepted as the baseline",
       "baselineFailed": "Failed to accept the visual baseline",
+      "checkBaseline": "Kiểm tra ảnh chuẩn",
+      "baselineUnconfirmed": "Thay đổi ảnh chuẩn chưa được xác nhận. Hãy kiểm tra ảnh chuẩn hiện tại hoặc chạy lại quy trình xem xét.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Các khung nhìn kịch bản và kiểm tra tĩnh đều đạt",
       "visualNeedsBaseline": "Differences found or no baseline exists",

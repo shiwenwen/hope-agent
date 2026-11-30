@@ -12354,6 +12354,8 @@
       "visualUnavailable": "Visual regression is unavailable; check the browser rendering backend",
       "baselineAccepted": "Current visuals accepted as the baseline",
       "baselineFailed": "Failed to accept the visual baseline",
+      "checkBaseline": "Semak garis dasar",
+      "baselineUnconfirmed": "Perubahan garis dasar belum disahkan. Semak garis dasar semasa atau jalankan semula semakan.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Paparan senario dan semakan statik lulus",
       "visualNeedsBaseline": "Differences found or no baseline exists",

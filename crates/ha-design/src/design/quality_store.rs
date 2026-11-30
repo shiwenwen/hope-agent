@@ -6,13 +6,47 @@ use super::quality::{
 };
 use anyhow::{Context, Result};
 use base64::Engine;
-use ha_core::platform::write_atomic;
+use ha_core::platform::{
+    sync_atomic_write_directory, write_atomic, write_atomic_outcome, AtomicWriteOutcome,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
     path::Path,
 };
+
+#[derive(Debug)]
+pub struct BaselineNotPublished;
+
+impl std::fmt::Display for BaselineNotPublished {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("baseline operation did not publish")
+    }
+}
+
+impl BaselineNotPublished {
+    pub const CODE: &'static str = "design_baseline_not_published";
+}
+
+#[derive(Debug)]
+struct PublicationUncertain;
+
+impl std::fmt::Display for PublicationUncertain {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("quality manifest is visible but its directory sync failed")
+    }
+}
+
+pub(super) fn classify_baseline_write(result: Result<QualityManifest>) -> Result<QualityManifest> {
+    result.map_err(|error| {
+        if error.is::<PublicationUncertain>() {
+            error
+        } else {
+            error.context(BaselineNotPublished)
+        }
+    })
+}
 
 const MAX_REVIEWS: usize = 4;
 const MAX_REVISIONS: usize = 4;
@@ -79,6 +113,8 @@ pub struct BaselineRevision {
     pub id: String,
     pub parent_id: Option<String>,
     pub restored_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<String>,
     pub created_at: String,
     pub baselines: BTreeMap<String, BaselineEntry>,
 }
@@ -103,6 +139,47 @@ pub(super) fn revision_summaries(manifest: &QualityManifest) -> Vec<RevisionSumm
             created_at: r.created_at.clone(),
         })
         .collect()
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaselineState {
+    pub artifact_id: String,
+    pub revision_id: Option<String>,
+    pub operation_id: Option<String>,
+    pub revisions: Vec<RevisionSummary>,
+}
+
+impl From<&QualityManifest> for BaselineState {
+    fn from(manifest: &QualityManifest) -> Self {
+        let active = manifest
+            .revisions
+            .iter()
+            .find(|revision| Some(&revision.id) == manifest.revision_id.as_ref());
+        Self {
+            artifact_id: manifest.artifact_id.clone(),
+            revision_id: manifest.revision_id.clone(),
+            operation_id: active.and_then(|revision| revision.operation_id.clone()),
+            revisions: revision_summaries(manifest),
+        }
+    }
+}
+
+pub fn baseline_state(id: &str) -> Result<BaselineState> {
+    let (artifact, _guard) = locked_artifact(id)?;
+    let dir =
+        ha_core::paths::design_artifact_dir(&artifact.project_id, &artifact.id)?.join("quality");
+    Ok(BaselineState::from(&quality::load_manifest(&dir, id)?))
+}
+
+fn validate_operation_id(id: Option<&str>) -> Result<()> {
+    if let Some(id) = id {
+        anyhow::ensure!(
+            id.len() == 32 && uuid::Uuid::try_parse(id).is_ok(),
+            "invalid baseline operation id"
+        );
+    }
+    Ok(())
 }
 
 pub(super) fn locked_artifact(id: &str) -> Result<(super::db::DesignArtifact, std::fs::File)> {
@@ -217,8 +294,21 @@ pub(super) fn publish(
     manifest: &mut QualityManifest,
     images: &BTreeMap<String, Vec<u8>>,
 ) -> Result<()> {
+    publish_with(dir, manifest, images, write_atomic_outcome)
+}
+
+fn publish_with(
+    dir: &Path,
+    manifest: &mut QualityManifest,
+    images: &BTreeMap<String, Vec<u8>>,
+    replace_manifest: impl FnOnce(&Path, &[u8]) -> AtomicWriteOutcome,
+) -> Result<()> {
     storage_dirs(dir)?;
-    // Remove only images unreferenced by the last durable manifest before staging.
+    // A previous replacement may have been visible while its directory sync failed.
+    // Secure that directory entry before treating old screenshot references as obsolete.
+    if dir.exists() {
+        sync_atomic_write_directory(dir)?;
+    }
     let prior = quality::load_manifest(dir, &manifest.artifact_id)?;
     collect_unreferenced(dir, &references(&prior))?;
     if manifest.reviews.len() > MAX_REVIEWS {
@@ -272,7 +362,18 @@ pub(super) fn publish(
         );
         write_atomic(&dir.join("screenshots").join(format!("{hash}.png")), png)?;
     }
-    write_atomic(&dir.join("manifest.json"), &bytes)?;
+    match replace_manifest(&dir.join("manifest.json"), &bytes) {
+        AtomicWriteOutcome::Durable => {}
+        AtomicWriteOutcome::PublishedButNotDurable(error) => {
+            ha_core::app_warn!(
+                "design",
+                "quality_publish",
+                "quality manifest directory sync failed: {error}"
+            );
+            return Err(anyhow::Error::new(error).context(PublicationUncertain));
+        }
+        AtomicWriteOutcome::NotPublished(error) => return Err(error.into()),
+    }
     // Publication already succeeded. Cleanup failure must not report a failed
     // acceptance after changing the baseline; retry cleanup on the next write.
     if let Err(error) = collect_unreferenced(dir, &refs) {
@@ -289,6 +390,7 @@ fn revision(
     manifest: &mut QualityManifest,
     baselines: BTreeMap<String, BaselineEntry>,
     restored_from: Option<String>,
+    operation_id: Option<String>,
 ) {
     if manifest.revision_id.is_none() && !manifest.baselines.is_empty() {
         let id = uuid::Uuid::new_v4().to_string();
@@ -296,6 +398,7 @@ fn revision(
             id: id.clone(),
             parent_id: None,
             restored_from: None,
+            operation_id: None,
             created_at: chrono::Utc::now().to_rfc3339(),
             baselines: manifest.baselines.clone(),
         });
@@ -306,6 +409,7 @@ fn revision(
         id: id.clone(),
         parent_id: manifest.revision_id.clone(),
         restored_from,
+        operation_id,
         created_at: chrono::Utc::now().to_rfc3339(),
         baselines: baselines.clone(),
     });
@@ -321,6 +425,7 @@ pub(super) fn accept_review_at(
     plan_keys: &BTreeSet<String>,
     require_component_preview_check: bool,
 ) -> Result<QualityManifest> {
+    validate_operation_id(input.operation_id.as_deref())?;
     if input.expected_artifact_hash != actual_hash {
         return Err(StaleReviewedArtifact.into());
     }
@@ -361,7 +466,7 @@ pub(super) fn accept_review_at(
         screenshot(dir, entry)?;
         entry.accepted_at = chrono::Utc::now().to_rfc3339();
     }
-    revision(&mut manifest, baselines, None);
+    revision(&mut manifest, baselines, None, input.operation_id.clone());
     publish(dir, &mut manifest, &BTreeMap::new())?;
     Ok(manifest)
 }
@@ -442,8 +547,11 @@ pub struct RestoreBaselineInput {
     pub artifact_id: String,
     pub revision_id: String,
     pub expected_revision_id: String,
+    #[serde(default)]
+    pub operation_id: Option<String>,
 }
 fn restore_at(dir: &Path, input: &RestoreBaselineInput) -> Result<QualityManifest> {
+    validate_operation_id(input.operation_id.as_deref())?;
     let mut manifest = quality::load_manifest(dir, &input.artifact_id)?;
     if manifest.revision_id.as_deref() != Some(&input.expected_revision_id) {
         return Err(StaleBaselineRevision.into());
@@ -461,15 +569,24 @@ fn restore_at(dir: &Path, input: &RestoreBaselineInput) -> Result<QualityManifes
         screenshot(dir, entry)?;
     }
     let baselines = target.baselines.clone();
-    revision(&mut manifest, baselines, Some(input.revision_id.clone()));
+    revision(
+        &mut manifest,
+        baselines,
+        Some(input.revision_id.clone()),
+        input.operation_id.clone(),
+    );
     publish(dir, &mut manifest, &BTreeMap::new())?;
     Ok(manifest)
 }
 pub fn restore(input: RestoreBaselineInput) -> Result<QualityManifest> {
+    classify_baseline_write(restore_baseline(&input))
+}
+
+fn restore_baseline(input: &RestoreBaselineInput) -> Result<QualityManifest> {
     let (artifact, _guard) = locked_artifact(&input.artifact_id)?;
     let dir =
         ha_core::paths::design_artifact_dir(&artifact.project_id, &artifact.id)?.join("quality");
-    restore_at(&dir, &input)
+    restore_at(&dir, input)
 }
 
 #[cfg(test)]
@@ -537,6 +654,7 @@ mod tests {
             expected_artifact_hash: run.artifact_hash.clone(),
             expected_scenarios_hash: Some(run.scenarios_hash.clone()),
             expected_baseline_revision: run.baseline_revision.clone(),
+            operation_id: None,
         }
     }
     fn accept_at(dir: &Path, run: &QualityRun) -> QualityManifest {
@@ -550,6 +668,69 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn distinguishes_interrupted_publication_from_a_visible_unsynced_manifest() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut hashes = Vec::new();
+        for color in 0..MAX_REVISIONS as u8 {
+            let (run, hash) = save_review(dir, color);
+            accept_at(dir, &run);
+            hashes.push(hash);
+        }
+        save_review(dir, 9);
+        let (_run, reviewed_hash) = save_review(dir, 10);
+        let current = quality::load_manifest(dir, "A").unwrap();
+        let old = std::fs::read(dir.join("manifest.json")).unwrap();
+        let oldest = dir.join("screenshots").join(format!("{}.png", hashes[0]));
+        let operation_id = "deb4ab40fbd44bf08c10a6f8fe27f2ee".to_string();
+        let mut draft = current.clone();
+        let entries = draft.reviews.last().unwrap().entries.clone();
+        revision(&mut draft, entries, None, Some(operation_id.clone()));
+
+        let error = publish_with(dir, &mut draft, &BTreeMap::new(), |_, _| {
+            AtomicWriteOutcome::NotPublished(std::io::Error::other("interrupted before replace"))
+        })
+        .unwrap_err();
+        assert!(classify_baseline_write(Err(error))
+            .unwrap_err()
+            .is::<BaselineNotPublished>());
+        assert_eq!(std::fs::read(dir.join("manifest.json")).unwrap(), old);
+        assert!(oldest.exists());
+        assert_eq!(BaselineState::from(&current).operation_id, None);
+
+        let error = publish_with(dir, &mut draft, &BTreeMap::new(), |path, bytes| {
+            write_atomic(path, bytes).unwrap();
+            AtomicWriteOutcome::PublishedButNotDurable(std::io::Error::other("directory sync lost"))
+        })
+        .unwrap_err();
+        assert!(classify_baseline_write(Err(error))
+            .unwrap_err()
+            .is::<PublicationUncertain>());
+        let reopened = quality::load_manifest(dir, "A").unwrap();
+        let state = BaselineState::from(&reopened);
+        assert_eq!(state.revision_id, draft.revision_id);
+        assert_eq!(state.operation_id, Some(operation_id));
+        let entry = &reopened.baselines["2x2"];
+        assert_eq!(entry.image_hash, reviewed_hash);
+        assert_eq!(
+            blake3::hash(&screenshot(dir, entry).unwrap())
+                .to_hex()
+                .as_str(),
+            reviewed_hash
+        );
+        assert!(
+            oldest.exists(),
+            "keep prior revision images until directory sync"
+        );
+
+        publish(dir, &mut draft, &BTreeMap::new()).unwrap();
+        assert!(
+            !oldest.exists(),
+            "cleanup resumes after a durable publication"
+        );
+    }
+
     fn image_input(run: &QualityRun, side: ImageSide) -> QualityImageInput {
         QualityImageInput {
             artifact_id: "A".into(),
@@ -584,6 +765,7 @@ mod tests {
             artifact_id: "A".into(),
             revision_id: first.revision_id.unwrap(),
             expected_revision_id: second.revision_id.unwrap(),
+            operation_id: None,
         };
         let restored = restore_at(dir.path(), &request).unwrap();
         assert_eq!(restored.baselines["2x2"].image_hash, hash1);
@@ -788,7 +970,8 @@ mod tests {
             &RestoreBaselineInput {
                 artifact_id: "A".into(),
                 revision_id: "expired".into(),
-                expected_revision_id: manifest.revision_id.unwrap()
+                expected_revision_id: manifest.revision_id.unwrap(),
+                operation_id: None,
             }
         )
         .is_err());

@@ -593,6 +593,10 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
     method: "POST",
     path: "/api/design/artifacts/{artifactId}/visual-regression",
   },
+  get_design_visual_baseline_cmd: {
+    method: "GET",
+    path: "/api/design/artifacts/{artifactId}/visual-baseline",
+  },
   accept_design_visual_baseline_cmd: { method: "POST", path: "/api/design/visual-baseline" },
   get_design_quality_image_cmd: {
     method: "POST",

@@ -1556,6 +1556,19 @@ test("design review images and restores stay artifact-scoped with private owner 
   }
 })
 
+test("design baseline readback uses an artifact-scoped owner GET", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ artifactId: "A", revisionId: null }))
+  const transport = new HttpTransport("http://localhost:8420", "synthetic-owner")
+  await transport.call("get_design_visual_baseline_cmd", { artifactId: "A" })
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    "http://localhost:8420/api/design/artifacts/A/visual-baseline",
+    expect.objectContaining({
+      method: "GET",
+      headers: expect.objectContaining({ Authorization: "Bearer synthetic-owner" }),
+    }),
+  )
+})
+
 test("a design baseline conflict preserves the response code on the rejected call", async () => {
   fetchMock.mockResolvedValueOnce(
     Response.json(
