@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-01
+
+### Changed
+
+- 源码构建的类型声明与 CI、发版和 Docker 使用的 Node 24 对齐。 (#886)
+
 ### Fixed
 
 - 更新界面翻译依赖，修复语言资源深度合并中的安全问题。 (#931)
