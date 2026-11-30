@@ -52,7 +52,7 @@ fn templates() -> Vec<Template> {
             name: "Anthropic",
             api_type: ApiType::Anthropic,
             base_url: "https://api.anthropic.com",
-            model_id: "claude-sonnet-4-5",
+            model_id: "claude-sonnet-5-5",
             kind: TemplateKind::ApiKey,
         },
         Template {

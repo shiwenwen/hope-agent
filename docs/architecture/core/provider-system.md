@@ -157,6 +157,10 @@ Unbiased 直连模板使用 `openai-chat` 和 `https://api.unbiased.ai/v1`，复
 - Google 直连新建候选移除 2026-10-08 弃用并转向新版的 `gemini-3.7-flash` / `gemini-3.5-flash`，以及 2026-09-18 起仅限既有用户的 Gemini 2.5 三项；已有配置和网关不自动改写，替代稳定模型已在模板中。[官方变更记录](https://ai.google.dev/gemini-api/docs/changelog)
 - 新模型模板与大盘估算使用基础输入/输出价。Haiku 5.5 超过 100,000 输入令牌时为 $0.50/$2.50，Grok 4.7 超过 200K 时为 $4/$12；单组价格配置无法表达这些阶梯与缓存费，用户价格继续优先，估算不等于账单。
 
+#### 命令行初始化模板
+
+命令行初始化的 Anthropic 直连模板在 `Primary model id` 中预填 `claude-sonnet-5-5`。Anthropic 将 Claude Sonnet 4.5 及其未带日期的别名列入 2026-11-30 的退役范围。确认该步骤时，初始化通过 `add_and_activate_provider` 保存并激活用户确认的模型。用户可以在提示处输入其他型号，已有连接可在模型设置中手动迁移。[Anthropic 退役公告](https://platform.claude.com/docs/en/about-claude/model-deprecations#2026-09-30-claude-sonnet-4-5-model)
+
 #### 模型目录补全
 
 `provider-setup/model-catalog.ts` 聚合全部内置模板，供新增与编辑模型时的 `ModelIdCombobox` 按模型 ID、显示名或服务商名检索。目录不发起网络探测，也不代表当前端点实际支持该模型；占位模型不进入候选。搜索优先按输入 ID 的大小写完整匹配，再做不区分大小写的模糊匹配，防止原厂与网关的大小写变体排序混淆。同一大小写敏感 ID 只有在输入模态、上下文窗口、最大输出与推理能力一致时才合并，能力不同的来源保留独立候选。
