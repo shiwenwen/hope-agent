@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 命令行初始化 Anthropic 连接时，默认使用 Claude Sonnet 5.5。 (#936)
 
+- 更新 Google Gemini 直连模板和用量大盘的 Gemini 4 Argon 标准估价。 (#941)
+
 ## [0.77.0] - 2026-12-01
 
 ### Changed
