@@ -24,6 +24,8 @@
 
 ## 2.1 接入模型服务商(Provider)
 
+命令行初始化选择 Anthropic 时，默认模型为 `claude-sonnet-5-5`，也可以输入其他模型 ID。Anthropic 将于 2026 年 11 月 30 日退役 Claude Sonnet 4.5。已有连接若仍在使用这个型号，可以在模型设置中选择可用的替代型号。[Anthropic 退役公告](https://platform.claude.com/docs/en/about-claude/model-deprecations#2026-09-30-claude-sonnet-4-5-model)
+
 Hope Agent 通过「**服务商 + API Key**」接入各家大模型。内置**约 50 个服务商模板、数百个预设模型**,也支持自定义任意 OpenAI 兼容或 Anthropic 端点。模板会随版本增删,以添加服务商时的实际列表为准。
 
 Fireworks 新建模板已移除退役的 GLM 5.2 Fast 和 Kimi K2.6 Turbo/Fast。既有连接与专属部署仍保留原设置；如使用已退役的无服务器型号，请按服务商当前可用型号自行选择替代。
