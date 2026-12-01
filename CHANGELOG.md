@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 命令行初始化 Anthropic 连接时，默认使用 Claude Sonnet 5.5。 (#936)
+
 ## [0.77.0] - 2026-12-01
 
 ### Changed

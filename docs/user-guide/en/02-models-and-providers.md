@@ -24,6 +24,8 @@ This chapter explains how to get the AI working with a model: connecting a model
 
 ## 2.1 Connecting a model service (Provider)
 
+When you choose Anthropic during command-line setup, the default model is `claude-sonnet-5-5`. You can enter a different model ID. Anthropic scheduled Claude Sonnet 4.5 for retirement on November 30, 2026. If an existing connection still uses it, you can choose an available replacement in model settings. [Anthropic retirement notice](https://platform.claude.com/docs/en/about-claude/model-deprecations#2026-09-30-claude-sonnet-4-5-model)
+
 Hope Agent connects to each vendor's large models through a "**provider + API key**" pairing. It ships with **about 50 provider templates and several hundred preset models**, and also supports any custom OpenAI-compatible or Anthropic endpoint. Templates change as releases add or retire options, so the list shown by Add Provider is authoritative.
 
 New Fireworks templates exclude retired GLM 5.2 Fast and Kimi K2.6 Turbo/Fast. Existing connections and dedicated deployments keep their settings; if you use a retired serverless model, choose a replacement according to the provider’s current availability.
