@@ -2780,19 +2780,18 @@ export class HttpTransport implements Transport {
     })
 
     if (!response.ok) {
-      const conflict: { code?: unknown } | null =
-        response.status === 409
-          ? await response
-              .clone()
-              .json()
-              .catch(() => null)
-          : null
-      const code = typeof conflict?.code === "string" ? conflict.code : undefined
-      // Cron exposes a conflict as a result so its form can keep the draft.
-      if (command === "cron_update_job" && code === "cron_revision_conflict") {
-        return conflict as T
-      }
       const text = await response.text().catch(() => "")
+      let payload: { code?: unknown } | null = null
+      try {
+        payload = JSON.parse(text)
+      } catch {
+        // Non-JSON errors still use the original response text below.
+      }
+      const code = typeof payload?.code === "string" ? payload.code : undefined
+      // Cron exposes a conflict as a result so its form can keep the draft.
+      if (response.status === 409 && command === "cron_update_job" && code === "cron_revision_conflict") {
+        return payload as T
+      }
       this.handleAuthFailure(response.status, auth.revision)
       throw new HttpTransportResponseError(
         response.status,

@@ -1585,3 +1585,36 @@ test("a design baseline conflict preserves the response code on the rejected cal
     message: expect.stringContaining("stale baseline revision"),
   })
 })
+
+test.each(["accept_design_visual_baseline_cmd", "restore_design_visual_baseline_cmd"])(
+  "%s preserves the confirmed non-publication code from HTTP 500",
+  async (command) => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { code: "design_baseline_not_published", error: "manifest write failed" },
+        { status: 500 },
+      ),
+    )
+    const transport = new HttpTransport("http://localhost:8420", "synthetic-owner")
+    await expect(transport.call(command, { artifactId: "A", input: { artifactId: "A" } }))
+      .rejects.toMatchObject({
+        status: 500,
+        code: "design_baseline_not_published",
+        message: expect.stringContaining("manifest write failed"),
+      })
+  },
+)
+
+test("only HTTP 409 delivers a cron revision conflict as a result", async () => {
+  const conflict = { code: "cron_revision_conflict", revision: 2 }
+  fetchMock
+    .mockResolvedValueOnce(Response.json(conflict, { status: 409 }))
+    .mockResolvedValueOnce(Response.json(conflict, { status: 500 }))
+  const transport = new HttpTransport("http://localhost:8420", "synthetic-owner")
+  const args = { id: "job", patch: { enabled: false } }
+  await expect(transport.call("cron_update_job", args)).resolves.toEqual(conflict)
+  await expect(transport.call("cron_update_job", args)).rejects.toMatchObject({
+    status: 500,
+    code: "cron_revision_conflict",
+  })
+})
