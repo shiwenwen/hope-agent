@@ -157,8 +157,8 @@ describe("provider template lifecycle hygiene", () => {
       contextWindow: 1_048_576,
       maxTokens: 65_536,
       reasoning: true,
-      costInput: 2,
-      costOutput: 10,
+      costInput: 4,
+      costOutput: 20,
     })
     expect(google.models.some((model) => model.id === "gemini-3.8-flash")).toBe(true)
     expect(google.models.some((model) => model.id === "gemini-3.6-flash")).toBe(true)

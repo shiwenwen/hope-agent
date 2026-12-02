@@ -575,7 +575,7 @@ export const internationalTemplates: ProviderTemplate[] = [
     apiKeyPlaceholder: "AIza...",
     requiresApiKey: true,
     models: [
-      // Gemini 4 Argon Standard pricing is promotional through 2026-11-30; recheck before 2026-12-01.
+      // Standard paid rate effective 2026-12-01: https://aistudio.google.com/docs/pricing#gemini-4-argon
       // Google OpenAI compatibility supports Chat Completions; Hope uses synchronous output only.
       {
         id: "gemini-4-argon",
@@ -584,8 +584,8 @@ export const internationalTemplates: ProviderTemplate[] = [
         contextWindow: 1048576,
         maxTokens: 65536,
         reasoning: true,
-        costInput: 2.0,
-        costOutput: 10.0,
+        costInput: 4.0,
+        costOutput: 20.0,
       },
       // 3.8 / 3.7 / 3.6 Flash 标准付费层促销至 2026-12-31，之后回到 $1.5/$7.5。
       // 2026-09-08 核验：https://ai.google.dev/gemini-api/docs/pricing

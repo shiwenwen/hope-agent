@@ -15,7 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **网页端设计场景预览**：产物在独立沙盒中运行自身脚本与场景桥，切换场景后正确显示对应状态。 (#908)
 
+- 更新 Windows 开发工具的进程启动依赖，修复批处理参数的安全问题。 (#938)
+
 - 命令行初始化 Anthropic 连接时，默认使用 Claude Sonnet 5.5。 (#936)
+
+- 更新 Google Gemini 直连模板和用量大盘的 Gemini 4 Argon 标准估价。 (#941)
 
 ## [0.77.0] - 2026-12-01
 
