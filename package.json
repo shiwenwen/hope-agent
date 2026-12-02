@@ -153,7 +153,7 @@
     "typescript-eslint": "^8.56.1",
     "unplugin-icons": "^23.0.1",
     "vite": "^8.3.4",
-    "vitest": "^4.1.12",
+    "vitest": "^5.1.2",
     "yaml": "2.9.0"
   }
 }
