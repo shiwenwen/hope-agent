@@ -146,7 +146,7 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "husky": "^9.1.7",
-    "jsdom": "^29.0.2",
+    "jsdom": "^31.0.1",
     "mediabunny": "1.61.3",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
