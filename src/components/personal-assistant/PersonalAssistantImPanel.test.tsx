@@ -361,6 +361,7 @@ describe("assistant IM private scope", () => {
       items: [],
       updates: [],
       itemAction: vi.fn(),
+      getResultLocation: vi.fn(),
       refresh: vi.fn(),
       cancel: vi.fn(),
       watchGoal: vi.fn(),

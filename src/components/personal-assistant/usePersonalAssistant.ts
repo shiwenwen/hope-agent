@@ -49,11 +49,15 @@ export interface AssistantItem {
   activeSecondsLimit: number
   updatedAt: string
   expiresAt: number
+  completionCriteria?: string
+  waitingFor?: string
+  nextCheck?: { dueAt: number; instruction: string }
 }
 
 export interface AssistantUpdate {
   id: string
   itemId: string
+  targetSessionId?: string
   kind: string
   summary: string
   summaryCode?: string | null
@@ -247,6 +251,19 @@ export function usePersonalAssistant() {
     [transport, revision, refresh],
   )
 
+  const getResultLocation = useCallback(
+    async (id: string) => {
+      if (revision !== getTransportRevision()) return null
+      const updates = await transport.call<AssistantUpdate[]>("list_personal_assistant_updates")
+      if (revision !== getTransportRevision()) return null
+      const result = updates.find((update) => update.id === id)
+      if (result?.kind !== "result" || !result.targetSessionId || result.resultMessageId == null)
+        return null
+      return { sessionId: result.targetSessionId, messageId: result.resultMessageId }
+    },
+    [transport, revision],
+  )
+
   const saveProfile = useCallback(
     async (profile: AssistantProfile) => {
       if (revision !== getTransportRevision()) throw new Error("Assistant connection changed")
@@ -270,6 +287,7 @@ export function usePersonalAssistant() {
     cancel,
     saveProfile,
     itemAction,
+    getResultLocation,
   }
 }
 

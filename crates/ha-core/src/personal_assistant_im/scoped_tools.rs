@@ -95,6 +95,7 @@ pub(crate) async fn send(args: &Value, ctx: &ToolExecContext) -> Result<String> 
             .and_then(Value::as_str)
             .ok_or_else(|| anyhow!("Missing message"))?
             .to_owned(),
+        completion_criteria: None,
         global_stop_epoch: ctx
             .turn_admitted_global_stop_epoch
             .ok_or_else(|| anyhow!("Missing durable Stop admission"))?,

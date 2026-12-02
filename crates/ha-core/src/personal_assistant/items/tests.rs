@@ -71,6 +71,16 @@ fn a_task_admits_atomically_without_goal_and_end_of_turn_is_not_delivery() {
 fn verified_report_settles_once_and_unrelated_session_work_does_not_block() {
     isolated_test(|db, _| {
         seed_execution(&db);
+        let result_message_id = db
+            .append_message(
+                "work",
+                &NewMessage {
+                    persistence_run_id: Some("worker-stream".into()),
+                    logical_block_seq: Some(1),
+                    ..NewMessage::assistant("Here is the verified output.")
+                },
+            )
+            .unwrap();
         db.report_assistant_item(
             "work",
             "worker-stream",
@@ -90,7 +100,13 @@ fn verified_report_settles_once_and_unrelated_session_work_does_not_block() {
             db.list_assistant_items().unwrap()[0].state,
             ItemState::Done
         ));
-        assert_eq!(db.list_assistant_updates().unwrap().len(), 1);
+        let updates = db.list_assistant_updates().unwrap();
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].kind, "result");
+        assert_eq!(updates[0].target_session_id, "work");
+        assert_eq!(updates[0].result_message_id, Some(result_message_id));
+        db.delete_session("work").unwrap();
+        assert!(db.list_assistant_updates().unwrap().is_empty());
     });
 }
 

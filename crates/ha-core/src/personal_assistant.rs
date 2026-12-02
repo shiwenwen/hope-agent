@@ -53,7 +53,16 @@ pub struct AssistantDispatchInput {
     pub item_key: String,
     pub target_session_id: String,
     pub instruction: String,
+    pub completion_criteria: Option<String>,
     pub global_stop_epoch: u64,
+}
+
+pub(crate) fn normalize_completion_criteria(criteria: &str) -> Result<&str> {
+    let criteria = criteria.trim();
+    if criteria.is_empty() || criteria.chars().count() > 512 {
+        return Err(AssistantError::InvalidInput.into());
+    }
+    Ok(criteria)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -627,6 +636,11 @@ impl SessionDB {
         &self,
         input: AssistantDispatchInput,
     ) -> Result<AssistantRequest> {
+        let completion_criteria = input
+            .completion_criteria
+            .as_deref()
+            .map(normalize_completion_criteria)
+            .transpose()?;
         if !valid_key(&input.item_key)
             || input.instruction.trim().is_empty()
             || input.instruction.len() > 64 * 1024
@@ -643,16 +657,20 @@ impl SessionDB {
         )?;
         validate_target(&tx, &input.target_session_id)?;
         check_stop(&tx, &input.target_session_id, input.global_stop_epoch)?;
-        let existing: Option<(String, String, String)> = tx
+        let existing: Option<(String, String, String, Option<String>)> = tx
             .query_row(
-                "SELECT id,target_session_id,instruction FROM personal_assistant_requests
-             WHERE home_session_id = ?1 AND source_message_id = ?2 AND item_key = ?3",
+                "SELECT r.id,r.target_session_id,r.instruction,i.completion_criteria
+                 FROM personal_assistant_requests r LEFT JOIN assistant_items i ON i.request_id=r.id
+                 WHERE r.home_session_id = ?1 AND r.source_message_id = ?2 AND r.item_key = ?3",
                 params![home_id, source_message_id, input.item_key],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()?;
-        if let Some((id, target, instruction)) = existing {
-            if target != input.target_session_id || instruction != input.instruction {
+        if let Some((id, target, instruction, criteria)) = existing {
+            if target != input.target_session_id
+                || instruction != input.instruction
+                || criteria.as_deref() != completion_criteria
+            {
                 return Err(AssistantError::Conflict.into());
             }
             return request_with_conn(&tx, &id)?.ok_or_else(|| AssistantError::Unavailable.into());
@@ -680,7 +698,7 @@ impl SessionDB {
             &input.target_session_id,
             &input.instruction,
         )?;
-        items::create_for_request(&tx, &id)?;
+        items::create_for_request(&tx, &id, completion_criteria)?;
         let request = request_with_conn(&tx, &id)?.ok_or(AssistantError::Unavailable)?;
         tx.commit()?;
         drop(conn);

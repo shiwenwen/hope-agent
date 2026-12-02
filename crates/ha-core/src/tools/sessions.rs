@@ -68,6 +68,18 @@ fn ensure_cross_session_target_is_resumable(
     Ok(())
 }
 
+fn assistant_completion_criteria(args: &Value) -> Result<Option<String>> {
+    let Some(value) = args.get("completion_criteria") else {
+        return Ok(None);
+    };
+    let criteria = value
+        .as_str()
+        .ok_or(crate::personal_assistant::AssistantError::InvalidInput)?;
+    Ok(Some(
+        crate::personal_assistant::normalize_completion_criteria(criteria)?.to_owned(),
+    ))
+}
+
 /// Tool: sessions_create — create a regular, user-visible chat session.
 pub(crate) async fn tool_sessions_create(
     args: &Value,
@@ -178,6 +190,14 @@ pub(crate) async fn tool_sessions_create(
     if assistant_home && !attachments.is_empty() {
         anyhow::bail!("Personal assistant delegation currently accepts text only");
     }
+    let completion_criteria = if assistant_home {
+        assistant_completion_criteria(args)?
+    } else {
+        None
+    };
+    if completion_criteria.is_some() && !has_initial_turn {
+        anyhow::bail!("Completion criteria require an initial delegation message");
+    }
     let agent_id_for_create = agent_id.clone();
     let title_for_create = title.clone();
     let project_id_for_create = project_id.clone();
@@ -253,6 +273,7 @@ pub(crate) async fn tool_sessions_create(
                     .ok_or_else(|| anyhow::anyhow!("A durable tool identity is required"))?,
                 target_session_id: session.id,
                 instruction: message,
+                completion_criteria,
                 global_stop_epoch: ctx
                     .turn_admitted_global_stop_epoch
                     .ok_or_else(|| anyhow::anyhow!("Stop admission is required"))?,
@@ -866,11 +887,15 @@ pub(crate) async fn tool_sessions_send(
                 .ok_or_else(|| anyhow::anyhow!("A durable tool call identity is required"))?,
             target_session_id: target_session_id.to_owned(),
             instruction: message,
+            completion_criteria: assistant_completion_criteria(args)?,
             global_stop_epoch: ctx
                 .turn_admitted_global_stop_epoch
                 .ok_or_else(|| anyhow::anyhow!("A durable Stop admission is required"))?,
         };
         if let Some(item) = args.get("assistant_item_id").and_then(Value::as_str) {
+            if input.completion_criteria.is_some() {
+                anyhow::bail!("Completion criteria apply when accepting a new delegated item");
+            }
             let item = item.to_owned();
             let event = db
                 .run(move |db| {

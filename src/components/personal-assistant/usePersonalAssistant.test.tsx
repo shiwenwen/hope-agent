@@ -3,7 +3,11 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { TRANSPORT_EVENT_RESYNC_REQUIRED } from "@/lib/transport"
 import type { Goal, GoalEvent } from "@/components/chat/workspace/useGoal"
-import { usePersonalAssistant, type AssistantWatch } from "./usePersonalAssistant"
+import {
+  usePersonalAssistant,
+  type AssistantUpdate,
+  type AssistantWatch,
+} from "./usePersonalAssistant"
 
 const fixture = vi.hoisted(() => ({
   revision: 1,
@@ -34,6 +38,16 @@ const request = {
   instruction: "Private instruction",
   status: "running",
 }
+const deliveredUpdate: AssistantUpdate = {
+  id: "first-result",
+  itemId: "item-a",
+  targetSessionId: "work-a",
+  kind: "result",
+  summary: "Verified result",
+  resultMessageId: 12,
+  createdAt: "2026-11-15T00:00:00Z",
+  viewedAt: null,
+}
 
 afterEach(() => {
   cleanup()
@@ -57,6 +71,34 @@ beforeEach(() => {
 })
 
 describe("personal assistant owner projection", () => {
+  it("locates the exact result and rechecks its availability when opened", async () => {
+    const { result } = renderHook(usePersonalAssistant)
+    await waitFor(() => expect(result.current.authorized).toBe(true))
+    const newerUpdate = { ...deliveredUpdate, id: "later-result", resultMessageId: 23 }
+    fixture.call.mockResolvedValueOnce([deliveredUpdate, newerUpdate])
+    await expect(result.current.getResultLocation(deliveredUpdate.id)).resolves.toEqual({
+      sessionId: "work-a",
+      messageId: 12,
+    })
+    fixture.call.mockResolvedValueOnce([newerUpdate])
+    await expect(result.current.getResultLocation(deliveredUpdate.id)).resolves.toBeNull()
+  })
+
+  it("ignores a delayed result location after the owner connection changes", async () => {
+    const { result } = renderHook(usePersonalAssistant)
+    await waitFor(() => expect(result.current.authorized).toBe(true))
+    let resolveUpdates!: (updates: AssistantUpdate[]) => void
+    fixture.call.mockReturnValueOnce(
+      new Promise<AssistantUpdate[]>((resolve) => {
+        resolveUpdates = resolve
+      }),
+    )
+    const lookup = result.current.getResultLocation(deliveredUpdate.id)
+    fixture.revision++
+    resolveUpdates([deliveredUpdate])
+    await expect(lookup).resolves.toBeNull()
+  })
+
   it("refreshes watched Goal attention from real Goal events while the assistant is idle", async () => {
     const goal: Goal = {
       id: watch.goalId,
