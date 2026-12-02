@@ -49,13 +49,16 @@ function errorCode(error: unknown) {
 export function DesignQualityReview({
   artifactId,
   onClose,
+  returnFocusTo,
 }: {
   artifactId: string
   onClose: () => void
+  returnFocusTo?: HTMLButtonElement
 }) {
   const { t } = useTranslation()
   const tx = getTransport()
   const scopeRef = useRef<{ transport: typeof tx } | null>(null)
+  const dismissedRef = useRef(false)
   const [attempt, setAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -235,6 +238,7 @@ export function DesignQualityReview({
   }
 
   const close = () => {
+    dismissedRef.current = true
     scopeRef.current = null
     onClose()
   }
@@ -256,7 +260,16 @@ export function DesignQualityReview({
         if (!open) close()
       }}
     >
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent
+        className="max-h-[90vh] max-w-3xl overflow-y-auto"
+        onCloseAutoFocus={(event) => {
+          if (!dismissedRef.current || getTransport() !== tx || !returnFocusTo?.isConnected || returnFocusTo.disabled) {
+            return
+          }
+          event.preventDefault()
+          returnFocusTo.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("design.review.qualityTitle", "质量审查")}</DialogTitle>
           <DialogDescription>

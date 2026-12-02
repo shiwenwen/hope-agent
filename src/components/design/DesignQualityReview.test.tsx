@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { DesignQualityReview } from "./DesignQualityReview"
@@ -87,6 +88,29 @@ afterEach(cleanup)
 async function ready() {
   await screen.findByRole("button", { name: "design.review.acceptBaseline" })
 }
+
+it("returns keyboard focus to the opener when the review is dismissed", async () => {
+  function ReviewHarness() {
+    const [opener, setOpener] = useState<HTMLButtonElement | null>(null)
+    return (
+      <>
+        <button disabled={opener !== null} onClick={(event) => setOpener(event.currentTarget)}>
+          Open quality review
+        </button>
+        {opener && (
+          <DesignQualityReview artifactId="A" returnFocusTo={opener} onClose={() => setOpener(null)} />
+        )}
+      </>
+    )
+  }
+
+  render(<ReviewHarness />)
+  const opener = screen.getByRole("button", { name: "Open quality review" })
+  fireEvent.click(opener)
+  await ready()
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+  await waitFor(() => expect(opener).toHaveFocus())
+})
 
 it("loads a selected pair on demand and accepts its saved receipt without recapturing", async () => {
   render(<DesignQualityReview artifactId="A" onClose={vi.fn()} />)

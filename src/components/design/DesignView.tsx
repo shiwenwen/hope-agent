@@ -3204,13 +3204,15 @@ export default function DesignView({
     }
   }, [t])
 
-  const [qualityReviewTarget, setQualityReviewTarget] = useState<string | null>(null)
+  const [qualityReviewTarget, setQualityReviewTarget] = useState<{
+    key: string
+    opener: HTMLButtonElement
+  } | null>(null)
   const qualityReviewKey = `${activeArtifact?.id}:${transportRevision}`
-  const qualityReviewOpen = qualityReviewTarget === qualityReviewKey
+  const qualityReviewOpen = qualityReviewTarget?.key === qualityReviewKey
   useEffect(() => {
     setQualityReviewTarget(null)
   }, [activeArtifact?.id, transportRevision])
-  const runQualityReview = () => setQualityReviewTarget(qualityReviewKey)
 
   // 页面级样式（body 背景/文字色/最大宽度）：与 oid 元素微调正交，落 CSS 标记块 + 重渲染。
   const [pageStyleOpen, setPageStyleOpen] = useState(false)
@@ -6075,11 +6077,17 @@ export default function DesignView({
                           side="bottom"
                         >
                           <Button
+                            key={qualityReviewKey}
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6"
                             disabled={qualityReviewOpen}
-                            onClick={() => void runQualityReview()}
+                            onClick={(event) => {
+                              setQualityReviewTarget({
+                                key: qualityReviewKey,
+                                opener: event.currentTarget,
+                              })
+                            }}
                           >
                             {qualityReviewOpen ? (
                               <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
@@ -7354,6 +7362,7 @@ export default function DesignView({
         <DesignQualityReview
           key={`${activeArtifact.id}:${transportRevision}`}
           artifactId={activeArtifact.id}
+          returnFocusTo={qualityReviewTarget?.opener}
           onClose={() => setQualityReviewTarget(null)}
         />
       )}
