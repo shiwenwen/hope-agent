@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-04
+
 ### Changed
 
 - 新建 OpenAI 直连时，候选列表移除即将停用的 o3 和 o3-pro。 (#943)

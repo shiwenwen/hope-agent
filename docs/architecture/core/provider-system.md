@@ -228,6 +228,8 @@ Google 于 2026-10-13 将 `gemini-4-argon` 标为 GA。其模型页给出统一 
 
 2026-12-01 复核官方价目：Gemini 直连模板与使用大盘的内置估算表采用 Standard 付费档基础价格，输入 $4、输出 $20，单位为每百万令牌。大盘优先使用用户保存的模型单价。它不支持 Free tier 或 Google AI Pro。Google 的隐式缓存输入价为每百万令牌 $0.20，标量价格只覆盖普通输入和输出，账单按实际请求渠道及费率核对。[GA 更新](https://ai.google.dev/gemini-api/docs/changelog)、[模型限制](https://ai.google.dev/gemini-api/docs/models/gemini-4-argon)、[OpenAI 兼容](https://ai.google.dev/gemini-api/docs/openai)、[官方价格](https://ai.google.dev/gemini-api/docs/pricing)。
 
+Google 已宣布弃用 `gemini-4-argon`。从 2026 年 12 月 15 日起，Google 将 API 请求转发给 `gemini-4-carbon` 并按 Carbon 费率计费。本版仍按请求中的模型 ID 和配置估算，使用原 ID 时应在转发后对照 Google 账单。[Google 弃用公告](https://aistudio.google.com/docs/deprecations#gemini-4-models)
+
 #### Anthropic 工作区鉴权
 
 `AuthProfile.anthropic_workspace_id` 的线上字段为 `anthropicWorkspaceId`：缺失或 `null` 表示限定工作区旧密钥；`Some` 表示用户已选择显式绑定，空串和非法 ID 必须在保存或发送前拒绝。该字段只在设置页每把密钥的“多工作区密钥”入口编辑，不增加 `ha-settings` 的服务商读写类别。不能根据密钥内容猜测其权限范围。[官方鉴权规则](https://platform.claude.com/docs/en/manage-claude/authentication)
