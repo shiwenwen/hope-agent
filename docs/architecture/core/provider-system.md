@@ -183,6 +183,10 @@ Unbiased 直连模板使用 `openai-chat` 和 `https://api.unbiased.ai/v1`，复
 - Copilot 新建默认列表移除 7 月已退役的 Gemini 2.5 Pro / 3 Flash，以及 9 月 1 日将退役的 Gemini 3.1 Pro、Opus 4.6、Sonnet 4.6、Raptor mini。Sonnet 4.6 年付个人计划的例外仍可自行配置，既有配置不删除，也不把账户目录等同于全局可用性。[7 月公告](https://github.blog/changelog/2026-07-31-gemini-2-5-pro-and-gemini-3-flash-deprecated/)、[9 月退役公告](https://github.blog/changelog/2026-07-31-upcoming-august-2026-model-deprecations-in-github-copilot/)
 - OpenAI 直连的 GPT-5.6 / Sol 基础输入/输出价为每百万令牌 4/20 美元，促销至少持续至 2026-11-21；Sonnet 5 直连基础价为 2/10 美元，已转为长期定价。同步内置估算表，不覆盖用户价格或网关模板报价。缓存、长上下文阶梯、实际账单与历史价不是本表表达的内容，大盘仍是估算而非账单；促销结束前重新核验。[Sol 定价](https://developers.openai.com/api/docs/models/gpt-5.6-sol)、[Claude 定价](https://platform.claude.com/docs/en/about-claude/pricing)
 
+#### 2026-12-03 OpenAI o3 系列候选维护
+
+OpenAI 将于 2026 年 12 月 11 日停用 `o3`、`o3-pro` 及各自带日期的版本。新建 OpenAI Responses 和 Chat Completions 连接的内置模板移除这两个别名。已有连接的用户可以在模型设置中手动选择对应端点支持的模型。OpenAI 推荐 `gpt-6.2-sol`，其中 Pro 用法需要 Responses API 的 `reasoning.mode: pro`，该参数需要单独完成适配验证。[OpenAI 退役公告](https://developers.openai.com/api/docs/deprecations)
+
 #### 2026-10-17 OpenAI 限期候选维护
 
 依据 [官方退役公告](https://developers.openai.com/api/docs/deprecations)，`o1`、`o1-pro`、`o3-mini`、`o4-mini` 于 2026-10-23 停用；两个 OpenAI 直连新建模板移除这些候选，保留已收录的 `gpt-5.6-sol` / `gpt-5.6-terra`。这是目录维护，不将旧型号强制映射到替代型号，也不为 `o1-pro` 自动增加 `reasoning.mode: pro`。另按 [官方深度研究说明](https://developers.openai.com/api/docs/guides/deep-research) 移除已于 2026-07-23 停用的 `o3-deep-research` / `o4-mini-deep-research` 新建候选；旧示例保留这些 ID 不代表仍可用，不新增托管研究工具或后台协议。已存配置、active/fallback 与网关目录均保持用户选择；真实账号与模型调用未验证。回退可恢复目录代码，到期后不再推荐退役型号。
