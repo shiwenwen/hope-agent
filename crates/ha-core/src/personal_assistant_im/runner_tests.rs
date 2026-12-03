@@ -293,6 +293,7 @@ fn personal_assistant_im_dispatch_rechecks_revocation_after_source_completion() 
             item_key: "send-1".into(),
             target_session_id: "work".into(),
             instruction: "Report release status".into(),
+            completion_criteria: None,
             global_stop_epoch: db.global_stop_epoch().unwrap(),
         };
         let request = db
@@ -462,6 +463,7 @@ fn personal_assistant_im_item_completion_folds_the_legacy_outlet_once() {
                 item_key: "send-complete".into(),
                 target_session_id: "work".into(),
                 instruction: "PRIVATE_OWNER_INSTRUCTION".into(),
+                completion_criteria: None,
                 global_stop_epoch: db.global_stop_epoch().unwrap(),
             })
             .unwrap();

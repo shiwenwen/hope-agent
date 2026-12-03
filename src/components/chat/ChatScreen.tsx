@@ -18,7 +18,7 @@ import {
   type AssistantWatch,
   type AssistantProfile,
 } from "@/components/personal-assistant/usePersonalAssistant"
-import { getTransport, useTransport } from "@/lib/transport-provider"
+import { getTransport, getTransportRevision, useTransport } from "@/lib/transport-provider"
 import { parsePayload, TRANSPORT_EVENT_RESYNC_REQUIRED } from "@/lib/transport"
 import { isMacControlToolFrameForSession } from "@/hooks/useMacControlFrame"
 import { save } from "@tauri-apps/plugin-dialog"
@@ -4080,6 +4080,15 @@ export default function ChatScreen({
       targetMessageId: current.resultMessageId ?? undefined,
     })
   }
+  const openAssistantResult = async (id: string) => {
+    const sourceId = session.currentSessionIdRef.current
+    const revision = getTransportRevision()
+    const result = await assistant.getResultLocation(id)
+    if (revision !== getTransportRevision() || session.currentSessionIdRef.current !== sourceId)
+      return
+    if (!result) throw new Error(t("personalAssistant.unavailable"))
+    await handleSwitchSession(result.sessionId, { targetMessageId: result.messageId })
+  }
   const openAssistantGoal = async (watch: AssistantWatch) => {
     const sourceId = session.currentSessionIdRef.current
     const latest = await transport.call<AssistantWatch[]>("personal_assistant_inbox")
@@ -5541,6 +5550,7 @@ export default function ChatScreen({
                                 update={update}
                                 name={assistant.profile?.name ?? "Hope"}
                                 onView={(id) => assistant.itemAction("view", id)}
+                                onOpenResult={openAssistantResult}
                               />
                             ),
                           })),

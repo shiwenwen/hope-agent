@@ -43,8 +43,34 @@ pub(super) fn input(target: &str) -> AssistantDispatchInput {
         item_key: format!("send-{target}"),
         target_session_id: target.into(),
         instruction: "Report current progress".into(),
+        completion_criteria: None,
         global_stop_epoch: 0,
     }
+}
+
+#[test]
+fn legacy_items_remain_visible_after_adding_completion_criteria() {
+    isolated_test(|db, path| {
+        seed_source(&db);
+        seed_target(&db, "legacy-work");
+        let request = db
+            .enqueue_personal_assistant_request(input("legacy-work"))
+            .unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "ALTER TABLE assistant_items DROP COLUMN completion_criteria",
+                [],
+            )
+            .unwrap();
+        drop(db);
+
+        let reopened = SessionDB::open(&path.to_path_buf()).unwrap();
+        let items = reopened.list_assistant_items().unwrap();
+        assert_eq!(items[0].id, request.id);
+        assert!(items[0].completion_criteria.is_none());
+    });
 }
 
 #[test]

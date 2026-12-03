@@ -9,26 +9,33 @@ export function AssistantUpdateEntry({
   update,
   name,
   onView,
+  onOpenResult,
 }: {
   update: AssistantUpdate
   name: string
   onView: (id: string) => Promise<void>
+  onOpenResult: (id: string) => Promise<void>
 }) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const [pending, setPending] = useState(false)
-  const open = async () => {
-    setExpanded(true)
-    if (update.viewedAt || pending) return
+  const runAction = async (action: (id: string) => Promise<void>) => {
+    if (pending) return
     setPending(true)
     try {
-      await onView(update.id)
+      await action(update.id)
     } catch (error) {
       toast.error(String(error))
     } finally {
       setPending(false)
     }
   }
+  const readUpdate = () => {
+    setExpanded(true)
+    if (!update.viewedAt) void runAction(onView)
+  }
+  const hasResult =
+    update.kind === "result" && Boolean(update.targetSessionId) && update.resultMessageId != null
   return (
     <article
       className="my-3 rounded-lg bg-muted/30 px-4 py-3 text-sm"
@@ -52,11 +59,23 @@ export function AssistantUpdateEntry({
           ? t(`personalAssistant.itemReason.${update.summaryCode}`)
           : update.summary}
       </p>
-      {(!expanded || !update.viewedAt) && (
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void open()}>
-          {t("personalAssistant.readUpdate")}
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-1">
+        {(!expanded || !update.viewedAt) && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={readUpdate}>
+            {t("personalAssistant.readUpdate")}
+          </Button>
+        )}
+        {hasResult && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => void runAction(onOpenResult)}
+          >
+            {t("personalAssistant.openResult")}
+          </Button>
+        )}
+      </div>
     </article>
   )
 }

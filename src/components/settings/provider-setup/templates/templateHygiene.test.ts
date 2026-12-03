@@ -49,6 +49,10 @@ describe("provider template lifecycle hygiene", () => {
         "o4-mini",
         "o3-deep-research",
         "o4-mini-deep-research",
+        "o3",
+        "o3-2025-04-16",
+        "o3-pro",
+        "o3-pro-2025-06-10",
       ]) {
         expect(
           provider.models.some((model) => model.id === id),
