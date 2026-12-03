@@ -1573,6 +1573,12 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                         "type": "string",
                         "description": "Optional first message. Supplying this or attachments immediately starts a durable target-agent turn."
                     },
+                    "completion_criteria": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512,
+                        "description": "Hope Home only, with an initial delegation message: the result the owner expects before this new item is complete. Keep it within the owner's requested scope."
+                    },
                     "attachments": {
                         "type": "array",
                         "maxItems": 64,
@@ -1798,6 +1804,12 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                         "description": "Target session ID"
                     },
                     "assistant_item_id": {"type":"string","description":"Hope Home only: exact existing open item ID when the owner provides additional information for that same request. Retains its original scope and cumulative allowance; a new request requires a new item."},
+                    "completion_criteria": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512,
+                        "description": "Hope Home only for a new delegated item: the result the owner expects before this item is complete. Omit when adding information to an existing assistant_item_id."
+                    },
                     "message": {
                         "type": "string",
                         "description": "Message content. Optional when at least one attachment is supplied."

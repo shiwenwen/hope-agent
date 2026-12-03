@@ -19,7 +19,15 @@ const update = {
 
 test("showing a background update does not mark it read until an explicit action", async () => {
   const onView = vi.fn().mockResolvedValue(undefined)
-  const { rerender } = render(<AssistantUpdateEntry update={update} name="Hope" onView={onView} />)
+  const onOpenResult = vi.fn()
+  const { rerender } = render(
+    <AssistantUpdateEntry
+      update={update}
+      name="Hope"
+      onView={onView}
+      onOpenResult={onOpenResult}
+    />,
+  )
   expect(onView).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button"))
   await waitFor(() => expect(onView).toHaveBeenCalledExactlyOnceWith(update.id))
@@ -28,6 +36,7 @@ test("showing a background update does not mark it read until an explicit action
       update={{ ...update, viewedAt: update.createdAt }}
       name="Hope"
       onView={onView}
+      onOpenResult={onOpenResult}
     />,
   )
   expect(screen.queryByRole("button")).toBeNull()
@@ -38,9 +47,42 @@ test("a failed read receipt remains retryable", async () => {
     .fn()
     .mockRejectedValueOnce(new Error("disconnected"))
     .mockResolvedValue(undefined)
-  render(<AssistantUpdateEntry update={update} name="Hope" onView={onView} />)
+  render(
+    <AssistantUpdateEntry update={update} name="Hope" onView={onView} onOpenResult={vi.fn()} />,
+  )
   fireEvent.click(screen.getByRole("button"))
   await waitFor(() => expect(screen.getByRole("button")).toBeEnabled())
   fireEvent.click(screen.getByRole("button"))
   await waitFor(() => expect(onView).toHaveBeenCalledTimes(2))
+})
+
+test("a delivered task opens its own result from the card", async () => {
+  const onOpenResult = vi.fn().mockResolvedValue(undefined)
+  const onView = vi.fn()
+  render(
+    <AssistantUpdateEntry
+      update={{ ...update, targetSessionId: "work" }}
+      name="Hope"
+      onView={onView}
+      onOpenResult={onOpenResult}
+    />,
+  )
+  const button = screen.getByRole("button", { name: "personalAssistant.openResult" })
+  fireEvent.click(button)
+  await waitFor(() => expect(button).toBeEnabled())
+  expect(onOpenResult).toHaveBeenCalledExactlyOnceWith(update.id)
+  expect(onView).not.toHaveBeenCalled()
+})
+
+test("a result without a surviving message stays readable as a summary", () => {
+  render(
+    <AssistantUpdateEntry
+      update={{ ...update, targetSessionId: "work", resultMessageId: null }}
+      name="Hope"
+      onView={vi.fn()}
+      onOpenResult={vi.fn()}
+    />,
+  )
+  expect(screen.getByRole("button", { name: "personalAssistant.readUpdate" })).toBeEnabled()
+  expect(screen.queryByRole("button", { name: "personalAssistant.openResult" })).toBeNull()
 })

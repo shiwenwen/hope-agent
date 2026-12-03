@@ -53,6 +53,19 @@ pub struct AssistantItem {
     pub active_seconds_limit: i64,
     pub updated_at: String,
     pub expires_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completion_criteria: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_check: Option<AssistantNextCheck>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantNextCheck {
+    pub due_at: i64,
+    pub instruction: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,6 +73,7 @@ pub struct AssistantItem {
 pub struct AssistantUpdate {
     pub id: String,
     pub item_id: String,
+    pub target_session_id: String,
     pub kind: String,
     pub summary: String,
     #[serde(default)]
@@ -74,6 +88,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS assistant_items(
             id TEXT PRIMARY KEY,
             request_id TEXT NOT NULL UNIQUE REFERENCES personal_assistant_requests(id) ON DELETE CASCADE,
+            completion_criteria TEXT,
             state TEXT NOT NULL DEFAULT 'open' CHECK(state IN('open','waiting','done','stopped')),
             reason TEXT,
             revision INTEGER NOT NULL DEFAULT 1,
@@ -168,6 +183,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
             viewed_at TEXT
          );
          CREATE INDEX IF NOT EXISTS assistant_updates_time ON assistant_updates(created_at,id);
+         CREATE INDEX IF NOT EXISTS assistant_updates_item_revision ON assistant_updates(item_id,source_revision);
          CREATE TABLE IF NOT EXISTS assistant_followups(
             id TEXT PRIMARY KEY,
             item_id TEXT NOT NULL REFERENCES assistant_items(id) ON DELETE CASCADE,
@@ -179,6 +195,8 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
             request_id TEXT UNIQUE,
             consumer_execution_id TEXT
          );
+         CREATE INDEX IF NOT EXISTS assistant_followups_item_pending
+            ON assistant_followups(item_id,item_revision,due_at) WHERE state='pending';
          CREATE TABLE IF NOT EXISTS assistant_item_questions(
             question_id TEXT PRIMARY KEY REFERENCES ask_user_questions(request_id) ON DELETE CASCADE,
             item_id TEXT NOT NULL REFERENCES assistant_items(id) ON DELETE CASCADE,
@@ -200,15 +218,35 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
             [],
         )?;
     }
+    let has_completion_criteria: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('assistant_items') WHERE name='completion_criteria')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_completion_criteria {
+        conn.execute(
+            "ALTER TABLE assistant_items ADD COLUMN completion_criteria TEXT",
+            [],
+        )?;
+    }
     receipts::migrate(conn)
 }
 
-pub(super) fn create_for_request(conn: &Connection, request_id: &str) -> Result<()> {
+pub(super) fn create_for_request(
+    conn: &Connection,
+    request_id: &str,
+    completion_criteria: Option<&str>,
+) -> Result<()> {
     let now = chrono::Utc::now().to_rfc3339();
     conn.execute(
-        "INSERT INTO assistant_items(id,request_id,created_at,updated_at,expires_at)
-         VALUES(?1,?1,?2,?2,?3) ON CONFLICT(request_id) DO NOTHING",
-        params![request_id, now, chrono::Utc::now().timestamp() + 7 * 86_400],
+        "INSERT INTO assistant_items(id,request_id,created_at,updated_at,expires_at,completion_criteria)
+         VALUES(?1,?1,?2,?2,?3,?4) ON CONFLICT(request_id) DO NOTHING",
+        params![
+            request_id,
+            now,
+            chrono::Utc::now().timestamp() + 7 * 86_400,
+            completion_criteria
+        ],
     )?;
     Ok(())
 }
@@ -428,6 +466,15 @@ fn has_internal_continuation(conn: &Connection, item: &str) -> Result<bool> {
 
 fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AssistantItem> {
     let state: String = r.get(4)?;
+    let next_check = r
+        .get::<_, Option<i64>>(17)?
+        .map(|due_at| -> rusqlite::Result<_> {
+            Ok(AssistantNextCheck {
+                due_at,
+                instruction: r.get(18)?,
+            })
+        })
+        .transpose()?;
     Ok(AssistantItem {
         id: r.get(0)?,
         request_id: r.get(1)?,
@@ -449,6 +496,9 @@ fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AssistantItem> {
         active_seconds_limit: r.get(12)?,
         updated_at: r.get(13)?,
         expires_at: r.get(14)?,
+        completion_criteria: r.get(15)?,
+        waiting_for: r.get(16)?,
+        next_check,
     })
 }
 
@@ -782,16 +832,36 @@ impl SessionDB {
         let mut stmt = conn.prepare(
             "SELECT i.id,i.request_id,r.target_session_id,r.instruction,i.state,i.reason,
              i.revision,i.turns_used,i.tools_used,i.active_seconds,i.turn_limit,i.tool_limit,
-             i.active_seconds_limit,i.updated_at,i.expires_at FROM assistant_items i
+             i.active_seconds_limit,i.updated_at,i.expires_at,i.completion_criteria,
+             CASE WHEN i.state='waiting' AND i.reason='external_dependency' THEN (
+                 SELECT u.summary FROM assistant_updates u WHERE u.item_id=i.id
+                 AND u.source_revision=i.revision AND u.kind='waiting'
+                 ORDER BY u.rowid DESC LIMIT 1
+             ) END,
+             f.due_at,f.instruction
+             FROM assistant_items i
              JOIN personal_assistant_requests r ON r.id=i.request_id
+             LEFT JOIN assistant_followups f ON i.state='waiting' AND i.reason='external_dependency'
+             AND i.expires_at>?1 AND f.id=(
+                 SELECT pending.id FROM assistant_followups pending WHERE pending.item_id=i.id
+                 AND pending.item_revision=i.revision AND pending.state='pending'
+                 AND pending.id LIKE 'next:%' AND pending.due_at<i.expires_at
+                 ORDER BY pending.due_at,pending.id LIMIT 1
+             )
              ORDER BY i.updated_at DESC,i.id LIMIT 200",
         )?;
         let rows = stmt
-            .query_map([], item_from_row)?
+            .query_map([chrono::Utc::now().timestamp()], item_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
-            .filter(|i| validate_target(&conn, &i.target_session_id).is_ok())
+            .filter_map(|mut item| {
+                validate_target(&conn, &item.target_session_id).ok()?;
+                if item.next_check.is_some() && validate_item(&conn, &item.id).is_err() {
+                    item.next_check = None;
+                }
+                Some(item)
+            })
             .collect())
     }
 
@@ -807,26 +877,23 @@ impl SessionDB {
         )?;
         let rows = stmt
             .query_map([], |r| {
-                Ok((
-                    AssistantUpdate {
-                        id: r.get(0)?,
-                        item_id: r.get(1)?,
-                        kind: r.get(2)?,
-                        summary: r.get(3)?,
-                        summary_code: r.get(8)?,
-                        result_message_id: r.get(4)?,
-                        created_at: r.get(5)?,
-                        viewed_at: r.get(6)?,
-                    },
-                    r.get::<_, String>(7)?,
-                ))
+                Ok(AssistantUpdate {
+                    id: r.get(0)?,
+                    item_id: r.get(1)?,
+                    kind: r.get(2)?,
+                    summary: r.get(3)?,
+                    summary_code: r.get(8)?,
+                    result_message_id: r.get(4)?,
+                    created_at: r.get(5)?,
+                    viewed_at: r.get(6)?,
+                    target_session_id: r.get(7)?,
+                })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
             .rev()
-            .filter(|(_, s)| validate_target(&conn, s).is_ok())
-            .map(|(u, _)| u)
+            .filter(|update| validate_target(&conn, &update.target_session_id).is_ok())
             .collect())
     }
 
@@ -1061,7 +1128,21 @@ impl SessionDB {
         let events = stmt
             .query_map([execution], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(serde_json::json!({"ownerFollowupData":events}).to_string())
+        let criteria: Option<String> = conn
+            .query_row(
+                "SELECT i.completion_criteria FROM assistant_execution_contexts c
+                 JOIN assistant_items i ON i.id=c.item_id
+                 WHERE c.execution_id=?1 AND c.is_subtask=0 AND c.item_revision=i.revision",
+                [execution],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        let mut data = serde_json::json!({"ownerFollowupData":events});
+        if let Some(criteria) = criteria {
+            data["completionCriteria"] = criteria.into();
+        }
+        Ok(data.to_string())
     }
 
     pub fn assistant_execution_role(&self, execution: &str) -> Result<Option<bool>> {

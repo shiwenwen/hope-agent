@@ -90,12 +90,42 @@ export function PersonalAssistantPanel({
                   {t(`personalAssistant.itemState.${item.state}`)}
                 </span>
               </div>
-              {item.reason && (
-                <p role="status" className="mt-1 text-xs text-muted-foreground">
-                  {t(`personalAssistant.itemReason.${item.reason}`, {
-                    defaultValue: t("personalAssistant.updates.waiting"),
-                  })}
-                </p>
+              {item.completionCriteria && (
+                <dl className="mt-2">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    {t("personalAssistant.completionCriteria")}
+                  </dt>
+                  <dd className="whitespace-pre-wrap break-words">{item.completionCriteria}</dd>
+                </dl>
+              )}
+              {item.waitingFor ? (
+                <dl aria-live="polite" className="mt-2">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    {t("personalAssistant.waitingFor")}
+                  </dt>
+                  <dd className="whitespace-pre-wrap break-words">{item.waitingFor}</dd>
+                </dl>
+              ) : (
+                item.reason && (
+                  <p role="status" className="mt-1 text-xs text-muted-foreground">
+                    {t(`personalAssistant.itemReason.${item.reason}`, {
+                      defaultValue: t("personalAssistant.updates.waiting"),
+                    })}
+                  </p>
+                )
+              )}
+              {item.nextCheck && (
+                <dl className="mt-2">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    {t("personalAssistant.nextCheck")}
+                  </dt>
+                  <dd>
+                    <time dateTime={new Date(item.nextCheck.dueAt * 1000).toISOString()}>
+                      {new Date(item.nextCheck.dueAt * 1000).toLocaleString()}
+                    </time>
+                    <p className="whitespace-pre-wrap break-words">{item.nextCheck.instruction}</p>
+                  </dd>
+                </dl>
               )}
               <details className="mt-2 text-xs text-muted-foreground">
                 <summary className="cursor-pointer">

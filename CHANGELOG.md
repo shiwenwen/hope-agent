@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Hope 事项展示完成标准、等待内容和已安排的下次检查，交付后可从更新直接打开原结果。 (#942)
+
 ### Fixed
 
 - 更新前端测试依赖，恢复仅附件发送与预览的回归验证。 (#939)

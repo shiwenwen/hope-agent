@@ -223,11 +223,15 @@ fn source_finding(db: Arc<SessionDB>, root: &std::path::Path) -> AssistantSource
     source
 }
 fn seed_item(db: &SessionDB) -> String {
+    seed_item_with_input(db, item_input("target"))
+}
+fn seed_item_with_input(
+    db: &SessionDB,
+    input: crate::personal_assistant::AssistantDispatchInput,
+) -> String {
     let home = seed_source(db);
     seed_target(db, "target");
-    let item = db
-        .enqueue_personal_assistant_request(item_input("target"))
-        .unwrap();
+    let item = db.enqueue_personal_assistant_request(input).unwrap();
     admit_item(db, &home, &item, "worker-turn").unwrap();
     db.create_assistant_work_stream(&CreateStreamRun {
         run_id: "worker-stream".into(),
@@ -249,24 +253,165 @@ fn verified(db: &SessionDB) {
         None,
     )
     .unwrap();
-    db.conn
-        .lock()
-        .unwrap()
-        .execute(
-            "UPDATE chat_stream_runs SET status='committed' WHERE run_id='worker-stream'",
-            [],
-        )
-        .unwrap();
-    db.conn
-        .lock()
-        .unwrap()
-        .execute(
-            "UPDATE chat_turns SET status='completed' WHERE id='worker-turn'",
-            [],
-        )
-        .unwrap();
+    finish_item_run(db, "worker-stream", "worker-turn");
+}
+fn finish_item_run(db: &SessionDB, execution: &str, turn: &str) {
+    let conn = db.conn.lock().unwrap();
+    conn.execute(
+        "UPDATE chat_stream_runs SET status='committed' WHERE run_id=?1",
+        [execution],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE chat_turns SET status='completed' WHERE id=?1",
+        [turn],
+    )
+    .unwrap();
+    drop(conn);
     db.reconcile_personal_assistant_requests().unwrap();
-    db.settle_assistant_execution("worker-stream").unwrap();
+    db.settle_assistant_execution(execution).unwrap();
+}
+
+#[test]
+fn reopened_delegation_recovers_its_check_and_notifies_only_the_verified_result() {
+    isolated(|db, root| {
+        configure(&db, super::super::policy::AssistantNoticeRoute::Desktop);
+        let source = root.join("review.txt");
+        std::fs::write(&source, "pending").unwrap();
+        let mut input = item_input("target");
+        input.instruction =
+            "Follow the review until approved, then deliver a short summary.".into();
+        let criteria = "Read back the approval and deliver the review summary.";
+        input.completion_criteria = Some(format!(" {criteria} "));
+        let item_id = seed_item_with_input(&db, input.clone());
+        assert_eq!(
+            db.enqueue_personal_assistant_request(input.clone())
+                .unwrap()
+                .id,
+            item_id
+        );
+        input.completion_criteria = Some("Different agreement".into());
+        assert!(db.enqueue_personal_assistant_request(input).is_err());
+        let accepted = &db.list_assistant_items().unwrap()[0];
+        assert_eq!(accepted.completion_criteria.as_deref(), Some(criteria));
+
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "pending");
+        db.report_assistant_item_with_delay(
+            "target",
+            "worker-stream",
+            "waiting",
+            "Waiting for the review to be approved.",
+            Some("Read review.txt and check the approval state."),
+            Some(120),
+        )
+        .unwrap();
+        finish_item_run(&db, "worker-stream", "worker-turn");
+        assert!(claim_notice(&db, "desktop", now() + 61).is_none());
+        let before = db.list_assistant_items().unwrap().pop().unwrap();
+        let path = root_path(&db);
+        drop(db);
+
+        let reopened = SessionDB::open(&path).unwrap();
+        let waiting = reopened.list_assistant_items().unwrap().pop().unwrap();
+        assert_eq!(waiting.id, item_id);
+        assert_eq!(waiting.completion_criteria.as_deref(), Some(criteria));
+        assert_eq!(
+            waiting.waiting_for.as_deref(),
+            Some("Waiting for the review to be approved.")
+        );
+        assert_eq!(waiting.next_check, before.next_check);
+        let check = waiting.next_check.unwrap();
+        assert!(
+            check.due_at > now(),
+            "persisted check stays scheduled after reopening"
+        );
+        assert_eq!(
+            check.instruction,
+            "Read review.txt and check the approval state."
+        );
+        assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+
+        std::fs::write(&source, "approved").unwrap();
+        reopened
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE assistant_followups SET due_at=?1 WHERE item_id=?2 AND state='pending'",
+                params![now() - 1, item_id],
+            )
+            .unwrap();
+        assert_eq!(reopened.queue_assistant_followups().unwrap(), 1);
+        assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+        let followup = reopened
+            .queued_personal_assistant_requests(2)
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(
+            reopened
+                .assistant_item_for_request(&followup.id)
+                .unwrap()
+                .as_deref(),
+            Some(item_id.as_str())
+        );
+        let home = reopened.ensure_personal_assistant_home().unwrap();
+        admit_item(&reopened, &home, &followup, "recheck-turn").unwrap();
+        reopened
+            .create_assistant_work_stream(&CreateStreamRun {
+                run_id: "recheck-stream".into(),
+                session_id: "target".into(),
+                source: "session_tool".into(),
+                stream_id: None,
+                turn_id: Some("recheck-turn".into()),
+                provider_shape: None,
+            })
+            .unwrap();
+        let context: serde_json::Value = serde_json::from_str(
+            &reopened
+                .assistant_execution_owner_events("recheck-stream")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(context["completionCriteria"], criteria);
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "approved");
+        let result = reopened
+            .append_message(
+                "target",
+                &crate::session::NewMessage {
+                    persistence_run_id: Some("recheck-stream".into()),
+                    logical_block_seq: Some(1),
+                    ..crate::session::NewMessage::assistant("Review approved. Summary is ready.")
+                },
+            )
+            .unwrap();
+        reopened
+            .report_assistant_item(
+                "target",
+                "recheck-stream",
+                "done",
+                "Review approved. Summary is ready.",
+                None,
+            )
+            .unwrap();
+        finish_item_run(&reopened, "recheck-stream", "recheck-turn");
+
+        let items = reopened.list_assistant_items().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, item_id);
+        assert!(matches!(
+            items[0].state,
+            super::super::items::ItemState::Done
+        ));
+        assert!(items[0].waiting_for.is_none() && items[0].next_check.is_none());
+        let update = reopened.list_assistant_updates().unwrap().pop().unwrap();
+        assert_eq!(update.item_id, item_id);
+        assert_eq!(update.kind, "result");
+        assert_eq!(update.target_session_id, "target");
+        assert_eq!(update.result_message_id, Some(result));
+        assert!(claim_notice(&reopened, "desktop", now() + 61).is_some());
+        assert!(claim_notice(&reopened, "desktop", now() + 62).is_none());
+    });
 }
 
 #[test]
