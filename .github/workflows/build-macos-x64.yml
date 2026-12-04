@@ -129,6 +129,8 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # The pinned CLI only shows bundle_dmg.sh child output at debug level.
+          RUST_LOG: ${{ github.event.inputs.dry_run == 'true' && 'tauri_bundler::utils=debug' || '' }}
         run: pnpm tauri build --target x86_64-apple-darwin
 
       - name: Prepare Intel DMG for upload
