@@ -351,6 +351,12 @@ pub fn status() -> DangerousModeStatus;
 
 Tauri [GHSA-w28w-mhc8-qvjv](https://github.com/tauri-apps/tauri/security/advisories/GHSA-w28w-mhc8-qvjv)、PDF [RUSTSEC-2026-0187](https://rustsec.org/advisories/RUSTSEC-2026-0187.html)、XML [0194](https://rustsec.org/advisories/RUSTSEC-2026-0194.html)/[0195](https://rustsec.org/advisories/RUSTSEC-2026-0195.html)、TLS [0285](https://rustsec.org/advisories/RUSTSEC-2026-0285.html) 和 HTTP/2 [0258](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) 为当前范围的原始来源。GTK/glib 与维护停更告警仍需按平台/调用链裁决；未取得兼容替代时不强塞跨 ABI patch。
 
+### 2026-12-04 Excel 解析安全维护
+
+通用 Excel 文本提取使用 [calamine 0.39.0](https://github.com/tafia/calamine/releases/tag/v0.39.0)，覆盖旧式工作簿解析的 [RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628.html) 和复合文件容器的 [RUSTSEC-2026-0436](https://rustsec.org/advisories/RUSTSEC-2026-0436.html)。该路径通过 `open_workbook_auto` 读取工作表和单元格。0.39.0 将容器读取交给 `cfb 0.16.0`，并使用 `quick-xml 0.42.0` 和 `zip 9.2.2`。部分格式异常的文件现在可能返回解析错误。
+
+带预算的 Office 字节提取继续使用自有 ZIP/XML 解析和原有大小、深度与解压限制。若正常工作簿出现兼容问题，在修补后的解析器上修复该格式，或临时停用受影响的提取入口，并保留原文件。
+
 ### 2026-10-18 rustls 安全补丁
 
 共享锁文件仅将 rustls 0.23.45 提升到 [0.23.46 正式版](https://github.com/rustls/rustls/releases/tag/v%2F0.23.46)，覆盖 [RUSTSEC-2026-0346](https://rustsec.org/advisories/RUSTSEC-2026-0346.html)、[0347](https://rustsec.org/advisories/RUSTSEC-2026-0347.html)、[0348](https://rustsec.org/advisories/RUSTSEC-2026-0348.html)、[0349](https://rustsec.org/advisories/RUSTSEC-2026-0349.html) 的修复下限。四项分别涉及会话 Debug 泄密、ECH 拒绝后发送缓冲数据、Brotli 证书解压分配和后续连接的密钥交换降级，不能笼统称为证书验证绕过。
