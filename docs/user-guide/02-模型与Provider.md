@@ -24,7 +24,7 @@
 
 ## 2.1 接入模型服务商(Provider)
 
-命令行初始化选择 Anthropic 时，默认模型为 `claude-sonnet-5-5`，也可以输入其他模型 ID。Anthropic 将于 2026 年 11 月 30 日退役 Claude Sonnet 4.5。已有连接若仍在使用这个型号，可以在模型设置中选择可用的替代型号。[Anthropic 退役公告](https://platform.claude.com/docs/en/about-claude/model-deprecations#2026-09-30-claude-sonnet-4-5-model)
+命令行初始化选择 Anthropic 时，默认模型为 `claude-sonnet-5-5`，也可以输入其他模型 ID。Claude Sonnet 4.5 已于 2026 年 11 月 30 日从 Anthropic 直连 API 退役。已有连接若仍在使用这个型号，可以在模型设置中选择可用的替代型号。[Anthropic 退役公告](https://platform.claude.com/docs/en/about-claude/model-deprecations#2026-09-30-claude-sonnet-4-5-model)
 
 Hope Agent 通过「**服务商 + API Key**」接入各家大模型。内置**约 50 个服务商模板、数百个预设模型**,也支持自定义任意 OpenAI 兼容或 Anthropic 端点。模板会随版本增删,以添加服务商时的实际列表为准。
 
@@ -40,9 +40,11 @@ MiniMax M3 使用原有 Anthropic 兼容连接，支持图片、百万上下文�
 
 Google 直连新建模板已移除弃用并转向新型号的 Gemini 3.7 / 3.5 Flash，以及仅限过去使用过的用户访问的 Gemini 2.5 系列。可选择稳定版 Gemini 3.8 Flash 或 3.6 Flash；既有连接和其他网关候选保留。
 
-Google 模板现提供 GA 稳定型号 `gemini-4-argon`。Hope 通过 Gemini 的 OpenAI Chat 兼容端点使用它，声明文本和图片输入、1,048,576 个统一输入/输出上下文令牌、同步输出上限 65,536，并支持函数调用与流式响应。推理档位按官方兼容规则映射为 `low / medium / high`；`minimal` 映射到 `low`，`xhigh` 和 `max` 映射到 `high`。未设置或显式关闭推理参数时会省略该字段，由 Google 默认使用 `medium`，这不会关闭模型思考。Hope 不调用 Interactions API 的后台长输出，因此不会使用超过 65,536 的 long decode，也不声明音频、视频或 PDF 输入能力。
+Google 直连模板仍列出 `gemini-4-argon`。Hope 通过 Gemini 的 OpenAI Chat 兼容端点使用它，声明文本和图片输入、1,048,576 个统一输入/输出上下文令牌、同步输出上限 65,536，并支持函数调用与流式响应。推理档位按官方兼容规则映射为 `low / medium / high`；`minimal` 映射到 `low`，`xhigh` 和 `max` 映射到 `high`。未设置或显式关闭推理参数时会省略该字段，由 Google 默认使用 `medium`，这不会关闭模型思考。Hope 不调用 Interactions API 的后台长输出，因此不会使用超过 65,536 的 long decode，也不声明音频、视频或 PDF 输入能力。
 
-Gemini 4 Argon 标准付费价目前为每百万输入/输出令牌 $2/$10，至 2026-11-30；2026-12-01 起为 $4/$20。该模型不向 Free tier 或 Google AI Pro 计划开放。模板和大盘只记录当前基础价，缓存折扣、其他推理档位费用及实际账单需以 Google 账户为准。[型号与限制](https://ai.google.dev/gemini-api/docs/models/gemini-4-argon)、[OpenAI 兼容参数](https://ai.google.dev/gemini-api/docs/openai)、[价格](https://ai.google.dev/gemini-api/docs/pricing)。
+自 2026 年 12 月 1 日起，模板和用量大盘采用 Gemini 4 Argon 的标准付费档基础价，每百万输入令牌 4 美元、每百万输出令牌 20 美元。大盘优先使用你保存的模型单价。Google 已宣布弃用该型号，从 12 月 15 日起会把发到该 ID 的 API 请求转给 Gemini 4 Carbon，按 Carbon 费率计费。届时请按 Google 账单和价目核对费用。[型号与限制](https://ai.google.dev/gemini-api/docs/models/gemini-4-argon)、[OpenAI 兼容参数](https://ai.google.dev/gemini-api/docs/openai)、[价格](https://ai.google.dev/gemini-api/docs/pricing)。
+
+新建 OpenAI Responses 和 Chat Completions 直连时，模板已移除 `o3` 和 `o3-pro`。如果已有直连仍在使用这些型号，请在 OpenAI 于 2026 年 12 月 11 日停用它们前，在模型配置中选择当前端点支持的替代型号。[OpenAI 退役公告](https://developers.openai.com/api/docs/deprecations)
 
 **入口**:设置 → **模型配置** → **服务商** 标签页 → 点右上角「**添加服务商**」。
 
