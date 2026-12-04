@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **网页端设计场景预览**：产物在独立沙盒中运行自身脚本与场景桥，切换场景后正确显示对应状态。 (#908)
+- 更新 Excel 文件提取依赖，修复读取异常工作簿时可能导致进程退出或耗尽内存的问题。 (#944)
 
 - 更新前端测试依赖，恢复仅附件发送与预览的回归验证。 (#939)
 
