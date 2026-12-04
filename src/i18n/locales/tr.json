@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "Temel çizgi değişikliği doğrulanmadı. Geçerli temel çizgiyi kontrol edin veya incelemeyi yeniden çalıştırın.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Senaryo görünümleri ve statik kontroller geçti",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "Fark eşik değerini aşıyor",
+      "staticFindings": "Statik denetim bulguları",
+      "staticFinding": {
+        "image-missing-alt": "Bir görselin alternatif metni eksik",
+        "document-missing-lang": "Belge dili belirtilmemiş",
+        "interactive-missing-name": "Bir düğmenin veya bağlantının erişilebilir adı yok"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "Kayıtlı görüntüleri inceleyin; kabul edildiğinde aynı görüntüler kullanılır.",

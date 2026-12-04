@@ -152,6 +152,51 @@ it("loads a selected pair on demand and accepts its saved receipt without recapt
   )
 })
 
+it("distinguishes a viewport difference from a missing matching baseline", async () => {
+  render(<DesignQualityReview artifactId="A" onClose={vi.fn()} />)
+  await ready()
+  expect(screen.getByRole("button", { name: /Empty/ })).toHaveTextContent(
+    "design.review.viewportDifference",
+  )
+  expect(screen.getByRole("button", { name: /Error/ })).toHaveTextContent(
+    "design.review.noBaseline",
+  )
+  expect(screen.queryByText("design.review.visualNeedsBaseline")).not.toBeInTheDocument()
+})
+
+it("shows the static finding when identical captures fail the quality check", async () => {
+  call.mockImplementation((cmd, args) =>
+    cmd === "run_design_visual_regression_cmd"
+      ? Promise.resolve({
+          ...run,
+          diffs: [
+            {
+              ...run.diffs[0],
+              changedRatio: 0,
+              meanDelta: 0,
+              passed: true,
+            },
+          ],
+          findings: [
+            {
+              code: "image-missing-alt",
+              severity: "error",
+              message: "Image missing alt",
+            },
+          ],
+        })
+      : fixture(cmd, args),
+  )
+  render(<DesignQualityReview artifactId="A" onClose={vi.fn()} />)
+  await ready()
+  expect(screen.getByRole("button", { name: /Empty/ })).toHaveTextContent("0.00%")
+  expect(screen.getByText("design.review.staticFindings")).toBeInTheDocument()
+  expect(screen.getByText("Image missing alt")).toBeInTheDocument()
+  expect(screen.queryByText("design.review.allClear")).not.toBeInTheDocument()
+  expect(screen.queryByText("design.review.visualNeedsBaseline")).not.toBeInTheDocument()
+  expect(screen.queryByText("design.review.visualPassed")).not.toBeInTheDocument()
+})
+
 it.each([
   [
     "accept",

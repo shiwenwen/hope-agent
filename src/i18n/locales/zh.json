@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "基线变更尚未确认。请核对当前基线或重新审查。",
       "visualTitle": "确定性视觉回归",
       "visualPassed": "场景视口与静态检查均通过",
-      "visualNeedsBaseline": "存在差异或尚未建立基线",
+      "viewportDifference": "差异超出阈值",
+      "staticFindings": "静态检查发现的问题",
+      "staticFinding": {
+        "image-missing-alt": "有图片缺少替代文本",
+        "document-missing-lang": "文档未声明语言",
+        "interactive-missing-name": "有按钮或链接缺少可访问名称"
+      },
       "acceptBaseline": "接受为基线",
       "noBaseline": "无基线",
       "captureHint": "查看本轮保存的截图；接受时使用同一批画面。",

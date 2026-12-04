@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "ベースラインの変更を確認できていません。現在のベースラインを確認するか、レビューをやり直してください。",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "シナリオのビューポートと静的チェックに合格",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "差分がしきい値を超えています",
+      "staticFindings": "静的チェックの指摘",
+      "staticFinding": {
+        "image-missing-alt": "代替テキストのない画像があります",
+        "document-missing-lang": "文書の言語が宣言されていません",
+        "interactive-missing-name": "アクセシブルな名前のないボタンまたはリンクがあります"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "保存した画像を確認します。承認時には同じ画像を使用します。",

@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "기준선 변경이 확인되지 않았습니다. 현재 기준선을 확인하거나 검토를 다시 실행하세요.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "시나리오 뷰포트 및 정적 검사 통과",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "차이가 임곗값을 초과함",
+      "staticFindings": "정적 검사 결과",
+      "staticFinding": {
+        "image-missing-alt": "대체 텍스트가 없는 이미지가 있습니다",
+        "document-missing-lang": "문서의 언어가 선언되지 않았습니다",
+        "interactive-missing-name": "접근 가능한 이름이 없는 버튼 또는 링크가 있습니다"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "저장된 캡처를 확인하세요. 수락하면 이 이미지가 그대로 사용됩니다.",

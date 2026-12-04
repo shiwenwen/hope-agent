@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "Изменение эталона пока не подтверждено. Проверьте текущий эталон или повторите проверку.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Области просмотра сценариев и статические проверки пройдены",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "Разница превышает порог",
+      "staticFindings": "Результаты статической проверки",
+      "staticFinding": {
+        "image-missing-alt": "У изображения нет альтернативного текста",
+        "document-missing-lang": "Язык документа не указан",
+        "interactive-missing-name": "У кнопки или ссылки нет доступного имени"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "Просмотрите сохранённые снимки: при принятии используются именно они.",

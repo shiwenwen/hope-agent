@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "لم يتأكد حفظ خط الأساس بعد. تحقّق من خط الأساس الحالي أو أعد المراجعة.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "نجحت نوافذ عرض السيناريوهات والفحوص الثابتة",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "الفرق يتجاوز الحد المسموح",
+      "staticFindings": "نتائج الفحص الثابت",
+      "staticFinding": {
+        "image-missing-alt": "صورة بلا نص بديل",
+        "document-missing-lang": "لغة المستند غير محددة",
+        "interactive-missing-name": "زر أو رابط بلا اسم قابل للوصول"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "راجع اللقطات المحفوظة؛ سيستخدم القبول الصور نفسها.",

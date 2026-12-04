@@ -290,11 +290,9 @@ export function DesignQualityReview({
         {!run && !loading && rerunButton}
         {run && (
           <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              {run.deterministicPassed
-                ? t("design.review.visualPassed")
-                : t("design.review.visualNeedsBaseline")}
-            </p>
+            {run.deterministicPassed && (
+              <p className="text-xs text-muted-foreground">{t("design.review.visualPassed")}</p>
+            )}
             <div
               className="grid grid-cols-2 gap-2 sm:grid-cols-3"
               aria-label={t("design.review.visualTitle")}
@@ -309,11 +307,17 @@ export function DesignQualityReview({
                   onClick={() => setSelected(index)}
                 >
                   <span className="max-w-full truncate">{diff.scenarioTitle}</span>
-                  <span>
+                  <span className="whitespace-normal text-left">
                     {diff.viewport.width}×{diff.viewport.height} ·{" "}
                     {diff.changedRatio == null
                       ? t("design.review.noBaseline")
                       : `${(diff.changedRatio * 100).toFixed(2)}%`}
+                    {diff.changedRatio != null && !diff.passed && (
+                      <span className="text-destructive">
+                        {" · "}
+                        {t("design.review.viewportDifference")}
+                      </span>
+                    )}
                   </span>
                 </Button>
               ))}
@@ -326,6 +330,21 @@ export function DesignQualityReview({
                 diff={run.diffs[selected]}
                 onUnavailable={markReviewUnavailable}
               />
+            )}
+            {run.findings.length > 0 && (
+              <div className="space-y-1 text-xs">
+                <p className="font-medium">{t("design.review.staticFindings")}</p>
+                <ul className="list-disc ps-4">
+                  {run.findings.map((finding) => (
+                    <li
+                      key={finding.code}
+                      className={finding.severity === "error" ? "text-destructive" : undefined}
+                    >
+                      {t(`design.review.staticFinding.${finding.code}`, finding.message)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <p className="break-all text-[10px] text-muted-foreground">
               {t("design.review.captureVersion", "截图版本")} {run.artifactHash.slice(0, 12)} ·{" "}
@@ -410,7 +429,7 @@ export function DesignQualityReview({
             )}
           </div>
         )}
-        {findings && (
+        {findings && (findings.length > 0 || !run?.findings.length) && (
           <ul className="space-y-1 text-xs">
             {findings.length === 0 ? (
               <li>{t("design.review.allClear")}</li>

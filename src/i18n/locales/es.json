@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "El cambio de referencia aún no está confirmado. Comprueba la referencia actual o repite la revisión.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Vistas de escenarios y comprobaciones estáticas superadas",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "La diferencia supera el umbral",
+      "staticFindings": "Resultados de la comprobación estática",
+      "staticFinding": {
+        "image-missing-alt": "Una imagen carece de texto alternativo",
+        "document-missing-lang": "El documento no declara su idioma",
+        "interactive-missing-name": "Un botón o enlace carece de nombre accesible"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "Revisa las capturas guardadas; al aceptar se usan estas mismas imágenes.",

@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "The baseline change is unconfirmed. Check the current baseline or run the review again.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Scenario viewports and static checks passed",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "Difference exceeds threshold",
+      "staticFindings": "Static findings",
+      "staticFinding": {
+        "image-missing-alt": "An image is missing alternative text",
+        "document-missing-lang": "The document does not declare a language",
+        "interactive-missing-name": "A button or link has no accessible name"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "Inspect the saved captures; accepting uses these exact images.",

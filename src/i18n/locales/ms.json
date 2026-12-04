@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "Perubahan garis dasar belum disahkan. Semak garis dasar semasa atau jalankan semula semakan.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Paparan senario dan semakan statik lulus",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "Perbezaan melebihi ambang",
+      "staticFindings": "Penemuan semakan statik",
+      "staticFinding": {
+        "image-missing-alt": "Terdapat imej tanpa teks alternatif",
+        "document-missing-lang": "Bahasa dokumen tidak diisytiharkan",
+        "interactive-missing-name": "Terdapat butang atau pautan tanpa nama boleh capai"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "Semak tangkapan tersimpan; penerimaan menggunakan imej yang sama.",

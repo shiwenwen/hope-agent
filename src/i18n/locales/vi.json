@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "Thay đổi ảnh chuẩn chưa được xác nhận. Hãy kiểm tra ảnh chuẩn hiện tại hoặc chạy lại quy trình xem xét.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Các khung nhìn kịch bản và kiểm tra tĩnh đều đạt",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "Chênh lệch vượt ngưỡng",
+      "staticFindings": "Kết quả kiểm tra tĩnh",
+      "staticFinding": {
+        "image-missing-alt": "Một hình ảnh thiếu văn bản thay thế",
+        "document-missing-lang": "Tài liệu không khai báo ngôn ngữ",
+        "interactive-missing-name": "Một nút hoặc liên kết thiếu tên truy cập"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "Xem ảnh đã lưu; khi chấp nhận sẽ dùng đúng những ảnh này.",

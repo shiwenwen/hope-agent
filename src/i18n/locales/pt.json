@@ -12358,7 +12358,13 @@
       "baselineUnconfirmed": "A alteração da linha de base ainda não foi confirmada. Verifique a linha de base atual ou repita a revisão.",
       "visualTitle": "Deterministic visual regression",
       "visualPassed": "Visualizações dos cenários e verificações estáticas aprovadas",
-      "visualNeedsBaseline": "Differences found or no baseline exists",
+      "viewportDifference": "A diferença excede o limite",
+      "staticFindings": "Resultados da verificação estática",
+      "staticFinding": {
+        "image-missing-alt": "Uma imagem não tem texto alternativo",
+        "document-missing-lang": "O documento não declara um idioma",
+        "interactive-missing-name": "Um botão ou link não tem nome acessível"
+      },
       "acceptBaseline": "Accept as baseline",
       "noBaseline": "No baseline",
       "captureHint": "Confira as capturas salvas; aceitar usa exatamente estas imagens.",
