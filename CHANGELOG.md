@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 更新 Excel 文件提取依赖，修复读取异常工作簿时可能导致进程退出或耗尽内存的问题。 (#944)
+
 - 更新前端测试依赖，恢复仅附件发送与预览的回归验证。 (#939)
 
 - 更新 Windows 开发工具的进程启动依赖，修复批处理参数的安全问题。 (#938)
