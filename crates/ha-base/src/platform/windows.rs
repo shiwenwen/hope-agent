@@ -646,12 +646,8 @@ pub(super) fn ensure_credential_directory(path: &Path) -> io::Result<()> {
 /// Atomic write for user documents (knowledge-base notes). On Windows there is no
 /// Unix-style mode to preserve — NTFS DACL inheritance applies — so this shares
 /// the same temp + atomic-replace path as `write_secure_file`.
-pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    match write_replace(path, bytes) {
-        super::SecureWriteOutcome::Durable => Ok(()),
-        super::SecureWriteOutcome::PublishedButNotDurable(error)
-        | super::SecureWriteOutcome::NotPublished(error) => Err(error),
-    }
+pub(super) fn write_atomic_outcome(path: &Path, bytes: &[u8]) -> super::AtomicWriteOutcome {
+    write_replace(path, bytes)
 }
 
 pub(super) fn publish_dir_atomic(source: &Path, target: &Path) -> io::Result<()> {
