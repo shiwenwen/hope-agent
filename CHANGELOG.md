@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 更新 Mermaid 图表和 PDF 导出依赖的 DOMPurify，纳入上游模板清洗安全修复。 (#946)
+
 ## [0.78.0] - 2026-12-04
 
 ### Changed
