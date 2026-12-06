@@ -1,6 +1,6 @@
 overrides:
   "@codemirror/state": 6.7.6
-  "eslint>cross-spawn": 7.1.0
+  "eslint>cross-spawn": 7.1.2
   dompurify: ^3.5.1
   katex: $katex
   lodash-es: ^4.18.1

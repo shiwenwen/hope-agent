@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 更新 Windows 开发工具的进程启动依赖，纳入命令安全修复并恢复从 PATH 启动批处理文件的兼容性。 (#947)
+
 - 更新 Mermaid 图表和 PDF 导出依赖的 DOMPurify，纳入上游模板清洗安全修复。 (#946)
 
 ## [0.78.0] - 2026-12-04
