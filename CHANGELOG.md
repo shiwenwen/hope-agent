@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **网页端设计场景预览**：产物在独立沙盒中运行自身脚本与场景桥，切换场景后正确显示对应状态。 (#908)
 
+- **网页端设计质量审查**：缩窄窗口时保留已打开的截图对照，可继续查看并接受基线。 (#908)
+
 - 更新 Windows 开发工具的进程启动依赖，纳入命令安全修复并恢复从 PATH 启动批处理文件的兼容性。 (#947)
 
 - 更新 Mermaid 图表和 PDF 导出依赖的 DOMPurify，纳入上游模板清洗安全修复。 (#946)
