@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-08
+
 ### Changed
 
 - 新建 Google Gemini 直连的预设从 Argon 更新为 Carbon，支持其流式推理档位和标准费用估算。 (#948)
