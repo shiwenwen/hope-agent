@@ -535,11 +535,11 @@ export const internationalTemplates: ProviderTemplate[] = [
     apiKeyPlaceholder: "AIza...",
     requiresApiKey: true,
     models: [
-      // Standard paid rate effective 2026-12-01: https://aistudio.google.com/docs/pricing#gemini-4-argon
+      // Standard paid rate: https://aistudio.google.com/docs/pricing#gemini-4-carbon
       // Google OpenAI compatibility supports Chat Completions; Hope uses synchronous output only.
       {
-        id: "gemini-4-argon",
-        name: "Gemini 4 Argon",
+        id: "gemini-4-carbon",
+        name: "Gemini 4 Carbon",
         inputTypes: ["text", "image"],
         contextWindow: 1048576,
         maxTokens: 65536,

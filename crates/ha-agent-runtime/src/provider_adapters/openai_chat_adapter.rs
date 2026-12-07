@@ -361,12 +361,12 @@ fn apply_official_chat_effort(
     let mapped = match (url.host_str(), model, effort) {
         (
             Some("generativelanguage.googleapis.com"),
-            "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon",
+            "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon" | "gemini-4-carbon",
             "minimal",
         ) => "low",
         (
             Some("generativelanguage.googleapis.com"),
-            "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon",
+            "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon" | "gemini-4-carbon",
             "xhigh" | "max",
         ) => "high",
         (Some("api.x.ai"), "grok-4.6" | "grok-4.7", "minimal") => "low",
@@ -1709,7 +1709,7 @@ mod tests {
     }
 
     #[test]
-    fn gemini_4_argon_chat_body_uses_compatible_efforts_and_default_when_unset() {
+    fn gemini_4_chat_body_uses_compatible_efforts_and_default_when_unset() {
         let history = vec![serde_json::json!({
             "role": "user",
             "content": [
@@ -1722,29 +1722,35 @@ mod tests {
         })];
         let mut req = super::super::test_support::round_request(&history);
         req.tool_schemas = &tools;
-        for (effort, expected) in [
-            (Some("minimal"), Some("low")),
-            (Some("low"), Some("low")),
-            (Some("medium"), Some("medium")),
-            (Some("high"), Some("high")),
-            (Some("xhigh"), Some("high")),
-            (Some("max"), Some("high")),
-            (Some("none"), None),
-            (None, None),
-        ] {
-            req.reasoning_effort = effort;
-            let (body, _, _) = build_chat_body(
-                "https://generativelanguage.googleapis.com/v1beta/openai",
-                "gemini-4-argon",
-                &ThinkingStyle::Openai,
-                true,
-                &req,
-            );
-            assert_eq!(body["reasoning_effort"].as_str(), expected, "{effort:?}");
-            assert_eq!(body["model"], "gemini-4-argon");
-            assert_eq!(body["messages"][1], history[0]);
-            assert_eq!(body["tools"][0]["function"], tools[0]);
-            assert_eq!(body["stream_options"]["include_usage"], true);
+        for model in ["gemini-4-argon", "gemini-4-carbon"] {
+            for (effort, expected) in [
+                (Some("minimal"), Some("low")),
+                (Some("low"), Some("low")),
+                (Some("medium"), Some("medium")),
+                (Some("high"), Some("high")),
+                (Some("xhigh"), Some("high")),
+                (Some("max"), Some("high")),
+                (Some("none"), None),
+                (None, None),
+            ] {
+                req.reasoning_effort = effort;
+                let (body, _, _) = build_chat_body(
+                    "https://generativelanguage.googleapis.com/v1beta/openai",
+                    model,
+                    &ThinkingStyle::Openai,
+                    true,
+                    &req,
+                );
+                assert_eq!(
+                    body["reasoning_effort"].as_str(),
+                    expected,
+                    "{model} {effort:?}"
+                );
+                assert_eq!(body["model"], model);
+                assert_eq!(body["messages"][1], history[0]);
+                assert_eq!(body["tools"][0]["function"], tools[0]);
+                assert_eq!(body["stream_options"]["include_usage"], true);
+            }
         }
     }
 
@@ -1796,6 +1802,18 @@ mod tests {
             (
                 "https://generativelanguage.googleapis.com/v1",
                 "gemini-3.6-flash",
+                "minimal",
+                "minimal",
+            ),
+            (
+                "https://relay.example/v1",
+                "gemini-4-carbon",
+                "minimal",
+                "minimal",
+            ),
+            (
+                "https://generativelanguage.googleapis.com/v1",
+                "custom-gemini-4-carbon",
                 "minimal",
                 "minimal",
             ),

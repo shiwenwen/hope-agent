@@ -136,6 +136,9 @@ pub(super) fn estimate_cost(model_id: &str, input_tokens: u64, output_tokens: u6
         // Gemini 4 Argon Standard paid rate effective 2026-12-01.
         // https://aistudio.google.com/docs/pricing#gemini-4-argon
         m if m.contains("gemini-4-argon") => (4.0, 20.0),
+        // Gemini 4 Carbon Standard paid rate.
+        // https://aistudio.google.com/docs/pricing#gemini-4-carbon
+        m if m.contains("gemini-4-carbon") => (4.0, 20.0),
         // 3.8 / 3.7 / 3.6 Flash 标准付费层促销至 2026-12-31，之后回 $1.5/$7.5。
         // https://ai.google.dev/gemini-api/docs/pricing （2026-09-08 核验）
         m if m.contains("gemini-3.8-flash")
@@ -650,6 +653,8 @@ mod tests {
     fn estimator_matches_direct_provider_template_prices() {
         assert_eq!(prices("gemini-4-argon"), (4.0, 20.0));
         assert_eq!(prices("google/gemini-4-argon"), (4.0, 20.0));
+        assert_eq!(prices("gemini-4-carbon"), (4.0, 20.0));
+        assert_eq!(prices("google/gemini-4-carbon"), (4.0, 20.0));
         assert_eq!(prices("gemini-3.8-flash"), (0.75, 3.75));
         assert_eq!(prices("google/gemini-3.8-flash"), (0.75, 3.75));
         assert_eq!(prices("deepseek-reasoner"), (0.44, 1.32));
