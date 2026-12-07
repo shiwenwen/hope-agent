@@ -1,6 +1,6 @@
 [package]
 name = "ha-assistant"
-version = "0.78.0"
+version = "0.79.0"
 description = "Hope persistent personal assistant coordination"
 license.workspace = true
 authors.workspace = true

@@ -40,7 +40,7 @@ MiniMax M3 使用原有 Anthropic 兼容连接，支持图片、百万上下文�
 
 Google 直连新建模板已移除弃用并转向新型号的 Gemini 3.7 / 3.5 Flash，以及仅限过去使用过的用户访问的 Gemini 2.5 系列。可选择稳定版 Gemini 3.8 Flash 或 3.6 Flash；既有连接和其他网关候选保留。
 
-新建 Google 直连时可选择 `gemini-4-carbon`。Hope 使用 Gemini 的 OpenAI Chat 兼容端点，支持文本和图片输入、函数调用与流式响应。它的统一输入输出上下文是 1,048,576 个令牌，单次同步流式输出上限为 65,536 个令牌。推理档位 `minimal` 对应 `low`，`xhigh` 和 `max` 对应 `high`。省略推理参数时，Google 使用默认的 `medium` 档。
+新建 Google 直连时可选择 `gemini-4-carbon`。Hope 使用 Gemini 的 OpenAI Chat 兼容端点，支持文本和图片输入、函数调用与流式响应。它的统一输入输出上下文是 1,048,576 个令牌，单次同步流式输出上限为 65,536 个令牌。推理档位 `minimal` 对应 `low`，`xhigh` 和 `max` 对应 `high`。未设置推理档位或选择关闭时，Hope 省略该参数，Google 仍按默认的 `medium` 档推理。
 
 模板和用量大盘采用 Carbon 标准付费档基础价，每百万输入令牌 4 美元、每百万输出令牌 20 美元。大盘优先使用你保存的模型单价。已保存的 Argon 连接会继续发送原模型 ID。Google 将从 2026 年 12 月 15 日起把该 ID 的请求转给 Carbon，并按 Carbon 费率计费。复杂任务可能消耗更多思考令牌，实际费用请核对 Google 账单。[型号与限制](https://aistudio.google.com/docs/models/gemini-4-carbon)、[兼容参数](https://aistudio.google.com/docs/openai#thinking)、[价格](https://aistudio.google.com/docs/pricing#gemini-4-carbon)、[弃用公告](https://aistudio.google.com/docs/deprecations#gemini-4-models)。
 

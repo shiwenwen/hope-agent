@@ -346,7 +346,7 @@ pub fn status() -> DangerousModeStatus;
 | XML/Excel | 自有 quick-xml 0.41.0，calamine 0.36.1 → quick-xml 0.41.0；属性解码使用 XML 1.0 归一化 API | 原有大小/深度/属性/实体/ZIP 上限继续生效；xcb 构建链的 0.30.0 仍需上游 ABI 兼容路线，不宣称彻底去重 |
 | HTTP/TLS/取消 | 直接 reqwest 0.13.5（native-tls 保留）、rustls 0.23.46（10-18 补丁）、h2 0.4.16、Tokio 1.53.2 | 禁止重定向不取代 SSRF；Telegram 适配器保留 SDK 所需的 reqwest 0.12.28；平台运行证据分别报告 |
 | 内存缓存与脚本 | lru 0.18.5；ha-core/ha-workflow 的 rquickjs 0.14.0 + serde 0.8.0 成对 | 不新增 unsafe 字节借用，保留原容量/超时/内存/取消语义 |
-| Markdown/图表清洗 | DOMPurify override 下限 3.4.17，实际锁 3.4.17（10-24 补丁） | 不放宽标签或新增 IN_PLACE/hook；依赖有补丁不表示所有嵌入入口已完成真实攻击验收 |
+| 图表与 PDF 导出的内容清洗 | [#946](https://github.com/shiwenwen/hope-agent/pull/946) 将 DOMPurify override 下限和锁定版本更新至 3.5.1，覆盖 Mermaid 和 jsPDF | 沿用原有标签白名单、清洗配置和 CSP |
 | 桌面更新 | updater Rust/JS 2.14.0（10-19 配对维护），应用 `allowDowngrades=false` | 不接触生产更新源，不安装真实应用更新；签名/重启审批保持 |
 
 Tauri [GHSA-w28w-mhc8-qvjv](https://github.com/tauri-apps/tauri/security/advisories/GHSA-w28w-mhc8-qvjv)、PDF [RUSTSEC-2026-0187](https://rustsec.org/advisories/RUSTSEC-2026-0187.html)、XML [0194](https://rustsec.org/advisories/RUSTSEC-2026-0194.html)/[0195](https://rustsec.org/advisories/RUSTSEC-2026-0195.html)、TLS [0285](https://rustsec.org/advisories/RUSTSEC-2026-0285.html) 和 HTTP/2 [0258](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) 为当前范围的原始来源。GTK/glib 与维护停更告警仍需按平台/调用链裁决；未取得兼容替代时不强塞跨 ABI patch。
