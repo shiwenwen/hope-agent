@@ -145,6 +145,7 @@ describe("provider template lifecycle hygiene", () => {
   it("keeps deprecated and existing-user-only Gemini models out of new direct templates", () => {
     const google = PROVIDER_TEMPLATES.find((provider) => provider.key === "google-gemini")!
     for (const id of [
+      "gemini-4-argon",
       "gemini-3.7-flash",
       "gemini-3.5-flash",
       "gemini-2.5-pro",
@@ -156,7 +157,7 @@ describe("provider template lifecycle hygiene", () => {
         id,
       ).toBe(false)
     }
-    expect(google.models.find((model) => model.id === "gemini-4-argon")).toMatchObject({
+    expect(google.models.find((model) => model.id === "gemini-4-carbon")).toMatchObject({
       inputTypes: ["text", "image"],
       contextWindow: 1_048_576,
       maxTokens: 65_536,

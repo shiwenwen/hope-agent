@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- 新建 Google Gemini 直连的预设从 Argon 更新为 Carbon，支持其流式推理档位和标准费用估算。 (#948)
+
 ### Fixed
 
 - 更新 Windows 开发工具的进程启动依赖，纳入命令安全修复并恢复从 PATH 启动批处理文件的兼容性。 (#947)
