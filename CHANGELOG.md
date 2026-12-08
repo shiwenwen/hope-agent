@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 更新 Rust JSON 解析依赖，修复处理不可信 JSON 时可能发生的进程退出问题，并加强原始 JSON 值的校验。 (#956)
+
 ## [0.79.0] - 2026-12-08
 
 ### Changed
