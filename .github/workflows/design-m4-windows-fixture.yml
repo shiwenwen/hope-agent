@@ -34,6 +34,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.22.3'
+          package-manager-cache: false
 
       - name: Verify source and installed Chrome
         working-directory: product
@@ -46,6 +47,20 @@ jobs:
           "DESIGN_M4_CHROME=$chrome" >> $env:GITHUB_ENV
           $env:ImageOS
           $env:ImageVersion
+
+      - name: Verify disposable runner firewall policy
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $range = @('1.0.0.0-126.255.255.255','128.0.0.0-223.255.255.255','224.0.0.0/4','2000::/3','fc00::/7','fe80::/10','ff00::/8')
+          $rule = New-NetFirewallRule -DisplayName 'Design M4 preflight' -Program $env:DESIGN_M4_CHROME -Direction Outbound -Action Block -RemoteAddress $range -Profile Any
+          try {
+            $addresses = @($rule | Get-NetFirewallAddressFilter | Select-Object -ExpandProperty RemoteAddress)
+            if ($addresses.Count -ne $range.Count -or 'Any' -in $addresses) { throw 'Unexpected normalized address filter' }
+            $addresses
+            "DESIGN_M4_REMOTE_BLOCK=$($range -join ',')" >> $env:GITHUB_ENV
+          } finally {
+            $rule | Remove-NetFirewallRule
+          }
 
       - name: Build frontend
         working-directory: product
@@ -63,7 +78,7 @@ jobs:
         run: |
           rustc -Vv
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build -j 3 --locked -p ha-server --bin hope-agent-server
+          cargo build -j 4 --locked -p ha-server --bin hope-agent-server
 
       - name: Run and verify the synthetic browser workflow
         run: |
@@ -74,7 +89,7 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP 'design-m4'
           $node = (Get-Command node.exe).Source
           $python = (Get-Command python.exe).Source
-          $remote = @('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::/0')
+          $remote = $env:DESIGN_M4_REMOTE_BLOCK.Split(",")
           try {
             foreach ($app in @($server, $env:DESIGN_M4_CHROME, $node, $python)) {
               New-NetFirewallRule -DisplayName 'Design M4 offline fixture' -Group 'Design M4 offline fixture' -Program $app -Direction Outbound -Action Block -RemoteAddress $remote -Profile Any | Out-Null
