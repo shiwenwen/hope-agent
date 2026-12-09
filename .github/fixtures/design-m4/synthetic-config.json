@@ -1,0 +1,813 @@
+{
+  "providers": [
+    {
+      "id": "http-ui-disabled-fixture",
+      "name": "Disabled offline UI fixture",
+      "apiType": "openai-chat",
+      "baseUrl": "http://127.0.0.1:1/v1",
+      "apiKey": "",
+      "authProfiles": [],
+      "models": [],
+      "enabled": false,
+      "userAgent": "claude-code/0.1.0",
+      "thinkingStyle": "openai",
+      "allowPrivateNetwork": false
+    }
+  ],
+  "assistantPolicy": {
+    "revision": 0,
+    "settings": {
+      "researchEnabled": false,
+      "desktopToImNotices": false,
+      "paused": false,
+      "timezone": null,
+      "noticeRoute": "none",
+      "quietStartHour": 22,
+      "quietEndHour": 8
+    }
+  },
+  "activeModel": null,
+  "fallbackModels": [],
+  "defaultAgentId": "ha-main",
+  "agentOrder": [],
+  "extraSkillsDirs": [],
+  "disabledSkills": [],
+  "skillEnvCheck": true,
+  "conditionalSkillsEnabled": true,
+  "embeddingModels": [],
+  "memoryEmbedding": {
+    "enabled": false,
+    "modelConfigId": null,
+    "activeSignature": null,
+    "lastReembeddedSignature": null
+  },
+  "knowledgeEmbedding": {
+    "enabled": false,
+    "modelConfigId": null,
+    "activeSignature": null,
+    "lastReembeddedSignature": null
+  },
+  "knowledgeChunk": {
+    "maxChars": 1500,
+    "overlapChars": 80
+  },
+  "knowledgeSearch": {
+    "textWeight": 0.4,
+    "vectorWeight": 0.6,
+    "rrfK": 60.0,
+    "mmrLambda": 0.7,
+    "candidateMultiplier": 3
+  },
+  "knowledgeCompile": {
+    "agentId": null
+  },
+  "knowledgeMaintenance": {
+    "enabled": false,
+    "idleTrigger": {
+      "enabled": false,
+      "idleMinutes": 45
+    },
+    "cronTrigger": {
+      "enabled": false,
+      "cronExpr": "0 30 3 * * *"
+    },
+    "manualEnabled": true,
+    "tasks": {
+      "autoLink": true,
+      "orphanRescue": true,
+      "frontmatterFill": true,
+      "dedupMerge": true,
+      "knowledgeGap": true,
+      "autoTag": true,
+      "mocUpkeep": true,
+      "memoryToNote": true,
+      "sourceCompile": true,
+      "sourceConflict": true,
+      "openQuestionsMoc": true,
+      "forAgentSummary": true
+    },
+    "autoApprove": false,
+    "maxProposalsPerCycle": 20,
+    "dedupSimilarity": 0.86,
+    "llmTimeoutSecs": 60,
+    "llmMaxTokens": 2048
+  },
+  "knowledgeVision": {
+    "timeoutSecs": 90,
+    "maxTokens": 4096,
+    "ocrConcurrency": 3,
+    "maxOcrPages": 40
+  },
+  "noteTools": {},
+  "knowledgePassiveRecall": {
+    "enabled": true,
+    "topN": 5,
+    "maxChars": 800,
+    "cacheTtlSecs": 120,
+    "showSnippet": false
+  },
+  "knowledgeMediaRetention": {
+    "enabled": false,
+    "maxTotalBytes": 2147483648,
+    "maxSourceBytes": 104857600,
+    "thumbnailMaxEdgePx": 512,
+    "pruneWhenOverQuota": true
+  },
+  "knowledgeSourceLimits": {
+    "maxTextSourceMb": 5,
+    "maxBinarySourceMb": 24,
+    "maxUrlResponseMb": 2
+  },
+  "webSearch": {
+    "providers": [
+      {
+        "id": "keyless",
+        "enabled": true,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "duck-duck-go",
+        "enabled": true,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "searxng",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "tavily",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "bocha",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "brave",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "perplexity",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "google",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "grok",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      },
+      {
+        "id": "kimi",
+        "enabled": false,
+        "apiKey": null,
+        "apiKey2": null,
+        "baseUrl": null
+      }
+    ],
+    "searxngDockerManaged": null,
+    "searxngDockerUseProxy": true,
+    "defaultResultCount": 5,
+    "timeoutSeconds": 30,
+    "cacheTtlMinutes": 15,
+    "defaultCountry": null,
+    "defaultLanguage": null,
+    "defaultFreshness": null
+  },
+  "webFetch": {
+    "maxChars": 50000,
+    "maxCharsCap": 200000,
+    "maxResponseBytes": 2097152,
+    "maxRedirects": 5,
+    "timeoutSeconds": 30,
+    "cacheTtlMinutes": 15,
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+    "ssrfProtection": true,
+    "defaultRenderMode": "never",
+    "maxOutputTokensCap": 32768,
+    "renderTimeoutSeconds": 30,
+    "cacheMaxEntries": 100,
+    "maxConcurrentPerHost": 2,
+    "minHostDelayMs": 0
+  },
+  "ssrf": {
+    "defaultPolicy": "default",
+    "trustedHosts": [],
+    "browserPolicy": null,
+    "webFetchPolicy": null,
+    "imageGeneratePolicy": null,
+    "urlPreviewPolicy": null
+  },
+  "filesystem": {
+    "allowRemoteWrites": false,
+    "maxChatAttachmentMb": 20,
+    "maxWorkspaceUploadMb": 20,
+    "maxTextPreviewMb": 5,
+    "maxTextEditMb": 5,
+    "maxDocumentPreviewMb": 50,
+    "maxArtifactImportMb": 25
+  },
+  "skillEnv": {},
+  "memoryExtract": {
+    "enabled": true,
+    "autoExtract": true,
+    "flushBeforeCompact": true,
+    "extractTokenThreshold": 8000,
+    "extractTimeThresholdSecs": 300,
+    "extractMessageThreshold": 10,
+    "extractIdleTimeoutSecs": 1800,
+    "enableReflection": true,
+    "extractClaims": true,
+    "reviewFirst": false
+  },
+  "memory": {
+    "configVersion": 2,
+    "enabled": true,
+    "core": {
+      "enabled": true,
+      "totalTokens": 2400,
+      "hardMaxTokens": 2400,
+      "globalTokens": 350,
+      "agentTokens": 450,
+      "projectTokens": 650,
+      "protocolTokens": 150,
+      "topicReadMaxTokens": 800
+    },
+    "recall": {
+      "enabled": false,
+      "userConfigured": false,
+      "mode": "fast",
+      "maxTokens": 800,
+      "maxSelected": 5,
+      "candidateLimit": 24,
+      "timeoutMs": 100,
+      "includeClaims": true,
+      "includeProfile": true,
+      "includeProcedures": true,
+      "includeGraph": true
+    },
+    "deepRecall": {
+      "enabled": false,
+      "timeoutMs": 4500,
+      "cacheTtlSecs": 60,
+      "maxChars": 220,
+      "budgetTokens": 512
+    },
+    "learning": {
+      "mode": "smart",
+      "promoteCoreAutomatically": false
+    },
+    "rollout": {
+      "enabled": true,
+      "dynamicRecall": true,
+      "coreRepository": true,
+      "shadowPlan": false
+    },
+    "compatibility": {
+      "legacyStaticMemory": false
+    },
+    "promptPreferences": {
+      "extraction": {
+        "style": "default",
+        "supplemental": ""
+      },
+      "profile": {
+        "style": "default",
+        "supplemental": ""
+      },
+      "dreaming": {
+        "style": "default",
+        "supplemental": ""
+      }
+    }
+  },
+  "memorySelection": {
+    "enabled": false,
+    "threshold": 8,
+    "maxSelected": 5
+  },
+  "memoryBudget": {
+    "totalChars": 10000,
+    "coreMemoryFileChars": 8000,
+    "sqliteEntryMaxChars": 500,
+    "sqliteSections": {
+      "userProfile": 1500,
+      "aboutUser": 2000,
+      "preferences": 2000,
+      "projectContext": 3000,
+      "references": 1500
+    }
+  },
+  "dedup": {
+    "thresholdHigh": 0.02,
+    "thresholdMerge": 0.012
+  },
+  "memoryProviders": {
+    "enabled": false,
+    "providers": []
+  },
+  "hybridSearch": {
+    "vectorWeight": 0.6,
+    "textWeight": 0.4,
+    "rrfK": 60.0
+  },
+  "temporalDecay": {
+    "enabled": false,
+    "halfLifeDays": 30.0
+  },
+  "mmr": {
+    "enabled": true,
+    "lambda": 0.7
+  },
+  "multimodal": {
+    "enabled": false,
+    "modalities": [
+      "image",
+      "audio"
+    ],
+    "maxFileBytes": 10485760
+  },
+  "embeddingCache": {
+    "enabled": true,
+    "maxEntries": 10000
+  },
+  "compact": {
+    "enabled": true,
+    "cacheTtlSecs": 300,
+    "toolPolicies": {
+      "recall_memory": "protect",
+      "memory_get": "protect",
+      "agents_list": "eager",
+      "tool_search": "eager",
+      "sessions_list": "eager",
+      "get_weather": "eager",
+      "ls": "eager",
+      "process": "eager",
+      "web_fetch": "protect",
+      "session_status": "eager",
+      "web_search": "protect",
+      "find": "eager",
+      "grep": "eager"
+    },
+    "maxToolResultContextShare": 0.3,
+    "softTrimRatio": 0.5,
+    "hardClearRatio": 0.7,
+    "preserveRecentRounds": 4,
+    "minPrunableToolChars": 20000,
+    "softTrimMaxChars": 6000,
+    "softTrimHeadChars": 2000,
+    "softTrimTailChars": 2000,
+    "hardClearEnabled": true,
+    "hardClearPlaceholder": "[Old tool result content cleared]",
+    "summarizationModel": null,
+    "modelOverride": null,
+    "summaryReasoningEffort": null,
+    "summarizationThreshold": 0.85,
+    "identifierPolicy": "strict",
+    "identifierInstructions": null,
+    "customInstructions": null,
+    "summarizationTimeoutSecs": 300,
+    "summaryMaxTokens": 4096,
+    "maxHistoryShare": 0.5,
+    "maxCompactionSummaryChars": 16000,
+    "maxCompactionInjectedContextShare": 0.5,
+    "reactiveMicrocompactEnabled": true,
+    "reactiveTriggerRatio": 0.75,
+    "recoveryEnabled": true,
+    "recoveryMaxFiles": 5,
+    "recoveryMaxFileBytes": 16384
+  },
+  "sessionTitle": {
+    "enabled": true
+  },
+  "notification": {
+    "enabled": true,
+    "showChatContent": true,
+    "notifyOnBackgroundJobComplete": true
+  },
+  "startupNotification": {
+    "enabled": false,
+    "windowSecs": 259200,
+    "globalMax": 30,
+    "cooldownSecs": 1800,
+    "crashLoopThreshold": 3
+  },
+  "mediaGen": {
+    "providers": [],
+    "chains": {},
+    "imageDefaults": {
+      "enabled": true,
+      "timeoutSeconds": 180,
+      "defaultSize": "1024x1024"
+    },
+    "audioDefaults": {
+      "enabled": true,
+      "timeoutSeconds": 300
+    }
+  },
+  "issueReporting": {
+    "enabled": true,
+    "owner": "shiwenwen",
+    "repo": "hope-agent",
+    "apiBaseUrl": "https://api.github.com",
+    "labelsByKind": {
+      "bug": [
+        "bug"
+      ],
+      "feature": [
+        "enhancement"
+      ],
+      "improvement": [
+        "improvement"
+      ]
+    },
+    "maxEvidenceChars": 24000,
+    "duplicateCheckEnabled": true
+  },
+  "canvas": {
+    "enabled": true,
+    "autoShow": true,
+    "defaultContentType": "html",
+    "maxProjects": 100,
+    "maxVersionsPerProject": 50,
+    "panelWidth": 480
+  },
+  "design": {
+    "enabled": true,
+    "autoShow": true,
+    "defaultSystemId": null,
+    "autoCritique": false,
+    "maxVersionsPerArtifact": 50,
+    "panelWidth": 480,
+    "selfCheck": true,
+    "maxExtractImageMb": 24,
+    "exportScale": 2,
+    "exportJpegQuality": 92
+  },
+  "image": {
+    "maxImages": 10
+  },
+  "pdf": {
+    "maxPdfs": 5,
+    "maxVisionPages": 10
+  },
+  "toolTimeout": 0,
+  "timeoutPolicy": {
+    "modelRuntimeOverrides": "warn"
+  },
+  "toolResultDiskThreshold": null,
+  "theme": "auto",
+  "enhancedFocusIndicators": false,
+  "language": "zh",
+  "uiEffectsEnabled": false,
+  "preventSleep": false,
+  "sidebarUiMode": "detailed",
+  "proxy": {
+    "mode": "none"
+  },
+  "skillPromptBudget": {
+    "max_count": 150,
+    "max_chars": 30000,
+    "max_file_bytes": 262144,
+    "max_candidates_per_root": 300
+  },
+  "skillAllowBundled": [],
+  "acpControl": {
+    "enabled": false,
+    "backends": [
+      {
+        "id": "claude-code",
+        "name": "Claude Code (ACP adapter)",
+        "binary": "claude-agent-acp",
+        "acpArgs": [],
+        "protocol": "v1",
+        "distribution": {
+          "source": "package_adapter",
+          "package": "@agentclientprotocol/claude-agent-acp",
+          "platformFiles": [],
+          "authMethod": "inherited_environment"
+        },
+        "enabled": true,
+        "defaultModel": null,
+        "env": {}
+      },
+      {
+        "id": "codex-cli",
+        "name": "Codex (ACP adapter)",
+        "binary": "codex-acp",
+        "acpArgs": [],
+        "protocol": "v1",
+        "distribution": {
+          "source": "package_adapter",
+          "package": "@agentclientprotocol/codex-acp",
+          "platformFiles": [],
+          "authMethod": "inherited_environment"
+        },
+        "enabled": true,
+        "defaultModel": null,
+        "env": {}
+      },
+      {
+        "id": "gemini-cli",
+        "name": "Gemini CLI",
+        "binary": "gemini",
+        "acpArgs": [
+          "--acp"
+        ],
+        "protocol": "v1",
+        "distribution": {
+          "source": "native",
+          "package": "gemini-cli",
+          "platformFiles": [],
+          "authMethod": "inherited_environment"
+        },
+        "enabled": true,
+        "defaultModel": null,
+        "env": {}
+      }
+    ],
+    "maxConcurrentSessions": 5,
+    "defaultTimeoutSecs": 0,
+    "runtimeTtlSecs": 1800,
+    "autoDiscover": true
+  },
+  "shortcuts": {
+    "bindings": [
+      {
+        "id": "quickChat",
+        "keys": "Alt+Space",
+        "enabled": true
+      }
+    ]
+  },
+  "quickPrompts": {
+    "items": []
+  },
+  "reasoningEffort": "medium",
+  "planSubagent": false,
+  "askUserQuestionTimeoutEnabled": false,
+  "askUserQuestionTimeoutSecs": 0,
+  "channels": {
+    "accounts": [],
+    "defaultAgentId": null,
+    "defaultModel": null
+  },
+  "deferredTools": {
+    "mode": "recommended",
+    "enabled": true,
+    "toolNames": [
+      "acp_spawn",
+      "browser",
+      "get_weather",
+      "image",
+      "issue_report",
+      "knowledge_recall",
+      "list_settings_backups",
+      "mac_control",
+      "pdf",
+      "restore_settings_backup",
+      "team"
+    ]
+  },
+  "recap": {
+    "analysisAgent": null,
+    "language": null,
+    "defaultRangeDays": 30,
+    "maxSessionsPerReport": 500,
+    "facetConcurrency": 4,
+    "cacheRetentionDays": 180
+  },
+  "asyncTools": {
+    "enabled": true,
+    "autoBackgroundSecs": 0,
+    "maxJobSecs": 0,
+    "inlineResultBytes": 4096,
+    "retentionSecs": 2592000,
+    "orphanGraceSecs": 86400,
+    "jobStatusMaxWaitSecs": 7200,
+    "maxConcurrentJobs": 8,
+    "maxConcurrentJobsPerSession": 6,
+    "retryEnabled": false,
+    "maxRetryAttempts": 3,
+    "completionMergeWindowSecs": 3,
+    "outputTailBytes": 8192,
+    "maxQueuedJobs": 256,
+    "wakeupMaxDelaySecs": 86400,
+    "wakeupMaxPendingPerSession": 5
+  },
+  "cron": {
+    "maxConcurrent": 5,
+    "jobTimeoutSecs": 0,
+    "atGraceSecs": 300
+  },
+  "awareness": {
+    "enabled": false,
+    "mode": "structured",
+    "maxSessions": 6,
+    "maxChars": 4000,
+    "lookbackHours": 72,
+    "activeWindowSecs": 120,
+    "sameAgentOnly": false,
+    "excludeCron": true,
+    "excludeChannel": true,
+    "excludeSubagents": true,
+    "previewChars": 200,
+    "dynamicEnabled": true,
+    "minRefreshSecs": 20,
+    "semanticHintRegex": "(?i)(上次|之前|之前那个|另一个|其它会话|其他会话|另一边|另一个窗口|另一个对话|last time|previously|earlier|another session|other session|the other (chat|session|window))",
+    "refreshOnCompaction": true,
+    "llmExtraction": {
+      "modelOverride": null,
+      "minIntervalSecs": 300,
+      "maxCandidates": 5,
+      "digestMaxChars": 1200,
+      "concurrency": 2,
+      "perSessionInputChars": 2000,
+      "inputLookbackHours": 4,
+      "fallbackOnError": true,
+      "reuseSideQueryCache": true
+    }
+  },
+  "sprite": {
+    "enabled": false,
+    "idleEditSecs": 6,
+    "minChangeChars": 40,
+    "cooldownSecs": 30,
+    "maxPerSessionPerHour": 12,
+    "periodicSecs": 120,
+    "pasteMinChars": 180,
+    "proactive": true,
+    "triggers": {
+      "editIdle": true,
+      "noteOpen": true,
+      "conversation": true,
+      "periodic": false,
+      "paste": true
+    },
+    "senses": {
+      "doc": true,
+      "edit": true,
+      "conversation": true,
+      "memory": true,
+      "awareness": true
+    },
+    "maxTokens": 400,
+    "timeoutSecs": 20
+  },
+  "pet": {
+    "enabled": false,
+    "selectedPetRef": "builtin:hope-default"
+  },
+  "dreaming": {
+    "enabled": true,
+    "idleTrigger": {
+      "enabled": true,
+      "idleMinutes": 30
+    },
+    "cronTrigger": {
+      "enabled": false,
+      "cronExpr": "0 0 3 * * *"
+    },
+    "manualEnabled": true,
+    "promotion": {
+      "minScore": 0.75,
+      "maxPromote": 5
+    },
+    "scopeDays": 1,
+    "candidateLimit": 50,
+    "narrativeMaxTokens": 2048,
+    "narrativeTimeoutSecs": 60,
+    "profileSynthesis": {
+      "enabled": true,
+      "maxLinesPerScope": 12
+    },
+    "deepResolver": {
+      "autoExpireOnLightCycle": true,
+      "autoResolveOnLightCycle": true,
+      "autoResolveMaxGroups": 8,
+      "autoResolveMinConfidence": 0.92,
+      "autoMergeNearDuplicates": true,
+      "autoMergeSimilarity": 0.84
+    }
+  },
+  "skills": {
+    "autoReview": {
+      "enabled": true,
+      "promotion": "draft",
+      "cooldownSecs": 900,
+      "tokenThreshold": 12000,
+      "messageThreshold": 20,
+      "toolUseThreshold": 3,
+      "correctionSignalEnabled": true,
+      "requireToolUse": true,
+      "minMessageCount": 4,
+      "discardBlacklistDays": 30,
+      "topKForDedup": 5,
+      "candidateLimit": 24,
+      "timeoutSecs": 90,
+      "minReuseProbability": 0.7,
+      "sessionRecapThreshold": 2,
+      "minSteps": 2,
+      "maxSteps": 12,
+      "autoCuratorEnabled": false,
+      "autoCuratorIntervalDays": 7,
+      "retentionDays": 180
+    },
+    "allowRemoteInstall": false
+  },
+  "recallSummary": {
+    "enabled": false,
+    "minHits": 3,
+    "contextCharBudget": 20000,
+    "timeoutSecs": 30,
+    "maxTokens": 1024,
+    "includeHistory": true
+  },
+  "toolCallNarrationEnabled": true,
+  "permission": {
+    "globalYolo": false,
+    "smart": {
+      "strategy": "self_confidence",
+      "judgeModel": null,
+      "fallback": "default"
+    },
+    "approvalTimeoutEnabled": false,
+    "approvalTimeoutSecs": 300,
+    "approvalTimeoutAction": "deny",
+    "unattendedApprovalAction": "deny",
+    "imApprovalHintThrottleSecs": 60
+  },
+  "onboarding": {
+    "completedVersion": 1,
+    "skippedSteps": [],
+    "draftStep": 0,
+    "everCompleted": true
+  },
+  "mcpServers": [],
+  "mcpGlobal": {
+    "enabled": false,
+    "maxConcurrentCalls": 8,
+    "backoffInitialSecs": 5,
+    "backoffMaxSecs": 300,
+    "consecutiveFailureCircuitBreaker": 10,
+    "autoReconnectAfterCircuitSecs": 1800,
+    "deniedServers": []
+  },
+  "localLlm": {
+    "autoMaintenance": {
+      "enabled": true
+    },
+    "userStoppedModels": []
+  },
+  "stt": {
+    "providers": [],
+    "activeModel": null,
+    "fallbackModels": [],
+    "imFallbackModel": null,
+    "defaultOptions": {
+      "language": null,
+      "prompt": null,
+      "punctuation": null,
+      "diarization": null,
+      "timestamps": null,
+      "sampleRateHz": null
+    }
+  },
+  "hooks": {},
+  "disableAllHooks": true,
+  "hooksAllowProjectScope": false,
+  "hookWorkspaceTrusts": [],
+  "autoUpdate": {
+    "checkEnabled": false,
+    "checkIntervalHours": 0.5,
+    "autoDownload": false,
+    "notify": true
+  },
+  "functionModels": {}
+}

@@ -1,0 +1,99 @@
+name: Design M4 Windows acceptance
+
+on:
+  push:
+    branches: [codex/automation-7-m4-windows-20261209]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Scenario review in Windows Chrome
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      PRODUCT_HEAD: 2e372de60c2d54c4a95ff3b7beb601047bfb0fc1
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PRODUCT_HEAD }}
+          path: product
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.3'
+
+      - name: Verify source and installed Chrome
+        working-directory: product
+        run: |
+          if ((git rev-parse HEAD) -ne $env:PRODUCT_HEAD) { throw 'Unexpected product head' }
+          git rev-parse 'HEAD^{tree}'
+          $chrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
+          if (-not (Test-Path -LiteralPath $chrome)) { throw 'Chrome is absent from the runner image' }
+          (Get-Item -LiteralPath $chrome).VersionInfo.ProductVersion
+          "DESIGN_M4_CHROME=$chrome" >> $env:GITHUB_ENV
+          $env:ImageOS
+          $env:ImageVersion
+
+      - name: Build frontend
+        working-directory: product
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm build
+
+      - name: Prepare the existing Windows build prerequisites
+        working-directory: product
+        run: ./.github/scripts/install-nasm-windows.ps1
+
+      - name: Build exact HTTP server
+        working-directory: product
+        run: |
+          rustc -Vv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build -j 3 --locked -p ha-server --bin hope-agent-server
+
+      - name: Run and verify the synthetic browser workflow
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = (Resolve-Path product).Path
+          $fixture = (Resolve-Path .github/fixtures/design-m4).Path
+          $server = Join-Path $repo 'target\debug\hope-agent-server.exe'
+          $output = Join-Path $env:RUNNER_TEMP 'design-m4'
+          $node = (Get-Command node.exe).Source
+          $python = (Get-Command python.exe).Source
+          $remote = @('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::/0')
+          try {
+            foreach ($app in @($server, $env:DESIGN_M4_CHROME, $node, $python)) {
+              New-NetFirewallRule -DisplayName 'Design M4 offline fixture' -Group 'Design M4 offline fixture' -Program $app -Direction Outbound -Action Block -RemoteAddress $remote -Profile Any | Out-Null
+            }
+            if (@(Get-NetFirewallRule -Group 'Design M4 offline fixture').Count -ne 4) {
+              throw 'Expected four outbound rules for the loopback fixture'
+            }
+            & $python "$fixture/run-baseline-readback.py" --repo $repo --server $server --chrome $env:DESIGN_M4_CHROME --head $env:PRODUCT_HEAD --output $output
+            if ($LASTEXITCODE) {
+              foreach ($phase in @('seed','reopen')) {
+                $ui = Join-Path $output "$phase-ui.log"
+                if (Test-Path -LiteralPath $ui) { Get-Content -LiteralPath $ui -Tail 24 }
+              }
+              $cleanup = Join-Path $output 'fixture-cleanup.json'
+              if (Test-Path -LiteralPath $cleanup) { Get-Content -LiteralPath $cleanup }
+              throw 'Windows browser fixture failed'
+            }
+            & $python "$fixture/windows-verdict.py" $output $env:PRODUCT_HEAD
+            if ($LASTEXITCODE) { throw 'Windows receipt verification failed' }
+          } finally {
+            Get-NetFirewallRule -Group 'Design M4 offline fixture' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+          }

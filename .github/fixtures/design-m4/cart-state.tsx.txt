@@ -1,0 +1,18 @@
+type CartState = 'initial' | 'empty' | 'error' | 'updated';
+
+function App() {
+  const [status, setStatus] = React.useState<CartState>('initial');
+  React.useEffect(() => {
+    const apply = (event: Event) => {
+      const value = (event as CustomEvent<{state: {status: CartState}}>).detail.state.status;
+      setStatus(value);
+    };
+    window.addEventListener('ds_scenario', apply);
+    return () => window.removeEventListener('ds_scenario', apply);
+  }, []);
+
+  const background = {
+    initial: '#eeeeee', empty: '#cde7ff', error: '#ffc5bd', updated: '#cdebc9',
+  }[status];
+  return <main style={{ background }}><h1>Compiled cart state</h1><p id="status">{status}</p></main>;
+}
