@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Runcrate 服务商模板**：新增 Runcrate 预设（OpenAI Chat 兼容），内置 DeepSeek V4.1 Flash、GLM 5.3、gpt-oss 120B 等开源模型。
+
 ### Fixed
 
 - 更新 Rust JSON 解析依赖，修复处理不可信 JSON 时可能发生的进程退出问题，并加强原始 JSON 值的校验。 (#956)
