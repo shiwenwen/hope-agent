@@ -52,6 +52,8 @@ jobs:
 
       - name: Build the frontend and add the synthetic review driver
         working-directory: product
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
         run: |
           pnpm install --frozen-lockfile
           pnpm build
