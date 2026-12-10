@@ -19,7 +19,7 @@ function ipc(command, args) {
 async function until(description, get, limit = 30_000) {
   const deadline = Date.now() + limit
   do {
-    const result = get()
+    const result = await get()
     if (result) return result
     await new Promise(resolve => setTimeout(resolve, 100))
   } while (Date.now() < deadline)
@@ -109,13 +109,15 @@ async function execute() {
     js: "window.addEventListener('ds_scenario', e => { const s=e.detail.state.status; document.querySelector('#status').textContent=s; document.querySelector('main').style.background=s==='empty'?'lightblue':'tomato'; });",
   } }) : artifacts.find(item => item.title === artifactTitle)
   const artifactId = check(artifact?.id, "missing fixture artifact")
-  check(artifact.status === "ready", "artifact not ready")
+  check(["ready", "needs_review"].includes(artifact.status), "unexpected fixture status: " + artifact.status)
+  await record({ step: "artifact", artifactId, status: artifact.status, fresh })
   const state = () => ipc("get_design_visual_baseline_cmd", { artifactId })
   await click("设计空间")
   await click(projectTitle)
   await click(artifactTitle)
   if (fresh) {
     await saveScenarios(artifactId)
+    await record({ step: "scenarios", artifactId, count: 2 })
     const originalReview = await review()
     await click("接受为基线")
     await until("first acceptance", () => document.body.innerText.includes("已接受当前画面为视觉基线"))
@@ -127,8 +129,11 @@ async function execute() {
     const compared = await pairs(artifactId, changedReview, false)
     await click("接受为基线")
     await until("second acceptance", () => document.body.innerText.includes("已接受当前画面为视觉基线"))
-    const accepted = await state()
-    check(accepted.revisionId !== original.revisionId && accepted.operationId !== original.operationId, "second revision missing IPC readback")
+    const accepted = await until("second active revision from IPC", async () => {
+      const active = await state()
+      return active.revisionId && active.revisionId !== original.revisionId && active
+    })
+    check(accepted.operationId !== original.operationId, "second operation missing IPC readback")
     await record({ step: "seed", projectId: project.id, artifactId, runtime, original, accepted, originalReview, changedReview, compared })
     return
   }

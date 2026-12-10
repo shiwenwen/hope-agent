@@ -67,9 +67,8 @@ jobs:
       - name: Build the Tauri debug app with embedded frontend
         working-directory: product
         run: |
-          pnpm dev:eval-sidecar
           pnpm dev:browser-host
-          pnpm tauri build --debug --no-bundle --config '{"build":{"beforeBuildCommand":null}}' -- --locked
+          pnpm tauri build --debug --no-bundle --config '{"build":{"beforeBuildCommand":null},"bundle":{"externalBin":[]}}' -- --locked
           test -z "$(git status --porcelain)"
           otool -L target/debug/hope-agent | grep WebKit
 
