@@ -1,0 +1,77 @@
+name: Design M4 macOS native acceptance
+
+on:
+  push:
+    branches: [codex/automation-7-m4-native-20261210]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Scenario review in WKWebView and Tauri IPC
+    runs-on: macos-15
+    timeout-minutes: 42
+    env:
+      PRODUCT_HEAD: 7c686c3b06d6019412030c6d648c09c7195d0e18
+      CARGO_BUILD_JOBS: '3'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PRODUCT_HEAD }}
+          path: product
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+
+      - name: Verify the source and installed browser
+        working-directory: product
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$PRODUCT_HEAD"
+          test -z "$(git status --porcelain)"
+          git rev-parse 'HEAD^{tree}'
+          sw_vers
+          whoami
+          stat -f %Su /dev/console
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' '/Applications/Google Chrome.app/Contents/Info.plist'
+          df -h .
+          rustc -Vv
+
+      - name: Build the frontend and add the synthetic review driver
+        working-directory: product
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          shasum -a 256 dist/index.html
+          cp ../.github/fixtures/design-m4-native/native-review.js dist/native-review.js
+          node --check dist/native-review.js
+          python3 -c 'from pathlib import Path; p=Path("dist/index.html"); s=p.read_text(); assert s.count("</body>")==1; p.write_text(s.replace("</body>", "<script type=\"module\" src=\"/native-review.js\"></script></body>"))'
+          shasum -a 256 dist/index.html dist/native-review.js
+          test -z "$(git status --porcelain)"
+
+      - name: Build the Tauri debug app with embedded frontend
+        working-directory: product
+        run: |
+          pnpm dev:eval-sidecar
+          pnpm dev:browser-host
+          pnpm tauri build --debug --no-bundle --config '{"build":{"beforeBuildCommand":null}}' -- --locked
+          test -z "$(git status --porcelain)"
+          otool -L target/debug/hope-agent | grep WebKit
+
+      - name: Verify the native workflow twice with the same isolated store
+        run: |
+          python3 .github/fixtures/design-m4-native/run-native-review.py \
+            product/target/debug/hope-agent "$RUNNER_TEMP/design-m4-native" "$PRODUCT_HEAD"
