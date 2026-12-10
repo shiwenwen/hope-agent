@@ -41,6 +41,7 @@ interface SessionListProps {
     opts?: { targetMessageId?: number; highlightTerms?: string[] },
   ) => void
   onArchiveClick: (sessionId: string, e: React.MouseEvent) => void
+  onRequestDelete: (session: SessionMeta) => void
   onMarkAllRead?: () => void
   // Rename props
   renamingSessionId: string | null
@@ -86,6 +87,7 @@ export default function SessionList({
   loadingMoreSessions,
   onSwitchSession,
   onArchiveClick,
+  onRequestDelete,
   onMarkAllRead,
   renamingSessionId,
   renameValue,
@@ -295,6 +297,7 @@ export default function SessionList({
                   renameInputRef={renameInputRef}
                   onSwitchSession={onSwitchSession}
                   onArchiveClick={onArchiveClick}
+                  onRequestDelete={onRequestDelete}
                   onStartRename={onStartRename}
                   onRenameValueChange={onRenameValueChange}
                   onCommitRename={onCommitRename}

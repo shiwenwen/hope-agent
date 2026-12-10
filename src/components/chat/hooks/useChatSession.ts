@@ -104,6 +104,7 @@ export interface UseChatSessionReturn {
   refreshImportedSessions: () => Promise<void>
   handleNewChat: (agentId: string) => Promise<void>
   handleArchiveSession: (sessionId: string) => Promise<void>
+  removeSessionFromView: (sessionId: string) => void
   handleLoadMore: () => Promise<void>
   handleLoadMoreAfter: () => Promise<void>
   /** Drop the partial around-window and reload the latest page. */
@@ -368,6 +369,7 @@ export function useChatSession({
   const evictSessionLocal = useCallback(
     (sessionId: string) => {
       clearPerSessionRefs(sessionId)
+      failedSessionLoadsRef.current.delete(sessionId)
       knownImportedSessionIdsRef.current.delete(sessionId)
       loadingSessionsRef.current.delete(sessionId)
       setLoadingSessionIds((prev) => {
@@ -952,10 +954,11 @@ export function useChatSession({
           setCurrentSessionId(sessionId)
           touchSessionCacheLru(sessionId)
         } catch (e) {
-          failedSessionLoadsRef.current.add(sessionId)
-          if (switchVersionRef.current === version && currentSessionIdRef.current === sessionId) {
-            updateHistoryLoading(false)
+          if (switchVersionRef.current !== version || currentSessionIdRef.current !== sessionId) {
+            return false
           }
+          failedSessionLoadsRef.current.add(sessionId)
+          updateHistoryLoading(false)
           logger.error("session", "ChatScreen::switchSession", "Failed to load session", {
             sessionId,
             error: e,
@@ -1149,6 +1152,34 @@ export function useChatSession({
   // project — on first send via the `chat` command's `projectId`. See the
   // `handleNewChatInProject` wrapper in ChatScreen.tsx.
 
+  const removeSessionFromView = useCallback(
+    (sessionId: string) => {
+      evictSessionLocal(sessionId)
+      if (currentSessionIdRef.current === sessionId) {
+        // Invalidate any transcript load still waiting to open this session.
+        switchVersionRef.current += 1
+        currentSessionIdRef.current = null
+        setCurrentSessionId(null)
+        setMessages([])
+        setPendingScrollIntent(null)
+        updateHistoryLoading(false)
+        setLoading(false)
+        setHasMore(false)
+        setHasMoreAfter(false)
+      }
+      void reloadSessions()
+      onSidebarAggregatesChanged?.()
+    },
+    [
+      evictSessionLocal,
+      reloadSessions,
+      onSidebarAggregatesChanged,
+      setHasMore,
+      setHasMoreAfter,
+      updateHistoryLoading,
+    ],
+  )
+
   // Archive a session without deleting its transcript.
   const handleArchiveSession = useCallback(
     async (sessionId: string) => {
@@ -1156,17 +1187,7 @@ export function useChatSession({
         sessions.find((s) => s.id === sessionId)?.title || t("chat.untitledSession")
       try {
         await getTransport().call("set_session_archived_cmd", { sessionId, archived: true })
-        evictSessionLocal(sessionId)
-        if (currentSessionIdRef.current === sessionId) {
-          setMessages([])
-          setCurrentSessionId(null)
-          updateHistoryLoading(false)
-          setLoading(false)
-          setHasMore(false)
-          setHasMoreAfter(false)
-        }
-        reloadSessions()
-        onSidebarAggregatesChanged?.()
+        removeSessionFromView(sessionId)
         toast.success(t("chat.sessionArchived"), {
           description: sessionTitle,
         })
@@ -1177,16 +1198,7 @@ export function useChatSession({
         })
       }
     },
-    [
-      reloadSessions,
-      setHasMore,
-      setHasMoreAfter,
-      evictSessionLocal,
-      sessions,
-      t,
-      onSidebarAggregatesChanged,
-      updateHistoryLoading,
-    ],
+    [removeSessionFromView, sessions, t],
   )
 
   return {
@@ -1232,6 +1244,7 @@ export function useChatSession({
     refreshImportedSessions,
     handleNewChat,
     handleArchiveSession,
+    removeSessionFromView,
     handleLoadMore,
     handleLoadMoreAfter,
     resetToLatest,
