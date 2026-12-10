@@ -421,3 +421,9 @@ SDK-21 的版本差异只能作为维护线索，不能推导旧锁可接受非�
 直接依赖固定为 KaTeX 0.18.2，工作区 override 复用直接依赖的版本，让 `@streamdown/math`、`rehype-katex`、Mermaid 和 `@lobehub/ui` 使用同一套渲染器与样式。聊天 Markdown 和知识笔记预览继续按需从本地包加载公式样式。0.18 引入内部 CSS 类前缀，搜索高亮使用的 `.katex-mathml` 选择器仍适用。
 
 0.18.2 修正已有原型污染条件下的公式信任限制。公式渲染沿用现有信任设置、Markdown 清洗与 Tauri CSP。升级时保持渲染器、样式和传递依赖配套，修复下限为 0.18.2。 [KaTeX 安全公告](https://github.com/KaTeX/KaTeX/security/advisories/GHSA-238p-pmpm-9mq7) [0.18.0 变更说明](https://github.com/KaTeX/KaTeX/releases/tag/v0.18.0)
+
+## 2026-12-09 CI 与发布构建的 Node.js 安全更新
+
+四个工作流中的五处 `setup-node` 使用 [Node.js 24.24.0 LTS](https://nodejs.org/en/blog/release/v24.24.0)，覆盖前端检查、发布、macOS x64 构建与 R2 发布镜像。`24.22.3` 属于[上游公告](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)列出的受影响版本。24.24.0 包含 HTTP/2、TLS 和公共 PEM 解析等安全修复。
+
+此版本固定适用于 GitHub Actions 安装的构建工具链。Docker 前端构建镜像与本机 Node 版本需按各自的发布与维护流程核验。若需回滚构建工具链，选择已验证兼容且包含上述修复的 Node.js 24 LTS 版本。
