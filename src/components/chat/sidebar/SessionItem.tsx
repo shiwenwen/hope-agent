@@ -34,6 +34,7 @@ import {
   FileDown,
   Pin,
   PinOff,
+  Trash2,
 } from "lucide-react"
 import { ExportSessionDialog } from "@/components/chat/export/ExportSessionDialog"
 import type { SessionMeta, AgentSummaryForSidebar } from "@/types/chat"
@@ -61,6 +62,7 @@ interface SessionItemProps {
   renameInputRef: React.RefObject<HTMLInputElement | null>
   onSwitchSession: (sessionId: string, opts?: { targetMessageId?: number }) => void
   onArchiveClick: (sessionId: string, e: React.MouseEvent) => void
+  onRequestDelete: (session: SessionMeta) => void
   onStartRename: (sessionId: string, currentTitle: string) => void
   onRenameValueChange: (value: string) => void
   onCommitRename: () => void
@@ -93,6 +95,7 @@ export default function SessionItem({
   renameInputRef,
   onSwitchSession,
   onArchiveClick,
+  onRequestDelete,
   onStartRename,
   onRenameValueChange,
   onCommitRename,
@@ -109,12 +112,9 @@ export default function SessionItem({
   const [exportOpen, setExportOpen] = useState(false)
   const [revealHighlight, setRevealHighlight] = useState(false)
   const rowRef = useRef<HTMLDivElement>(null)
-  // Rename launches from the context menu below. Radix restores focus to the
-  // trigger when the menu closes, which would immediately blur the freshly
-  // opened rename input → onBlur commits → the box vanishes. This flag lets the
-  // rename path suppress that one focus-restore (see ContextMenuContent's
-  // onCloseAutoFocus); other menu items keep normal focus behaviour.
-  const renameTriggeredRef = useRef(false)
+  // The rename input and delete dialog set their own initial focus. Keep the
+  // closing menu from taking it back when either opens.
+  const skipMenuFocusRestoreRef = useRef(false)
   const isCompact = displayMode === "compact"
   const isScheduledSession = session.isCron || session.origin?.kind === "cron"
   const scheduledSessionLabel = session.origin
@@ -542,9 +542,9 @@ export default function SessionItem({
       <ContextMenuContent
         variant="floating"
         onCloseAutoFocus={(e) => {
-          if (renameTriggeredRef.current) {
+          if (skipMenuFocusRestoreRef.current) {
             e.preventDefault()
-            renameTriggeredRef.current = false
+            skipMenuFocusRestoreRef.current = false
           }
         }}
       >
@@ -560,7 +560,7 @@ export default function SessionItem({
         )}
         <ContextMenuItem
           onClick={() => {
-            renameTriggeredRef.current = true
+            skipMenuFocusRestoreRef.current = true
             onStartRename(session.id, session.title || t("chat.newChat") || "New Chat")
           }}
         >
@@ -632,6 +632,16 @@ export default function SessionItem({
             <ContextMenuItem onClick={(e) => onArchiveClick(session.id, e)}>
               <Archive className="h-4 w-4 mr-2" />
               {t("chat.archiveSession")}
+            </ContextMenuItem>
+            <ContextMenuItem
+              className="text-destructive focus:text-destructive"
+              onSelect={() => {
+                skipMenuFocusRestoreRef.current = true
+                onRequestDelete(session)
+              }}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              {t("settings.conversationArchive.deletePermanently")}
             </ContextMenuItem>
           </>
         )}

@@ -12,16 +12,7 @@ import {
   Trash2,
 } from "lucide-react"
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { DeleteConversationDialog } from "@/components/chat/DeleteConversationDialog"
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import {
@@ -225,30 +216,10 @@ export default function ArchivedConversationsPanel() {
     [t],
   )
 
-  const permanentlyDelete = useCallback(async () => {
-    const target = deleteTarget
-    if (!target) return
-    setWorkingId(target.id)
-    try {
-      await getTransport().call("delete_session_cmd", { sessionId: target.id })
-      setSessions((current) => current.filter((item) => item.id !== target.id))
-      setTotal((current) => Math.max(0, current - 1))
-      setDeleteTarget(null)
-      toast.success(t("settings.conversationArchive.deleted"), {
-        description: target.title || t("chat.untitledSession"),
-      })
-    } catch (error) {
-      logger.error(
-        "settings",
-        "ArchivedConversationsPanel::delete",
-        "Failed to permanently delete conversation",
-        error,
-      )
-      toast.error(t("settings.conversationArchive.deleteFailed"))
-    } finally {
-      setWorkingId(null)
-    }
-  }, [deleteTarget, t])
+  function handleConversationDeleted(sessionId: string) {
+    setSessions((current) => current.filter((item) => item.id !== sessionId))
+    setTotal((current) => Math.max(0, current - 1))
+  }
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -418,34 +389,11 @@ export default function ArchivedConversationsPanel() {
         )}
       </div>
 
-      <AlertDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("settings.conversationArchive.deleteTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("settings.conversationArchive.deleteWarning", {
-                title: deleteTarget?.title || t("chat.untitledSession"),
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={(event) => {
-                event.preventDefault()
-                void permanentlyDelete()
-              }}
-              disabled={deleteTarget ? workingId === deleteTarget.id : false}
-            >
-              {t("settings.conversationArchive.deletePermanently")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteConversationDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleConversationDeleted}
+      />
     </div>
   )
 }

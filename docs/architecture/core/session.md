@@ -393,9 +393,11 @@ CREATE TABLE acp_runs (
 
 **`active_session_id` 例外参数**：默认 `incognito = 0` 会把无痕会话过滤出列表，但用户当前正打开的那个无痕会话仍需出现在 sidebar。`Some(sid)` 时 WHERE 变为 `(s.incognito = 0 OR s.id = ?)`；`None` 严格过滤。
 
-**归档可见性契约**：活跃 sidebar、项目计数、Knowledge / Design 历史、Cron / Channel 活跃列表、全局 FTS、未读聚合都必须过滤 `archived_at IS NULL`；设置里的归档管理页是唯一跨类型归档列表，且分页按需读取，不一次拉全历史。按 ID 直读仍允许（供恢复 / 深链）。无痕会话拒绝归档（其生命周期是关闭即焚）。永久删除只从归档管理页暴露并要求二次确认。owner 的 Tauri / HTTP 删除入口统一经 `ha_cron::cron::delete_conversation_and_run_logs`——先清 `cron.db` 里对该对话的引用再删 Session，防止 Cron 时间线把已删对话当成缺失 Session 的审计空壳重新显示。归档不是 IM 静音边界：已绑定 Channel 收到新入站用户消息会自动恢复，且"恢复 + 用户消息落库 + 首条标题生成"必须在同一个 `SessionDB::run` 阻塞任务里按序执行，避免阻塞异步 dispatcher 或在恢复失败后继续隐藏写入。
+**归档可见性契约**：活跃 sidebar、项目计数、Knowledge / Design 历史、Cron / Channel 活跃列表、全局 FTS、未读聚合都必须过滤 `archived_at IS NULL`；设置里的归档管理页是唯一跨类型归档列表，且分页按需读取，不一次拉全历史。按 ID 直读仍允许（供恢复 / 深链）。无痕会话拒绝归档（其生命周期是关闭即焚）。归档不是 IM 静音边界：已绑定 Channel 收到新入站用户消息会自动恢复，且"恢复 + 用户消息落库 + 首条标题生成"必须在同一个 `SessionDB::run` 阻塞任务里按序执行，避免阻塞异步 dispatcher 或在恢复失败后继续隐藏写入。
 
 **`delete_session` 清理协议**：
+
+侧边栏的右键菜单和归档管理页共用永久删除确认框。owner 的 Tauri / HTTP 删除入口统一经 `ha_cron::cron::delete_conversation_and_run_logs`，先检查定时任务引用和会话占用，再删除会话及相关的 Cron 运行记录，避免时间线留存已删除对话的空记录。
 
 隔离模型评测在调用删除协议前，先使用正常内核 Stop 停止该 trial 的会话和后台工作，并等待评测 trace 闭合。停止或收敛失败时保留会话，不让在途模型流写入已删除的 Session；这项评测前置处理不改变普通用户删除的生命周期事件契约。
 

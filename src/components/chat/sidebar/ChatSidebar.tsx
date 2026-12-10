@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react"
 import { flushSync } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { DeleteConversationDialog } from "@/components/chat/DeleteConversationDialog"
 import { IconTip } from "@/components/ui/tooltip"
 import { FloatingMenu } from "@/components/ui/floating-menu"
 import { ResizeHandleGlow } from "@/components/ui/resize-handle-glow"
@@ -20,7 +21,12 @@ import {
 } from "lucide-react"
 import { getTransport } from "@/lib/transport-provider"
 import { logger } from "@/lib/logger"
-import type { CodexImportReport, SessionSearchResult, UnreadSessionTarget } from "@/types/chat"
+import type {
+  CodexImportReport,
+  SessionMeta,
+  SessionSearchResult,
+  UnreadSessionTarget,
+} from "@/types/chat"
 import {
   CHAT_SIDEBAR_MAX_WIDTH,
   CHAT_SIDEBAR_MIN_WIDTH,
@@ -80,6 +86,7 @@ export default function ChatSidebar({
   onNewChat,
   onImportComplete,
   onArchiveSession,
+  onSessionDeleted,
   onEditAgent,
   onToggleSessionPinned,
   onReorderAgents,
@@ -124,6 +131,7 @@ export default function ChatSidebar({
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState("")
   const renameInputRef = useRef<HTMLInputElement>(null)
+  const [deleteTarget, setDeleteTarget] = useState<SessionMeta | null>(null)
 
   const startRename = useCallback((sessionId: string, currentTitle: string) => {
     setRenamingSessionId(sessionId)
@@ -439,6 +447,16 @@ export default function ChatSidebar({
     void Promise.resolve(onArchiveSession(sessionId)).finally(() => reloadSidebarSessions())
   }
 
+  function handleSessionDeleted(sessionId: string) {
+    onSessionDeleted(sessionId)
+    setUnreadRevealTarget((target) => (target?.sessionId === sessionId ? null : target))
+    setSearchResults((results) =>
+      results?.filter((result) => result.sessionId !== sessionId) ?? null,
+    )
+    setSearchRevision((revision) => revision + 1)
+    void reloadSidebarSessions()
+  }
+
   const handleSidebarUnreadChanged = useCallback(() => {
     onMarkAllRead?.()
     void reloadSidebarSessions()
@@ -521,6 +539,7 @@ export default function ChatSidebar({
       loadingMoreSessions={loadingMoreByFilter[sessionFilter]}
       onSwitchSession={onSwitchSession}
       onArchiveClick={handleArchiveClick}
+      onRequestDelete={setDeleteTarget}
       onMarkAllRead={handleSidebarUnreadChanged}
       renamingSessionId={renamingSessionId}
       renameValue={renameValue}
@@ -795,6 +814,7 @@ export default function ChatSidebar({
                       loadingSessionIds={loadingSessionIds}
                       onSwitchSession={onSwitchSession}
                       onArchiveClick={handleArchiveClick}
+                      onRequestDelete={setDeleteTarget}
                       onMarkAllRead={handleSidebarUnreadChanged}
                       renamingSessionId={renamingSessionId}
                       renameValue={renameValue}
@@ -850,6 +870,7 @@ export default function ChatSidebar({
                       onReorderProjects={onReorderProjects}
                       onSwitchSession={onSwitchSession}
                       onArchiveSession={handleArchiveClick}
+                      onRequestDelete={setDeleteTarget}
                       onMarkAllRead={onMarkAllRead}
                       renamingSessionId={renamingSessionId}
                       renameValue={renameValue}
@@ -890,6 +911,15 @@ export default function ChatSidebar({
           <ResizeHandleGlow active={isResizing} className="inset-y-0 left-0 w-px" />
         </div>
       </div>
+      <DeleteConversationDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleSessionDeleted}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          focusSearchInput()
+        }}
+      />
     </>
   )
 }

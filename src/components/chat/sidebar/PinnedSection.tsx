@@ -30,6 +30,7 @@ interface PinnedSectionProps {
   loadingSessionIds: Set<string>
   onSwitchSession: (sessionId: string) => void
   onArchiveClick: (sessionId: string, event: React.MouseEvent) => void
+  onRequestDelete: (session: SessionMeta) => void
   onMarkAllRead?: () => void
   renamingSessionId: string | null
   renameValue: string
@@ -56,6 +57,7 @@ export default function PinnedSection({
   loadingSessionIds,
   onSwitchSession,
   onArchiveClick,
+  onRequestDelete,
   onMarkAllRead,
   renamingSessionId,
   renameValue,
@@ -119,6 +121,7 @@ export default function PinnedSection({
               renameInputRef={renameInputRef}
               onSwitchSession={onSwitchSession}
               onArchiveClick={onArchiveClick}
+              onRequestDelete={onRequestDelete}
               onStartRename={onStartRename}
               onRenameValueChange={onRenameValueChange}
               onCommitRename={onCommitRename}

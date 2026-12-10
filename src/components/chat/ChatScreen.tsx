@@ -5147,6 +5147,7 @@ export default function ChatScreen({
             await reloadSessions()
           }}
           onArchiveSession={session.handleArchiveSession}
+          onSessionDeleted={session.removeSessionFromView}
           onEditAgent={onOpenAgentSettings}
           onToggleSessionPinned={session.handleToggleSessionPinned}
           onReorderAgents={session.handleReorderAgents}

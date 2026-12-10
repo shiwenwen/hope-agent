@@ -95,6 +95,7 @@ interface ProjectSectionProps {
   onReorderProjects?: (projectIds: string[]) => void
   onSwitchSession: (sessionId: string, opts?: { targetMessageId?: number }) => void
   onArchiveSession: (sessionId: string, e: React.MouseEvent) => void
+  onRequestDelete: (session: SessionMeta) => void
   onMarkAllRead?: () => void
   renamingSessionId: string | null
   renameValue: string
@@ -425,6 +426,7 @@ function ProjectGroup({
   onArchiveProject,
   onSwitchSession,
   onArchiveSession,
+  onRequestDelete,
   onMarkAllRead,
   renamingSessionId,
   renameValue,
@@ -723,6 +725,7 @@ function ProjectGroup({
                     renameInputRef={renameInputRef}
                     onSwitchSession={onSwitchSession}
                     onArchiveClick={onArchiveSession}
+                    onRequestDelete={onRequestDelete}
                     onStartRename={onStartRename}
                     onRenameValueChange={onRenameValueChange}
                     onCommitRename={onCommitRename}

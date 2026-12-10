@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 对话侧边栏的右键菜单新增「永久删除」，确认后即可直接删除对话。 (#959)
+
 ### Fixed
 
 - 更新 Rust JSON 解析依赖，修复处理不可信 JSON 时可能发生的进程退出问题，并加强原始 JSON 值的校验。 (#956)

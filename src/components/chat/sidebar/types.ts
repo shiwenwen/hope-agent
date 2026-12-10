@@ -42,6 +42,7 @@ export interface ChatSidebarProps {
   onNewChat: (agentId: string, opts?: { incognito?: boolean }) => void
   onImportComplete?: () => void | Promise<void>
   onArchiveSession: (sessionId: string) => void | Promise<void>
+  onSessionDeleted: (sessionId: string) => void
   onEditAgent?: (agentId: string) => void
   onToggleSessionPinned?: (session: SessionMeta, pinned: boolean) => void
   onReorderAgents?: (agentIds: string[]) => void
