@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-10
+
 ### Added
 
 - 对话侧边栏的右键菜单新增「永久删除」，确认后即可直接删除对话。 (#959)
