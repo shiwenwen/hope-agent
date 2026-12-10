@@ -250,3 +250,75 @@ describe("imported conversation refresh", () => {
     expect(result.current.messages.map((message) => message.dbId)).toEqual([84])
   })
 })
+
+describe("removing a conversation from the active view", () => {
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  test("drops the active transcript and ignores older messages that arrive after deletion", async () => {
+    const removedSession: SessionMeta = {
+      id: "removed-session",
+      title: "Disposable chat",
+      agentId: DEFAULT_AGENT_ID,
+      createdAt: "2026-12-10T00:00:00Z",
+      updatedAt: "2026-12-10T00:00:00Z",
+      messageCount: 2,
+      unreadCount: 0,
+      channelUnreadCount: 0,
+      hasError: false,
+      pendingInteractionCount: 0,
+      isCron: false,
+      incognito: false,
+    }
+    const keepSession = { ...removedSession, id: "keep-session", title: "Keep this chat" }
+    const message: SessionMessage = {
+      id: 2,
+      sessionId: removedSession.id,
+      role: "user",
+      content: "Latest message",
+      timestamp: removedSession.updatedAt,
+    }
+    let deleted = false
+    let resolveOlder!: (page: [SessionMessage[], boolean]) => void
+    const olderPage = new Promise<[SessionMessage[], boolean]>((resolve) => {
+      resolveOlder = resolve
+    })
+    mocks.transport.call.mockReset().mockImplementation(async (command: string) => {
+      if (command === "list_sessions_cmd") {
+        return deleted ? [[keepSession], 1] : [[removedSession, keepSession], 2]
+      }
+      if (command === "load_session_messages_latest_cmd") return [[message], 1, true]
+      if (command === "load_session_messages_before_cmd") return olderPage
+      if (command === "regular_unread_total_cmd") return 0
+      if (command === "list_agents") return [{ id: DEFAULT_AGENT_ID, name: "Main" }]
+      if (command === "get_agent_config") return { model: { primary: null } }
+      return null
+    })
+
+    const { result } = setup()
+    await waitFor(() => expect(result.current.sessions).toHaveLength(2))
+    await act(async () => result.current.handleSwitchSession(removedSession.id))
+    expect(result.current.messages.map((item) => item.content)).toEqual([message.content])
+    let paginating!: Promise<void>
+    act(() => {
+      paginating = result.current.handleLoadMore()
+    })
+    expect(result.current.loadingMore).toBe(true)
+
+    deleted = true
+    await act(async () => result.current.removeSessionFromView(removedSession.id))
+    await act(async () => {
+      resolveOlder([[{ ...message, id: 1, content: "Stale history" }], false])
+      await paginating
+    })
+
+    expect(result.current.currentSessionId).toBeNull()
+    expect(result.current.currentSessionIdRef.current).toBeNull()
+    expect(result.current.messages).toEqual([])
+    expect(result.current.sessionCacheRef.current.has(removedSession.id)).toBe(false)
+    expect(result.current.hasMore).toBe(false)
+    expect(result.current.sessions.map((session) => session.id)).toEqual([keepSession.id])
+  })
+})

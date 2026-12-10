@@ -106,12 +106,14 @@ export function useSessionPagination({
         beforeId: oldestId,
         limit: PAGE_SIZE,
       })
+      if (currentSessionIdRef.current !== curSid) return
       if (olderMsgs.length === 0) {
         hasMoreRef.current.set(curSid, false)
         setHasMore(false)
         return
       }
       const olderDisplay = await materializeMessages(curSid, olderMsgs, sessionsRef)
+      if (currentSessionIdRef.current !== curSid) return
       oldestDbIdRef.current.set(curSid, olderMsgs[0].id)
       hasMoreRef.current.set(curSid, hasMoreBefore)
       setHasMore(hasMoreBefore)
@@ -122,6 +124,7 @@ export function useSessionPagination({
       userPaginatedDepthRef.current.set(curSid, prevDepth + olderDisplay.length)
 
       setMessages((prev) => {
+        if (currentSessionIdRef.current !== curSid) return prev
         const merged = [...olderDisplay, ...prev]
         sessionCacheRef.current.set(curSid, merged)
         return merged
@@ -163,17 +166,16 @@ export function useSessionPagination({
         limit: PAGE_SIZE,
       })
       if (newerMsgs.length === 0) {
+        if (!sessionCacheRef.current.has(curSid)) return
         hasMoreAfterRef.current.set(curSid, false)
         if (currentSessionIdRef.current === curSid) setHasMoreAfter(false)
         return
       }
       const newerDisplay = await materializeMessages(curSid, newerMsgs, sessionsRef)
-      // Always advance per-session cursors + cache (the data is correct for
-      // `curSid` regardless of which session is now on screen). UI state is
-      // only safe to touch when curSid is still current — otherwise we'd
-      // overwrite the active session's view with rows from another session
-      // and pollute its cache via the functional-setState `prev` snapshot.
-      const prevCached = sessionCacheRef.current.get(curSid) ?? []
+      // A session removed while the request was in flight no longer has a
+      // cache to advance. The UI still belongs to the currently open chat.
+      const prevCached = sessionCacheRef.current.get(curSid)
+      if (!prevCached) return
       const seen = new Set<number>()
       for (const m of prevCached) {
         if (m.dbId !== undefined) seen.add(m.dbId)
@@ -228,6 +230,7 @@ export function useSessionPagination({
       // around for the next time the user views it. UI state, however,
       // belongs to whichever session is currently mounted — touching it
       // when curSid has been left behind would overwrite the active view.
+      if (currentSessionIdRef.current !== curSid && !sessionCacheRef.current.has(curSid)) return
       sessionCacheRef.current.set(curSid, display)
       hasMoreRef.current.set(curSid, hasMoreBefore)
       hasMoreAfterRef.current.set(curSid, false)
