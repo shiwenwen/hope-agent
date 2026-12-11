@@ -21,8 +21,9 @@ const chrome = spawn(executable, [
   '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
   '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
   '--disable-background-networking', '--disable-component-update', '--disable-sync',
-  '--disable-quic', '--host-resolver-rules=MAP * ~NOTFOUND',
-  'http://127.0.0.1:' + page.address().port,
+  '--disable-quic', '--no-proxy-server',
+  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+  'about:blank',
 ], { stdio: ['ignore', 'ignore', 'inherit'] })
 const closed = once(chrome, 'exit')
 let socket
@@ -37,13 +38,13 @@ try {
       const address = 'http://127.0.0.1:' + port
       const request = path => fetch(address + path, { signal: AbortSignal.timeout(700) })
       version = await (await request('/json/version')).json()
-      target = (await (await request('/json/list')).json()).find(tab => tab.title === 'M4 synthetic screenshot')
+      target = (await (await request('/json/list')).json()).find(tab => tab.type === 'page' && tab.url === 'about:blank')
     } catch (error) {
       if (attempt === 119) throw error
     }
     if (!target) await delay(150)
   }
-  assert.ok(target, 'synthetic target did not load')
+  assert.ok(target, 'fresh page target did not appear in CDP')
   const destination = new URL(target.webSocketDebuggerUrl)
   assert.equal(destination.hostname, '127.0.0.1')
   socket = new WebSocket(destination)
@@ -69,8 +70,17 @@ try {
     })
   }
   await cdp('Page.enable')
-  const observed = await cdp('Runtime.evaluate', { expression: 'document.body.innerText', returnByValue: true })
-  assert.equal(observed.result.value, 'M4 loopback')
+  const navigation = await cdp('Page.navigate', { url: 'http://127.0.0.1:' + page.address().port })
+  assert.ok(!navigation.errorText, 'loopback navigation failed: ' + navigation.errorText)
+  let observed
+  for (let i = 0; i < 40 && observed !== 'M4 loopback'; i++) {
+    const result = await cdp('Runtime.evaluate', {
+      expression: 'document.body?.innerText', returnByValue: true,
+    })
+    observed = result.result.value
+    if (observed !== 'M4 loopback') await delay(100)
+  }
+  assert.equal(observed, 'M4 loopback')
   const capture = await cdp('Page.captureScreenshot', { format: 'png' })
   const png = Buffer.from(capture.data, 'base64')
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')

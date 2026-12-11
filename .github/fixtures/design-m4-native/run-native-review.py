@@ -37,7 +37,8 @@ config["browser"] = {
         "userDataDir": str(output / "capture-profile"),
         "headless": True,
         "extraArgs": ["--disable-background-networking", "--disable-component-update", "--disable-sync",
-                      "--disable-quic", "--host-resolver-rules=MAP * ~NOTFOUND"],
+                      "--disable-quic", "--no-proxy-server",
+                      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
     }},
 }
 (data / "config.json").write_text(json.dumps(config))
