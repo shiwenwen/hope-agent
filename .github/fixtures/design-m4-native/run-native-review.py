@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import re
 import signal
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -37,34 +36,13 @@ config["browser"] = {
         "executablePath": str(chrome),
         "userDataDir": str(output / "capture-profile"),
         "headless": True,
-        "extraArgs": ["--disable-background-networking", "--disable-component-update", "--disable-sync"],
+        "extraArgs": ["--disable-background-networking", "--disable-component-update", "--disable-sync",
+                      "--disable-quic", "--host-resolver-rules=MAP * ~NOTFOUND"],
     }},
 }
 (data / "config.json").write_text(json.dumps(config))
 env = {key: os.environ[key] for key in ("PATH", "TMPDIR", "LANG", "USER", "LOGNAME") if key in os.environ}
 env.update(HOME=str(fake_home), HA_DATA_DIR=str(data), HA_EVAL_NETWORK="deny")
-sandbox = output / "loopback.sb"
-sandbox.write_text('(version 1)\n(allow default)\n(deny network-outbound)\n'
-                   '(allow network-outbound (remote ip "localhost:*"))\n')
-launcher = ["/usr/bin/sandbox-exec", "-f", str(sandbox)]
-network_test = """
-import errno, socket, sys
-with socket.create_connection(('127.0.0.1', int(sys.argv[1])), 2):
-    pass
-with socket.socket() as sock:
-    sock.settimeout(2)
-    try:
-        sock.connect(('192.0.2.1', 80))
-    except OSError as error:
-        assert error.errno in (errno.EPERM, errno.EACCES), error
-    else:
-        raise AssertionError('non-loopback connection was allowed')
-"""
-with socket.socket() as listener:
-    listener.bind(("127.0.0.1", 0))
-    listener.listen(1)
-    subprocess.run([*launcher, sys.executable, "-c", network_test, str(listener.getsockname()[1])],
-                   env=env, check=True, timeout=8)
 
 
 def manifests():
@@ -104,7 +82,7 @@ def run(phase):
     path = output / (phase + ".log")
     seen = len(logs())
     with path.open("w") as app_log:
-        child = subprocess.Popen([*launcher, str(binary)], env=env, stdout=app_log, stderr=subprocess.STDOUT,
+        child = subprocess.Popen([str(binary)], env=env, stdout=app_log, stderr=subprocess.STDOUT,
                                  start_new_session=True)
         chrome_seen = set()
         try:
@@ -205,7 +183,7 @@ runtime = {"macos": subprocess.check_output(["sw_vers", "-productVersion"], text
            "webkit": subprocess.check_output(["/usr/libexec/PlistBuddy", "-c", "Print CFBundleVersion",
              "/System/Library/Frameworks/WebKit.framework/Resources/Info.plist"], text=True).strip(),
            "chrome": capture_version(), "image": os.environ.get("ImageVersion"), "source": expected_head,
-           "binarySha256": sha(binary), "loopback_only_app_and_child_launch": True}
+           "binarySha256": sha(binary), "network_isolation": "temporary hosted VM PF rules for app UID"}
 verdict = {"status": "passed", "runtime": runtime, "seed": seed, "reopen": reopen,
            "seedProcesses": seed_processes, "reopenProcesses": reopen_processes,
            "nativeMessagingManifestsUnchanged": True, "pairs": verified_pairs}

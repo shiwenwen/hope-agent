@@ -2,7 +2,7 @@ name: Design M4 macOS native acceptance
 
 on:
   push:
-    branches: [codex/automation-7-m4-native-20261210]
+    branches: [codex/automation-7-m4-native-20261211]
 
 permissions:
   contents: read
@@ -50,6 +50,11 @@ jobs:
           df -h .
           rustc -Vv
 
+      - name: Preflight PF and real Chrome before building
+        run: |
+          python3 .github/fixtures/design-m4-native/with-loopback-pf.py \
+            node .github/fixtures/design-m4-native/chrome-preflight.mjs
+
       - name: Build the frontend and add the synthetic review driver
         working-directory: product
         env:
@@ -74,5 +79,6 @@ jobs:
 
       - name: Verify the native workflow twice with the same isolated store
         run: |
-          python3 .github/fixtures/design-m4-native/run-native-review.py \
+          python3 .github/fixtures/design-m4-native/with-loopback-pf.py \
+            python3 .github/fixtures/design-m4-native/run-native-review.py \
             product/target/debug/hope-agent "$RUNNER_TEMP/design-m4-native" "$PRODUCT_HEAD"
