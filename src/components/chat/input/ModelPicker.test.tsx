@@ -96,7 +96,8 @@ async function openModelSubmenu(options: {
     </TooltipProvider>,
   )
 
-  fireEvent.click(screen.getByRole("button", { name: /GPT Test/ }))
+  const trigger = screen.getByRole("button", { name: /GPT Test/ })
+  fireEvent.click(trigger)
   const modelRow = await waitFor(() => {
     const row = screen
       .getAllByRole("button", { name: /GPT Test/ })
@@ -107,7 +108,7 @@ async function openModelSubmenu(options: {
 
   fireEvent.mouseEnter(modelRow!)
   const submenu = await screen.findByRole("menu")
-  return { modelRow, onModelChange, submenu }
+  return { modelRow, onModelChange, submenu, trigger }
 }
 
 afterEach(() => {
@@ -144,8 +145,9 @@ describe("ModelPicker", () => {
       bottom: 600,
     })
 
-    await openModelSubmenu()
+    const { trigger } = await openModelSubmenu()
 
+    expect(trigger.getAttribute("data-ha-title-tip")).toContain("OpenAI · GPT Test · ")
     expect(screen.getAllByTestId("provider-icon").length).toBeGreaterThan(0)
     expect(screen.getByLabelText("model.supportsImageMultimodal")).toBeTruthy()
     expect(screen.getByLabelText("model.supportsVideoMultimodal")).toBeTruthy()

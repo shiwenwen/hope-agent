@@ -3178,22 +3178,19 @@ export default function ChatInput({
                           : CHAT_INPUT_OVERFLOW_MENU_CLASS
                       }
                     >
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("chat.moreActions")}
-                            aria-expanded={showOverflowMenu}
-                            aria-haspopup="menu"
-                            onClick={() => setShowOverflowMenu((open) => !open)}
-                            className="h-8 w-8 rounded-lg bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground"
-                          >
-                            <Plus className="h-4 w-4" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("chat.moreActions")}</TooltipContent>
-                      </Tooltip>
+                      <IconTip label={t("chat.moreActions")}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t("chat.moreActions")}
+                          aria-expanded={showOverflowMenu}
+                          aria-haspopup="menu"
+                          onClick={() => setShowOverflowMenu((open) => !open)}
+                          className="h-8 w-8 rounded-lg bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </IconTip>
                       <FloatingMenu
                         open={showOverflowMenu}
                         className="min-w-[180px] overflow-hidden p-1.5"
