@@ -137,7 +137,7 @@ flowchart TD
 
 | 文件 | 类别 | Provider 数（约） | 特点 |
 |------|------|:---:|------|
-| `international.ts` | 国际 | 8 | Anthropic / OpenAI / Google / xAI / Mistral / DeepSeek / Unbiased 等 |
+| `international.ts` | 国际 | 7 | Anthropic / OpenAI / Google / xAI / Mistral / DeepSeek 等 |
 | `china.ts` | 国内 | 11 | Kimi / 通义千问 / 豆包 / 智谱 / MiniMax 等，多标 CNY 计价 |
 | `infrastructure.ts` | 基础设施 / 聚合 | 26 | OpenRouter / Groq / Together / Fireworks / 各类网关与 TEE 推理 |
 | `local.ts` | 本地 / 自托管 | 5 | Ollama / LiteLLM / vLLM / LM Studio / SGLang，指向 `127.0.0.1` |
@@ -146,7 +146,7 @@ flowchart TD
 
 模板里最值得记的是**协议归类**——大多数国内/聚合服务商都用 `openai-chat`（OpenAI 兼容），少数走原生 `anthropic`（MiniMax、Kimi Coding、Synthetic 等），OpenAI 官方与 GitHub Copilot 走 `openai-responses`。推理格式则跟着服务商走：智谱标 `zai`、通义/百炼标 `qwen`、Anthropic 系标 `anthropic`，其余多为 `openai`。这套"模板 → ApiType → ThinkingStyle"的映射就是新增服务商时要填对的三件事。
 
-Unbiased 直连模板使用 `openai-chat` 和 `https://api.unbiased.ai/v1`，复用现有流式、工具与用量路径。官方 26.10 发布页确认当前别名 `pareto` 指向 26.10，固定 ID `pareto-26.10` 也可用；`pareto-26.9` 仍保留，`pareto-26.10-preview` 正在退役。26.10 支持文本/图片输入、工具调用和 1M 上下文，API 标准价为输入/输出 USD `0.8/3.2` 每百万 Token，缓存输入 `0.03`；26.9 为 `2.5/7.5`。模板输出 `131_072` 取自官方集成示例，作为产品预算而非服务端上限。[官方 API 文档](https://unbiased.ai/developers/)明确未实现 `GET /v1/models`、未知 ID 不拒绝且可能按 Pareto 计费，故模板仅列出官方文档 ID。新账户人工审核，Team 需预付额度，生产用途需要单独书面协议；缓存价不在现有标量成本字段拆分展示。模板显式使用 `thinkingStyle: none`，不发送未经文档确认的推理参数。
+Unbiased 宣布停止 Pareto API 和 Unbiased Chat 后，内置模板和由模板生成的模型目录均移除了 Unbiased。已保存的连接仍由 Provider 配置管理，历史对话仍可查看。[官方停服公告](https://unbiased.ai/)
 
 #### 2026-10-12 稳定模型适配
 

@@ -3,52 +3,6 @@ import type { ProviderTemplate } from "../types"
 export const internationalTemplates: ProviderTemplate[] = [
   // ── 国际 Provider ──
   {
-    key: "unbiased",
-    name: "Unbiased",
-    description: "Pareto 多模型融合，兼容 OpenAI Chat",
-    icon: "⚖️",
-    apiType: "openai-chat",
-    baseUrl: "https://api.unbiased.ai/v1",
-    apiKeyPlaceholder: "sk_...",
-    requiresApiKey: true,
-    thinkingStyle: "none",
-    currency: "USD",
-    models: [
-      {
-        // The official current alias points to stable 26.10; its rates are the public API rates.
-        id: "pareto",
-        name: "Pareto (current 26.10)",
-        inputTypes: ["text", "image"],
-        contextWindow: 1_048_576,
-        // Vendor integration guidance uses 131,072; this is a preset, not a published hard cap.
-        maxTokens: 131_072,
-        reasoning: false,
-        costInput: 0.8,
-        costOutput: 3.2,
-      },
-      {
-        id: "pareto-26.10",
-        name: "Pareto 26.10 (pinned)",
-        inputTypes: ["text", "image"],
-        contextWindow: 1_048_576,
-        maxTokens: 131_072,
-        reasoning: false,
-        costInput: 0.8,
-        costOutput: 3.2,
-      },
-      {
-        id: "pareto-26.9",
-        name: "Pareto 26.9",
-        inputTypes: ["text", "image"],
-        contextWindow: 262_144,
-        maxTokens: 8_192,
-        reasoning: false,
-        costInput: 2.5,
-        costOutput: 7.5,
-      },
-    ],
-  },
-  {
     key: "anthropic",
     name: "Anthropic",
     description: "Claude 系列模型",

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- 从新增服务商的候选中移除已停服的 Unbiased，保留已有配置和对话历史。 (#962)
+
 ## [0.80.0] - 2026-12-10
 
 ### Added
