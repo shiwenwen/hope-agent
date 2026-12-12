@@ -62,7 +62,7 @@ Google 直连新建模板已移除弃用并转向新型号的 Gemini 3.7 / 3.5 F
 
 新增服务商后,系统会自动把它的第一个模型设为当前默认模型,你可以立刻开始对话。
 
-**Unbiased / Pareto**：选择 **Unbiased** 模板并填入平台签发的 API Key，即可使用文本、图片与工具调用。当前别名 `pareto` 已指向稳定版 26.10；固定版本 `pareto-26.10` 可保持版本稳定，`pareto-26.9` 仍可用，`pareto-26.10-preview` 已进入退役流程。26.10 支持 1M 上下文，公开 API 单价为输入/输出每百万 Token `$0.80 / $3.20`，缓存输入 `$0.03`；模板输出 `131,072` 采用官方集成示例预设，并非已确认的服务端硬上限。26.9 单价为 `$2.50 / $7.50`。API 不实现 `GET /v1/models`，请使用预设的已知 ID；新账号需人工审核后开通，团队按预付额度计费，生产用途需另行书面确认。缓存费用未由模板标量成本分别计入。[官方 API 文档](https://unbiased.ai/developers/)、[26.10 稳定版公告](https://unbiased.ai/pareto-26-10/)、[价格](https://unbiased.ai/pricing/)
+**Unbiased / Pareto**：服务已停止。添加服务商时已移除 Unbiased 模板，已有配置和对话历史仍可查看。需要继续对话时，请选择一个可用的模型。[官方停服公告](https://unbiased.ai/)
 
 > **DeepSeek 视觉模型**:新建 DeepSeek 直连服务商时可直接选择 **DeepSeek V4.1 Flash**。它支持图片输入、百万级上下文和推理。已有 DeepSeek 配置不会被自动改写;需要时可手动添加模型 ID `deepseek-flash`,或重新创建连接。
 

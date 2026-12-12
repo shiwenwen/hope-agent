@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { PROVIDER_TEMPLATES } from "."
+import { MODEL_CATALOG, searchModelCatalog } from "../model-catalog"
 
 const RETIRED_DIRECT_MODEL_IDS = [
   "gpt-5.3-chat-latest",
@@ -12,31 +13,9 @@ const RETIRED_DIRECT_MODEL_IDS = [
 ]
 
 describe("provider template lifecycle hygiene", () => {
-  it("tracks Unbiased current and pinned stable releases without the retiring preview", () => {
-    const provider = PROVIDER_TEMPLATES.find((item) => item.key === "unbiased")!
-    expect(provider).toMatchObject({
-      apiType: "openai-chat",
-      baseUrl: "https://api.unbiased.ai/v1",
-      currency: "USD",
-      thinkingStyle: "none",
-    })
-    expect(provider.models).toHaveLength(3)
-    for (const id of ["pareto", "pareto-26.10"]) {
-      expect(provider.models.find((model) => model.id === id)).toMatchObject({
-        inputTypes: ["text", "image"],
-        contextWindow: 1_048_576,
-        maxTokens: 131_072,
-        reasoning: false,
-        costInput: 0.8,
-        costOutput: 3.2,
-      })
-    }
-    expect(provider.models.find((model) => model.id === "pareto-26.9")).toMatchObject({
-      contextWindow: 262_144,
-      costInput: 2.5,
-      costOutput: 7.5,
-    })
-    expect(provider.models.some((model) => model.id === "pareto-26.10-preview")).toBe(false)
+  it("omits the retired Unbiased template and Pareto catalog suggestions", () => {
+    expect(PROVIDER_TEMPLATES.some((provider) => provider.key === "unbiased")).toBe(false)
+    expect(searchModelCatalog(MODEL_CATALOG, "pareto")).toEqual([])
   })
 
   it("excludes retired models only from direct OpenAI new-provider presets", () => {
