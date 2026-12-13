@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 从新增服务商的候选中移除已停服的 Unbiased，保留已有配置和对话历史。 (#962)
 
+### Fixed
+
+- 更新内容校验使用的 BLAKE3，在支持 AVX2 或 AVX-512 的设备上避免哈希计算越界读取导致进程退出。 (#961)
+
 ## [0.80.0] - 2026-12-10
 
 ### Added
