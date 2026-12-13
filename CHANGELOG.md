@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **网页端设计质量审查**：缩窄窗口时保留已打开的截图对照，可继续查看并接受基线。 (#908)
 
+- 更新内容校验使用的 BLAKE3，在支持 AVX2 或 AVX-512 的设备上避免哈希计算越界读取导致进程退出。 (#961)
+
 ## [0.80.0] - 2026-12-10
 
 ### Added
