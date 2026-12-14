@@ -97,7 +97,8 @@ export function AvatarCropDialog({ imageSrc, onConfirm, onCancel, open }: Avatar
 
   return (
     <AlertDialog open={open}>
-      <AlertDialogContent className="max-w-md p-0 overflow-hidden">
+      {/* The cropper measures the dialog during image load, so keep its scale fixed. */}
+      <AlertDialogContent className="max-w-md p-0 overflow-hidden data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100">
         <AlertDialogHeader className="px-5 pt-5 pb-0">
           <AlertDialogTitle className="text-base">{t("settings.avatarCropTitle")}</AlertDialogTitle>
         </AlertDialogHeader>
