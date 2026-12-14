@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复头像裁剪预览与实际保存区域的偏差，确保保存内容与拖拽和缩放后的选区一致。 (#966)
+
 - 更新内容校验使用的 BLAKE3，在支持 AVX2 或 AVX-512 的设备上避免哈希计算越界读取导致进程退出。 (#961)
 
 ## [0.80.0] - 2026-12-10

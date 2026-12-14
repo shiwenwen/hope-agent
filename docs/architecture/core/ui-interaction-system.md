@@ -337,6 +337,8 @@ stateDiagram-v2
 UI Portal 已统一接线；业务组件若直接用 `createPortal`，也必须读取同一 scope，不得写死
 `document.body`。
 
+头像裁剪弹窗使用固定比例的淡入淡出。裁剪组件在图片加载时测量容器，弹窗缩放会让预览框与输出区域产生偏差。
+
 ### 独立空间窗口
 
 桌面版知识空间与设计空间还支持单实例独立窗口。[`spaceWindow.ts`](../../../src/lib/spaceWindow.ts)
