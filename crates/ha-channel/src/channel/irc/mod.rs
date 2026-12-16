@@ -25,8 +25,6 @@ use ha_core::channel::types::*;
 /// Running account state for an IRC connection.
 struct RunningAccount {
     client: IrcClient,
-    #[allow(dead_code)]
-    bot_nick: String,
 }
 
 /// IRC channel plugin implementation.
@@ -184,7 +182,6 @@ impl ChannelPlugin for IrcPlugin {
     ) -> Result<()> {
         let creds = Self::extract_credentials(&account.credentials)?;
         let account_id = account.id.clone();
-        let nick = creds.nick.clone();
 
         let client =
             IrcClient::connect_and_run(creds, account_id.clone(), inbound_tx, cancel).await?;
@@ -193,13 +190,7 @@ impl ChannelPlugin for IrcPlugin {
 
         {
             let mut accounts = self.accounts.lock().await;
-            accounts.insert(
-                account_id,
-                RunningAccount {
-                    client,
-                    bot_nick: confirmed_nick.clone(),
-                },
-            );
+            accounts.insert(account_id, RunningAccount { client });
         }
 
         app_info!(
@@ -209,9 +200,6 @@ impl ChannelPlugin for IrcPlugin {
             account.label,
             confirmed_nick
         );
-
-        // Suppress unused variable warning for the original nick
-        let _ = nick;
 
         Ok(())
     }
