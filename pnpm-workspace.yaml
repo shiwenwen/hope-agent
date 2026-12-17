@@ -4,6 +4,6 @@ overrides:
   dompurify: ^3.5.1
   katex: $katex
   lodash-es: ^4.18.1
-  postcss: ^8.5.10
+  postcss: ^8.5.32
   uuid: ^14.0.0
-  vite: 8.3.4
+  vite: 8.3.7
