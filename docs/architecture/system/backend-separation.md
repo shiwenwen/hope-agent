@@ -255,6 +255,8 @@ kernel 新代码一律 `crate::tool_defs::…`；`crate::tools` 门面全量再�
 | 内嵌 Web GUI | `web_assets.rs` 用 `rust-embed` 把 Vite `dist/` 打进二进制，axum `fallback_service` 直返；`HA_WEB_ROOT` 可指向本地 `dist/` 做 dev override |
 | 错误处理 | axum 风格 `Result<Json<T>, (StatusCode, String)>`，显式 status code |
 
+本地前端开发使用 Vite，默认通过 `localhost:1420` 提供页面。Vite `8.3.7` 修复了开发服务器显式对网络开放时的远程代码执行风险。正式包的 Web GUI 由 `ha-server` 提供预构建的 `dist/`，桌面壳也加载预构建资源。见 [Vite 安全公告](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)。
+
 **关键类型 `AppContext`**（[`ha-server/src/lib.rs`](../../../crates/ha-server/src/lib.rs)）：
 
 ```rust
