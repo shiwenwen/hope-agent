@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-18
+
 ### Changed
 
 - 从新增服务商的候选中移除已停服的 Unbiased，保留已有配置和对话历史。 (#962)
@@ -20,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 更新内容校验使用的 BLAKE3，在支持 AVX2 或 AVX-512 的设备上避免哈希计算越界读取导致进程退出。 (#961)
 
 - 更新 ESLint 和 CSS 构建使用的间接依赖，修补文件复制和 source map 处理问题。 (#965)
+
+- 更新前端开发服务器，修复将开发服务器开放到网络时的安全问题。 (#969)
+
+- 更新前端构建与检查依赖，修复解析版本范围时可能卡住的问题。 (#967)
 
 ## [0.80.0] - 2026-12-10
 
