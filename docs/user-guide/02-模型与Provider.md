@@ -146,6 +146,8 @@ Moonshot 直连模板新增 Kimi K3.1 Pro（`kimi-k3.1-pro`）和高速版（`ki
 
 Mistral 内置模板新增 GA 的 Z.ai GLM 5.3 Flash（模型 ID `zai-glm-5-3-flash`），走现有 Chat Completions 接口，支持文本、图片和函数调用；预设上下文 1M、最大输出 128K。公开标准价为输入 $0.15、输出 $0.50 / 百万 token；缓存输入为 $0.03 / 百万 token。当前成本字段不单独计算缓存折扣，估算仍按标准输入价计。
 
+新建 Mistral 直连时，模型候选已移除 Mistral Medium 3.1、Devstral 2、Pixtral Large 和即将停用的 Codestral。已有连接仍可编辑。如果你把其中一个模型设为主模型或备用模型，请按 [Mistral 模型目录](https://docs.mistral.ai/models) 核对当前可用性，再在服务商设置中调整。
+
 Together 新增 GLM 5.3 / Flash、Kimi K3、MiniMax M3 和 DeepSeek V4.1 Flash，采用渠道公布的上下文与单价、保守 **16K 输出预设**（不是厂商硬上限）。当前只声明文本输入；沿用渠道默认推理，不发送仅适用于 GPT-OSS 的 `reasoning_effort`，未接入 Together 的推理开关。
 
 MiniMax M3 未设置思考强度时保留官方默认关闭，选择强度才启用自适应思考，明确关闭则发送关闭参数。
