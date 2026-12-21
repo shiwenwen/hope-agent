@@ -48,6 +48,22 @@ describe("provider template lifecycle hygiene", () => {
     }
   })
 
+  it("omits officially retired and retiring IDs from new Mistral presets", () => {
+    const mistral = PROVIDER_TEMPLATES.find((provider) => provider.key === "mistral")!
+    const ids = mistral.models.map((model) => model.id)
+
+    for (const id of [
+      "codestral-latest",
+      "mistral-medium-2508",
+      "devstral-medium-latest",
+      "pixtral-large-latest",
+    ]) {
+      expect(ids, id).not.toContain(id)
+    }
+    expect(ids).toContain("mistral-medium-3-5")
+    expect(ids).toContain("mistral-small-2603")
+  })
+
   it("offers current stable gateway models with verified channel metadata", () => {
     const together = PROVIDER_TEMPLATES.find((p) => p.key === "together")!
     for (const [id, context, input, output] of [
