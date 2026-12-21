@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **网页端设计质量审查**：缩窄窗口时保留已打开的截图对照，可继续查看并接受基线。 (#908)
 
+### Changed
+
+- 新建 Mistral 连接时，移除已退役或即将停用的模型候选，已有配置仍可编辑。 (#971)
+
 ## [0.81.0] - 2026-12-18
 
 ### Changed
