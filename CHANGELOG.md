@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-22
+
 ### Changed
 
 - 新建 Mistral 连接时，移除已退役或即将停用的模型候选，已有配置仍可编辑。 (#971)

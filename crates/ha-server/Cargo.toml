@@ -1,6 +1,6 @@
 [package]
 name = "ha-server"
-version = "0.81.0"
+version = "0.82.0"
 description = "Hope Agent HTTP/WebSocket server"
 license.workspace = true
 authors.workspace = true
