@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 修正 HTTP 重试等待时间的旧式日期解析。 (#973)
+
+### Security
+
+- 更新前端构建工具链的 `brace-expansion` 和 `zod` 依赖，修补资源耗尽漏洞。 (#975)
+
 ## [0.82.0] - 2026-12-22
 
 ### Changed
