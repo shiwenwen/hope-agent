@@ -146,6 +146,8 @@ The Ark template also adds DeepSeek V4.1 Flash (`deepseek-v4-1-flash-261017`) fo
 
 The Mistral built-in template now includes GA Z.ai GLM 5.3 Flash (`zai-glm-5-3-flash`) through the existing Chat Completions API, with text, image, and function calling support. Its preset has a 1M context window and 128K maximum output. Published standard rates are $0.15/M input and $0.50/M output tokens; cached input is $0.03/M. Hope's current cost fields do not model the cache discount separately, so estimates use the standard input rate.
 
+The model list for new direct Mistral connections has dropped Mistral Medium 3.1, Devstral 2, Pixtral Large, and the soon-to-retire Codestral. Saved connections are still editable. If you use one of these as your primary or fallback model, check the [Mistral model catalog](https://docs.mistral.ai/models) for availability and update your provider settings.
+
 Together adds GLM 5.3 / Flash, Kimi K3, MiniMax M3, and DeepSeek V4.1 Flash with channel-specific context and prices and a conservative **16K output preset**, not a vendor hard limit. Only text input is declared. These models use default reasoning without the GPT-OSS-only `reasoning_effort`; Together's reasoning toggle is not integrated.
 
 MiniMax M3 keeps its default thinking off when effort is unset. Selecting an effort enables adaptive thinking; explicitly choosing off sends the disabled setting.
