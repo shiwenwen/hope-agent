@@ -85,7 +85,7 @@
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@streamdown/cjk": "^1.0.2",
-    "@streamdown/code": "^1.1.0",
+    "@streamdown/code": "^2.0.1",
     "@streamdown/math": "^1.0.2",
     "@streamdown/mermaid": "^1.0.2",
     "@tailwindcss/vite": "^4.2.4",
