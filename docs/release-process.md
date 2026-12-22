@@ -56,6 +56,8 @@ GitHub 的 `releases/latest` 只解析**已 published 且非 prerelease** 的 Re
 
 所有外部 Action 的 `uses` 固定完整 40 位提交摘要，旁注保留原版本；Dependabot 只提出更新 PR，不自动合并。改摘要须审阅上游来源，不恢复可移动 tag。
 
+发布与发布重试使用同一个 `tauri-action` 提交。Action 在更新清单上传冲突后重新合并各平台条目。Rust CI 使用 macOS 自带的 Bash 初始化工具链。
+
 CI、发版和 Docker 前端构建使用 Node 24。开发依赖 `@types/node` 跟随 Node 运行时主版本，更新时使用同一主版本的 Node 执行冻结安装和类型检查。
 
 Babel 和 TypeScript ESLint 各自使用的 `semver` 主要版本保留在 `pnpm-lock.yaml`，分别锁定 `6.3.2` 和 `7.8.6`，以纳入版本范围解析修复。更新这两支时，核对各上游声明的版本范围、冻结安装与依赖审计。[上游安全公告](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)

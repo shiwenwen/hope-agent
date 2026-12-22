@@ -463,6 +463,8 @@ setPendingQuestionGroup((existing) => {
 
 `OptionPreview` 按 `previewKind` 分流：`image` → `<img loading="lazy">`；`mermaid` → 包 ```` ```mermaid ```` 代码块；`markdown`（默认）直接渲染。三者都交给静态的 `MarkdownStreamdown` 包装器，只启用 `{ code, cjk }` 两个基础插件——预览是一次性静态内容，不需要主对话那套增量流式 / rAF 调度，省掉它显著降低渲染开销。
 
+`Streamdown` 和 `@streamdown/code` 配对更新，代码插件与渲染器须使用兼容的 Shiki 类型，并采用 JavaScript 正则引擎以兼容桌面 CSP。
+
 只要 group 里**任一**选项挂了 `preview`，布局切成左窄右宽的两栏（约 2:3）：左栏选项列表 + custom input，右栏跟随 `focusedOption`（hover 联动）显示预览，实现"方案并排对比"。若当前 focused 选项没有预览、或整组都没预览，则预览内联显示在该选项 description 下方。
 
 ### 会话切换时恢复
