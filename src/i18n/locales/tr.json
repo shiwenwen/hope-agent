@@ -4202,6 +4202,10 @@
       "name": "Obscurify.ai",
       "description": "Gizlilik odaklı yapay zekâ ağ geçidi, e-postasız hesaplar, 200+ model"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "1M bağlam ve akıllı yönlendirmeye sahip sansürsüz açık ağırlıklı yapay zekâ API'si"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Açık kaynak model çıkarımı (Anthropic uyumlu)"

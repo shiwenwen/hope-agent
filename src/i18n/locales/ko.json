@@ -4202,6 +4202,10 @@
       "name": "Obscurify.ai",
       "description": "프라이버시 우선 AI 게이트웨이, 이메일 없는 계정, 200개 이상의 모델"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "1M 컨텍스트와 스마트 라우팅을 지원하는 무검열 오픈 웨이트 모델 API"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "오픈 소스 모델 추론(Anthropic 호환)"

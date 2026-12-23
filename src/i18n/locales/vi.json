@@ -4202,6 +4202,10 @@
       "name": "Obscurify.ai",
       "description": "Cổng AI ưu tiên quyền riêng tư, tài khoản không cần email, hơn 200 mô hình"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "API mô hình trọng số mở không kiểm duyệt với ngữ cảnh 1M và định tuyến thông minh"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Suy luận mô hình nguồn mở (tương thích Anthropic)"

@@ -4202,6 +4202,10 @@
       "name": "Obscurify.ai",
       "description": "隱私優先 AI 閘道，帳號無需電子郵件，200+ 模型"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "無審查開源模型推理 API，支援 1M 上下文與智慧路由"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "開源模型推理（相容 Anthropic）"

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **bf16.ai 服务商**：新增无审查开源模型推理服务商模板（`https://api.bf16.ai/v1`，OpenAI Chat 兼容），预置 `bf16/auto` 智能路由及 DeepSeek V4.1 Flash 1214（含 Fast）、Qwen4 35B-A3B、GLM-5.3 Flash/Flagship 与 Kimi K3.1 Pro，上下文、最大输出与单价取自其公开的 `/v1/models`。
+
 ### Fixed
 
 - 同步 Markdown 渲染器和代码高亮插件，保持对话、帮助与问答预览的代码渲染兼容。 (#976)

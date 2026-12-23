@@ -4202,6 +4202,10 @@
       "name": "Obscurify.ai",
       "description": "Gateway de IA focado em privacidade, contas sem e-mail, mais de 200 modelos"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "API de modelos abertos sem censura com contexto de 1M e roteamento inteligente"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferência de modelos de código aberto (compatível com Anthropic)"

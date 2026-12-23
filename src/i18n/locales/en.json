@@ -4202,6 +4202,10 @@
       "name": "Obscurify.ai",
       "description": "Privacy-first AI gateway, no-email accounts, 200+ models"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "Uncensored open-weight model API with 1M context and smart routing"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Open-source model inference (Anthropic compatible)"
