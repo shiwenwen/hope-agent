@@ -130,6 +130,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hope 可在明确共享的本地资料中发现变化、准备方案并在原资料范围内追问，等待外部条件的事项支持到期复查。 (#920)
 
 - **Hope 持续跟进**：一句话交办可建立轻量事项，持续处理后台结果、部分进展和待回答问题，并将核实结果回到主对话；支持单项停止、恢复读回及明确追加执行额度。 (#919)
+- **Obscurify.ai 服务商**：新增隐私优先的 OpenAI Chat 兼容服务商模板（`https://obscurify.ai/v1`），预置 DeepSeek V4 Flash、GLM 5.3、Kimi K2 0905、Qwen3 Coder 与 Llama 3.3 70B，上下文与价格取自其公开的 `/v1/models`。
 
 ### Changed
 
@@ -390,6 +391,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **停止回复后继续对话**：OpenAI Chat 兼容模型的请求历史不再包含空的 assistant 消息，已有会话可继续发送消息。 (#783)
+- **IM `/model` 勾选与 `/status` 模型行**：显示会话实际生效模型（会话固定 → Agent 首选 → 全局默认），Agent 单独配置模型时不再误标全局模型。 (#789)
+
+### Changed
+
+- **Docker 镜像供应链加固**：三个构建 / 运行时基础镜像改为 manifest digest 固定（上游 tag 被替换不再影响重建）；compose 示例改用固定版本 tag 并 digest 固定 Ollama 镜像——`docker compose pull` 不再随 `:latest` 自动漂移（版本 tag 仍可被发布流程重指，防篡改需按 digest 固定）。 (#771)
 
 ## [0.58.0] - 2026-09-30
 
@@ -401,6 +407,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **raw CDP 逐次审批收严**：YOLO / 全局 YOLO 模式下 `control.raw_cdp` 不再仅记审计日志放行，与 Default / Smart 一致强制逐次确认。
 - **新建项目按钮**：扩大侧栏项目区新建按钮的点击区域，并与滚动条保持间距，便于点击。 (#761)
 
 ## [0.56.0] - 2026-09-27
