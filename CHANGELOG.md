@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- 更新 Workflow 的 QuickJS 脚本引擎，修补内存安全漏洞。 (#979)
+
 - 更新前端构建工具链的 `brace-expansion` 和 `zod` 依赖，修补资源耗尽漏洞。 (#975)
 
 ## [0.82.0] - 2026-12-22
