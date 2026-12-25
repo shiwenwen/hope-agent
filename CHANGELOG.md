@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- 主对话可在文本继续生成时显示可操作的对比表、图表、计算器、清单和测验，可在「设置 → 对话与上下文」关闭可视化回答。
+- 主对话可在文本继续生成时显示可操作的对比表、图表、计算器、清单和测验，可在「设置 → 对话与上下文」关闭可视化回答。 (#980)
 
 ### Fixed
 
