@@ -4532,6 +4532,13 @@ impl AssistantAgent {
         (!blocks.is_empty()).then(|| blocks.join("\n\n"))
     }
 
+    #[doc(hidden)]
+    pub fn visual_answer_instruction(&self, allow_widgets: bool) -> Option<&'static str> {
+        self.run_context
+            .as_ref()
+            .and_then(|context| context.visual_answer_instruction(allow_widgets))
+    }
+
     /// Snapshot data associated with the current run frame. Keeping this
     /// separate is what prevents Hook/IM/Plan text from inheriting developer
     /// authority merely because a trusted scheduler or shell carried it.

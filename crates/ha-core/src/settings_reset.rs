@@ -567,6 +567,7 @@ fn apply_user_target(config: &mut crate::user_config::UserConfig, target: Settin
                 config.auto_send_pending = defaults.auto_send_pending;
                 config.auto_expand_thinking = defaults.auto_expand_thinking;
                 config.auto_collapse_completed_turns = defaults.auto_collapse_completed_turns;
+                config.visual_answers = defaults.visual_answers;
                 config.enter_to_send = defaults.enter_to_send;
             }
             _ => {}
@@ -580,6 +581,7 @@ fn apply_user_target(config: &mut crate::user_config::UserConfig, target: Settin
             config.auto_send_pending = defaults.auto_send_pending;
             config.auto_expand_thinking = defaults.auto_expand_thinking;
             config.auto_collapse_completed_turns = defaults.auto_collapse_completed_turns;
+            config.visual_answers = defaults.visual_answers;
             config.enter_to_send = defaults.enter_to_send;
         }
         SettingsResetScope::Server => config.server_mode = defaults.server_mode,

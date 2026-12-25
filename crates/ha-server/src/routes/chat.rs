@@ -52,6 +52,8 @@ pub struct ChatRequest {
     pub ui_dispatch_fingerprint: Option<String>,
     #[serde(default)]
     pub ui_surface: Option<ha_core::pet::ChatUiSurface>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intelligent_ui_version: Option<u8>,
     #[serde(default)]
     pub session_id: Option<String>,
     /// Opaque UI request identity used to target Stop before a lazily-created
@@ -765,6 +767,7 @@ pub async fn chat(
             .filter(|session_id| !session_id.trim().is_empty()),
     )?;
     body.ui_surface = None;
+    body.intelligent_ui_version = None;
     chat_inner(ctx, body, None, foreground_admission).await
 }
 
@@ -1821,7 +1824,8 @@ async fn chat_inner(
     .with_tool_scope(ha_core::tools::ToolScope::from_str_opt(
         body.tool_scope.as_deref(),
     ))
-    .with_ui_surface(body.ui_surface);
+    .with_ui_surface(body.ui_surface)
+    .with_intelligent_ui_version(body.intelligent_ui_version);
 
     let dispatch_identity = queued_ui_dispatch_fingerprint
         .zip(queued_request_id.clone())
