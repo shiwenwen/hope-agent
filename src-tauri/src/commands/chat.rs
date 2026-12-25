@@ -436,6 +436,7 @@ pub async fn chat(
     // First-party message-list + composer surface. Product metadata only;
     // persisted on chat_turns and never included in the model request.
     ui_surface: Option<ha_core::pet::ChatUiSurface>,
+    intelligent_ui_version: Option<u8>,
     // Knowledge-space sidebar chat: the note open when the conversation started.
     // Only honored on the auto-create branch (mirrors `working_dir` /
     // `kb_attachments`) — promotes the new session into a KB chat thread.
@@ -1328,7 +1329,8 @@ pub async fn chat(
     .with_tool_scope(ha_core::tools::ToolScope::from_str_opt(
         tool_scope.as_deref(),
     ))
-    .with_ui_surface(ui_surface);
+    .with_ui_surface(ui_surface)
+    .with_intelligent_ui_version(intelligent_ui_version);
     let admission = ha_core::turn_kernel::InteractiveAdmission::desktop(
         interactive_lease,
         user_msg,

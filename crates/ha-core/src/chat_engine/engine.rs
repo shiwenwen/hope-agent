@@ -1718,6 +1718,7 @@ mod stream_lifecycle_tests {
             pre_admitted_stream: None,
             active_turn_guard: None,
             ui_surface: None,
+            intelligent_ui: false,
             message: "hello".to_string(),
             incoming_turn: None,
             display_text: None,

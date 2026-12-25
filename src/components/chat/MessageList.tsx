@@ -28,6 +28,7 @@ import { ChatWelcomeHero } from "./ChatWelcomeHero"
 import { SkillMentionText } from "./skill-mention/SkillMentionText"
 import { collapseWhitespaceWithTypedMentions } from "./mentions/typedMentions"
 import MessageBubble from "./MessageBubble"
+import { readableAnswer } from "./intelligent-ui/response"
 import ScheduleEntityCard from "./message/ScheduleEntityCard"
 import { assistantTurnHasFileMutations, editableLastUserMessageIndex } from "./message/messageEdit"
 import {
@@ -80,6 +81,7 @@ interface MessageListProps {
   onResetToLatest?: () => void | Promise<void>
   sessionId?: string | null
   incognito?: boolean
+  persistInteractiveState?: boolean
   /**
    * When true, `ChatScreen` is rendering the empty-session greeting itself,
    * stacked above the centered hero composer — so MessageList must NOT also
@@ -760,6 +762,7 @@ export default function MessageList({
   onResetToLatest,
   sessionId,
   incognito = false,
+  persistInteractiveState = false,
   heroComposer = false,
   welcomeContext = "chat",
   projectName,
@@ -1219,6 +1222,19 @@ export default function MessageList({
   // a separate useEffect would leave the first paint of the new session
   // tracking the *previous* session's atBottomRef value.
   const lastSessionKeyRef = useRef<string | null>(null)
+  const preserveFocusedWidgetViewport = useCallback((el: HTMLElement) => {
+    const focusedWidget = el.ownerDocument.activeElement?.closest("[data-inline-answer-widget]")
+    if (!focusedWidget || !el.contains(focusedWidget)) return false
+    if (
+      atBottomRef.current &&
+      el.scrollHeight - el.scrollTop - el.clientHeight >= AT_BOTTOM_THRESHOLD_PX
+    ) {
+      atBottomRef.current = false
+      setAtBottom(false)
+    }
+    return true
+  }, [])
+
   useLayoutEffect(() => {
     if (lastSessionKeyRef.current !== sessionKey) {
       lastSessionKeyRef.current = sessionKey
@@ -1227,7 +1243,7 @@ export default function MessageList({
       userScrollLockRef.current = false
     }
     const el = containerRef.current
-    if (!el) return
+    if (!el || preserveFocusedWidgetViewport(el)) return
     // Defensive unlock: stale lock can survive edge timing (gesture + stream
     // frame ordering) even after we've effectively returned to bottom.
     // Keeping the lock in this state disables follow-bottom permanently.
@@ -1236,7 +1252,7 @@ export default function MessageList({
     }
     if (!atBottomRef.current || userScrollLockRef.current) return
     el.scrollTop = el.scrollHeight
-  }, [messages, sessionKey])
+  }, [messages, sessionKey, preserveFocusedWidgetViewport])
 
   useEffect(() => {
     onAtBottomChange?.(atBottom)
@@ -1322,7 +1338,7 @@ export default function MessageList({
     const content = contentRef.current
     if (!el || !content) return
     const ro = new ResizeObserver(() => {
-      if (atBottomRef.current && !userScrollLockRef.current) {
+      if (!preserveFocusedWidgetViewport(el) && atBottomRef.current && !userScrollLockRef.current) {
         el.scrollTop = el.scrollHeight
       }
       updateCompactUserAnchor()
@@ -1333,7 +1349,13 @@ export default function MessageList({
       ro.observe(segment)
     }
     return () => ro.disconnect()
-  }, [hasMore, sessionKey, transcriptSegmentObservationKey, updateCompactUserAnchor])
+  }, [
+    hasMore,
+    sessionKey,
+    transcriptSegmentObservationKey,
+    updateCompactUserAnchor,
+    preserveFocusedWidgetViewport,
+  ])
 
   // Scroll listener: track atBottom + trigger load-more near top.
   // The user-intent listeners (wheel/touch/keyboard) below set
@@ -1961,6 +1983,7 @@ export default function MessageList({
           onCopy={handleCopyMessage}
           onAddQuickPrompt={onAddQuickPrompt}
           sessionId={sessionId}
+          persistInteractiveState={persistInteractiveState && !incognito}
           onOpenPlanPanel={onOpenPlanPanel}
           onViewChildSession={onViewChildSession}
           onSwitchModel={onSwitchModel}
@@ -2299,7 +2322,8 @@ export default function MessageList({
           contextMenu={contextMenu}
           onCopy={(index, selectedText) => {
             const msg = messages[index]
-            const content = selectedText ?? msg?.content
+            const content =
+              selectedText ?? (msg?.role === "assistant" ? readableAnswer(msg.content) : msg?.content)
             if (content) handleCopyMessage(content, index)
           }}
           onAddToChat={onAddMessageQuote}

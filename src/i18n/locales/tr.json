@@ -383,6 +383,17 @@
     "wecomReplyLimit": "İlk sürüm: yalnızca son metin (20 KiB); proaktif gönderim, medya veya kart yok. Onay ve soruları uygulamada işleyin."
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "Tabloyu filtrele",
+      "noMatches": "Eşleşen satır yok",
+      "progress": "Kontrol listesi ilerlemesi",
+      "correct": "Doğru",
+      "tryAgain": "Tekrar dene",
+      "series": "Grafik serileri",
+      "chartData": "Grafik verilerini göster",
+      "category": "Kategori",
+      "unavailable": "Bu etkileşimli bölüm kullanılamıyor."
+    },
     "crossSession": {
       "sentTo": "“{{title}}” sohbetine mesaj gönderildi",
       "receivedFrom": "“{{title}}” sohbetinden gönderildi",
@@ -4928,6 +4939,8 @@
     "chatEnterToSendDesc": "Açıkken Enter gönderir, Shift+Enter yeni satır ekler. Kapalıyken Enter yeni satır ekler, Ctrl+Enter gönderir.",
     "chatAutoExpandThinking": "Düşünme sürecini otomatik genişlet",
     "chatAutoExpandThinkingDesc": "Sohbet baloncuklarındaki düşünme bloklarını otomatik olarak genişlet. Kapalı olduğunda, manuel genişletmek için tıklayın.",
+    "chatVisualAnswers": "Görsel yanıtlar",
+    "chatVisualAnswersDesc": "Hope'un yanıtlara etkileşimli karşılaştırmalar, grafikler, hesap makineleri ve başka denetimler eklemesine izin ver.",
     "chatAutoCollapseCompletedTurns": "Tamamlanan turları daralt",
     "chatAutoCollapseCompletedTurnsDesc": "Yanıt tamamlandığında ara asistan işlem adımlarını daraltır ve son yanıtı görünür tutar.",
     "chatAutoSend": "Sıradaki mesajları otomatik gönder",

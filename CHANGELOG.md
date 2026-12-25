@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 主对话可在文本继续生成时显示可操作的对比表、图表、计算器、清单和测验，可在「设置 → 对话与上下文」关闭可视化回答。 (#980)
+
 ### Fixed
 
 - 同步 Markdown 渲染器和代码高亮插件，保持对话、帮助与问答预览的代码渲染兼容。 (#976)

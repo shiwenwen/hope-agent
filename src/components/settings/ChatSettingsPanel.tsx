@@ -35,6 +35,7 @@ interface ChatConfig {
   autoSendPending: boolean
   autoExpandThinking: boolean
   autoCollapseCompletedTurns: boolean
+  visualAnswers: boolean
   enterToSend: boolean
 }
 
@@ -57,6 +58,7 @@ export default function ChatSettingsPanel() {
     autoSendPending: true,
     autoExpandThinking: true,
     autoCollapseCompletedTurns: true,
+    visualAnswers: true,
     enterToSend: true,
   })
   const [narrationEnabled, setNarrationEnabled] = useState(false)
@@ -83,6 +85,7 @@ export default function ChatSettingsPanel() {
         autoSendPending?: boolean
         autoExpandThinking?: boolean
         autoCollapseCompletedTurns?: boolean
+        visualAnswers?: boolean
         enterToSend?: boolean
       }>("get_user_config"),
       getTransport().call<boolean>("get_tool_call_narration_enabled"),
@@ -93,6 +96,7 @@ export default function ChatSettingsPanel() {
         autoSendPending: cfg.autoSendPending !== false,
         autoExpandThinking: cfg.autoExpandThinking !== false,
         autoCollapseCompletedTurns: cfg.autoCollapseCompletedTurns !== false,
+        visualAnswers: cfg.visualAnswers !== false,
         enterToSend: cfg.enterToSend !== false,
       })
       setNarrationEnabled(narration === true)
@@ -130,13 +134,18 @@ export default function ChatSettingsPanel() {
   }
 
   async function toggle(
-    key: "autoSendPending" | "autoExpandThinking" | "autoCollapseCompletedTurns" | "enterToSend",
+    key:
+      | "autoSendPending"
+      | "autoExpandThinking"
+      | "autoCollapseCompletedTurns"
+      | "enterToSend"
+      | "visualAnswers",
   ) {
     const updated = { ...config, [key]: !config[key] }
     setConfig(updated)
     try {
       const full = await getTransport().call<Record<string, unknown>>("get_user_config")
-      await getTransport().call("save_user_config", { config: { ...full, ...updated } })
+      await getTransport().call("save_user_config", { config: { ...full, [key]: updated[key] } })
       if (key === "autoSendPending") {
         emitAutoSendPendingPreference(updated.autoSendPending)
       } else if (key === "autoExpandThinking") {
@@ -147,6 +156,9 @@ export default function ChatSettingsPanel() {
         emitEnterToSendPreference(updated.enterToSend)
       }
     } catch (e) {
+      setConfig((current) =>
+        current[key] === updated[key] ? { ...current, [key]: !updated[key] } : current,
+      )
       logger.error("settings", "ChatSettingsPanel::save", "Failed to save chat config", e)
     }
   }
@@ -273,6 +285,18 @@ export default function ChatSettingsPanel() {
               <Switch
                 checked={config.autoCollapseCompletedTurns}
                 onCheckedChange={() => toggle("autoCollapseCompletedTurns")}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-3 py-3 rounded-lg">
+              <label htmlFor="chat-visual-answers" className="space-y-0.5">
+                <span className="block text-sm font-medium">{t("settings.chatVisualAnswers")}</span>
+                <span className="block text-xs text-muted-foreground">{t("settings.chatVisualAnswersDesc")}</span>
+              </label>
+              <Switch
+                id="chat-visual-answers"
+                checked={config.visualAnswers}
+                onCheckedChange={() => toggle("visualAnswers")}
               />
             </div>
 

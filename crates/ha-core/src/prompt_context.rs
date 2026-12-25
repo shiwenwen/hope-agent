@@ -25,6 +25,7 @@ const MAX_AGENT_SUMMARY_BYTES: usize = 600;
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RunInstructionSource {
+    InteractiveChat,
     PersonalAssistant,
     Cron,
     Subagent,
@@ -45,9 +46,33 @@ pub struct RunInstructionContext {
     instruction: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     untrusted_data: Vec<String>,
+    #[serde(skip)]
+    visual_answers: Option<bool>,
 }
 
 impl RunInstructionContext {
+    /// Display instructions are server-owned text, scoped to a capable GUI turn.
+    #[doc(hidden)]
+    pub fn with_visual_answer_style(context: Option<Self>, visual_answers: bool) -> Self {
+        let mut context = context.unwrap_or_else(|| Self {
+            source: RunInstructionSource::InteractiveChat,
+            instruction: None,
+            untrusted_data: Vec::new(),
+            visual_answers: None,
+        });
+        context.visual_answers = Some(visual_answers);
+        context
+    }
+
+    pub(crate) fn visual_answer_instruction(&self, allow_widgets: bool) -> Option<&'static str> {
+        let visual_answers = self.visual_answers?;
+        Some(if visual_answers && allow_widgets {
+            include_str!("system_prompt/intelligent-ui.md")
+        } else {
+            "For this reply use ordinary Markdown. Express any relevant interactive content from earlier messages in words or a standard Markdown table."
+        })
+    }
+
     pub(crate) fn append_kernel_instruction(&mut self, instruction: &str) {
         self.instruction
             .get_or_insert_with(String::new)
@@ -62,6 +87,7 @@ impl RunInstructionContext {
             source,
             instruction: Some(content),
             untrusted_data: Vec::new(),
+            visual_answers: None,
         })
     }
 
@@ -77,6 +103,7 @@ impl RunInstructionContext {
             source,
             instruction: None,
             untrusted_data: vec![content],
+            visual_answers: None,
         })
     }
 

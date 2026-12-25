@@ -383,6 +383,17 @@
     "wecomReplyLimit": "首版僅最終文字（20 KiB），不主動推播、傳送媒體或卡片。核准與提問請在應用程式中處理。"
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "篩選表格",
+      "noMatches": "沒有符合的資料列",
+      "progress": "清單進度",
+      "correct": "答對了",
+      "tryAgain": "再試一次",
+      "series": "圖表數列",
+      "chartData": "查看圖表資料",
+      "category": "類別",
+      "unavailable": "這部分互動內容暫時無法顯示。"
+    },
     "crossSession": {
       "sentTo": "已將訊息傳送至「{{title}}」",
       "receivedFrom": "由其他對話「{{title}}」傳送",
@@ -4928,6 +4939,8 @@
     "chatEnterToSendDesc": "開啟時，Enter 傳送、Shift+Enter 換行；關閉時，Enter 換行、Ctrl+Enter 傳送。",
     "chatAutoExpandThinking": "自動展開Think過程",
     "chatAutoExpandThinkingDesc": "聊天氣泡中的Think過程預設自動展開，關閉後需手動點選展開",
+    "chatVisualAnswers": "視覺化回答",
+    "chatVisualAnswersDesc": "允許 Hope 在回答中加入互動式比較、圖表、計算機等控制項。",
     "chatAutoCollapseCompletedTurns": "完成後摺疊中間訊息",
     "chatAutoCollapseCompletedTurnsDesc": "回覆完成後自動摺疊本輪中間的助手處理訊息，只保留最終結果可見。",
     "chatAutoSend": "自動傳送排隊訊息",

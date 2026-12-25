@@ -628,6 +628,7 @@ pub struct ChatEngineParams {
     /// remains owned by the admitted engine future until terminal convergence.
     pub active_turn_guard: Option<crate::chat_engine::active_turn::ActiveTurnGuard>,
     pub ui_surface: Option<crate::pet::ChatUiSurface>,
+    pub intelligent_ui: bool,
     pub message: String,
     /// Optional typed-composer sidecar bound to the exact canonical message.
     /// Plain text lookalikes never acquire mention semantics when this wire is

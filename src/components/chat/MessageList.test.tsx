@@ -924,6 +924,37 @@ describe("MessageList", () => {
     expect(screen.getByText("planMode.planningInProgress")).toBeTruthy()
   })
 
+  test("keeps the reading position when a streamed update grows below a focused answer widget", () => {
+    const props = {
+      loading: true,
+      agents: [],
+      hasMore: false,
+      loadingMore: false,
+      onLoadMore: vi.fn(),
+      onAtBottomChange: vi.fn(),
+      sessionId: "s1",
+      renderMessageActions: () => (
+        <section data-inline-answer-widget="">
+          <button type="button">Answer control</button>
+        </section>
+      ),
+    }
+    const answer = baseMessage({ content: "First part", dbId: 1 })
+    const { rerender } = render(<MessageList {...props} messages={[answer]} />)
+    const el = getScroller()
+    const metrics = { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 }
+    patchScrollMetrics(el, metrics)
+    const control = screen.getByRole("button", { name: "Answer control" })
+    control.focus()
+
+    metrics.scrollHeight = 1600
+    rerender(<MessageList {...props} messages={[{ ...answer, content: "First part and more" }]} />)
+
+    expect(control).toHaveFocus()
+    expect(el.scrollTop).toBe(600)
+    expect(props.onAtBottomChange).toHaveBeenLastCalledWith(false)
+  })
+
   test("scrolls pending ask-user footer into view when it appears", () => {
     const askUserGroup: AskUserQuestionGroup = {
       requestId: "ask-1",

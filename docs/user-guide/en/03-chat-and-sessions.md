@@ -101,6 +101,8 @@ Click a modified-file chip below a reply, or a workspace filename with a stored 
 
 Replies support full Markdown, syntax-highlighted code, math formulas (KaTeX), and Mermaid diagrams. In the desktop app, the AI can also write clickable local path links (clicking opens them in the file manager).
 
+In the main chat, replies can include filterable comparisons, charts, calculators, checklists, and quizzes. Try asking for a sortable comparison of three options or a budget calculator with sliders for headcount and unit cost. You can use controls as the rest of the reply streams. The plain-text view and copied replies include a text summary for each widget. In regular chats, reopening the conversation in the same window after a refresh restores checklist progress. Incognito interactions are local to the current view.
+
 ### Selecting text: copy and quote to chat
 
 In file previews (code / text, Markdown, rich Office previews), managed HTML / Artifact previews, and the Design Space canvas, selecting some text pops up a small toolbar next to the selection with "Copy selection" and "Quote to chat" buttons; right-clicking without a selection (context menu) brings up the same toolbar, falling back to "Copy all". "Quote to chat" doesn't send anything immediately—it creates a removable staged quote block above the input box; code / text quotes also carry the file path and exact start/end line numbers (DOM-based previews like rendered Markdown or Office documents include line numbers when they can be resolved, and fall back to text-only otherwise). Clicking a staged quote jumps back to its source location, and you can delete any staged quote before sending. Previews with no selectable text—images, PDFs, audio/video, and so on—don't support this.
@@ -113,6 +115,7 @@ In file previews (code / text, Markdown, rich Office previews), managed HTML / A
 | Auto-send queued messages | On | Whether messages you send while the AI is busy are queued and sent automatically |
 | Auto-expand the thinking process | On | Whether Thinking blocks are expanded by default while streaming |
 | Collapse intermediate messages when done | On | Whether completed rounds are collapsed automatically |
+| Visual answers | On | Lets new replies in the main chat include interactive controls |
 | Progress updates | On | Whether the AI gives brief progress updates at key moments and a short summary at the end of a round |
 | Session title | On | Whether the model automatically titles sessions |
 

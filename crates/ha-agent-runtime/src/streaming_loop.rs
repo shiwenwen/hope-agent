@@ -2740,9 +2740,16 @@ impl RuntimeAgentExt for AssistantAgent {
         let mut system_prompt = prepared_system_prompt;
         self.select_memories_if_needed(retrieval_query).await;
         self.apply_engine_prompt_addition(&mut system_prompt);
+        let plain_answer_instruction = self.visual_answer_instruction(false);
+        let mut visual_answer_instruction = self
+            .visual_answer_instruction(true)
+            .filter(|instruction| Some(*instruction) != plain_answer_instruction);
         let initial_run_instruction = join_context_blocks(
-            self.current_run_instruction_suffix(),
-            session_policy_instruction.clone(),
+            join_context_blocks(
+                self.current_run_instruction_suffix(),
+                session_policy_instruction.clone(),
+            ),
+            plain_answer_instruction.map(str::to_owned),
         );
         let initial_run_data =
             join_context_blocks(self.current_run_data_suffix(), session_policy_data.clone());
@@ -3174,6 +3181,13 @@ impl RuntimeAgentExt for AssistantAgent {
                 .flatten()
                 .reduce(|left, right| format!("{left}\n\n{right}"));
             run_instruction_suffix = join_context_blocks(run_instruction_suffix, runtime_reminder);
+            let visual_run_instruction = visual_answer_instruction.and_then(|instruction| {
+                join_context_blocks(run_instruction_suffix.clone(), Some(instruction.to_owned()))
+            });
+            let run_instruction_suffix = join_context_blocks(
+                run_instruction_suffix,
+                plain_answer_instruction.map(str::to_owned),
+            );
             // Fold any pending hook context (PostCompact / SessionStart(compact)
             // / Notification additionalContext, queued outside a round) into
             // this round's user-data block. A vision-bridge retry retains the
@@ -3299,10 +3313,15 @@ impl RuntimeAgentExt for AssistantAgent {
             // candidate histories by reborrowing this template; final preflight
             // and Provider IO reuse the same fields after the selected history
             // has been frozen.
-            let request_template = RoundRequest {
+            let mut plain_answer_fallback = visual_run_instruction
+                .as_ref()
+                .and(run_instruction_suffix.as_deref());
+            let mut request_template = RoundRequest {
                 session_id: self.runtime_session_id(),
                 system_prompt: &system_prompt,
-                run_instruction_suffix: run_instruction_suffix.as_deref(),
+                run_instruction_suffix: visual_run_instruction
+                    .as_deref()
+                    .or(run_instruction_suffix.as_deref()),
                 run_data_suffix: run_data_suffix.as_deref(),
                 awareness_suffix: awareness_suffix.as_deref().map(String::as_str),
                 active_memory_suffix: active_suffix.as_deref().map(String::as_str),
@@ -3452,6 +3471,13 @@ impl RuntimeAgentExt for AssistantAgent {
                     }
 
                     let error = c0_error.expect("C0 overflow must retain its typed proof");
+                    if let Some(plain) = plain_answer_fallback.take() {
+                        request_template.run_instruction_suffix = Some(plain);
+                        visual_answer_instruction = None;
+                        force_c0 = false;
+                        self.clear_summary_fork_template();
+                        continue 'capacity;
+                    }
                     if let Some(tier) = recovery.take_next(self.runtime_compact_config().enabled) {
                         let mut accounting_history = adapter.token_count_history_for(&api_messages);
                         // Provider accounting may expand one marker-bearing
@@ -3658,6 +3684,14 @@ impl RuntimeAgentExt for AssistantAgent {
                 )
                 .await;
                 if evaluated.effective.upper_bound > max_input_tokens {
+                    // Drop the optional display schema before compacting conversation history.
+                    if let Some(plain) = plain_answer_fallback.take() {
+                        request_template.run_instruction_suffix = Some(plain);
+                        visual_answer_instruction = None;
+                        provider_ready_base = frozen_history;
+                        self.clear_summary_fork_template();
+                        continue 'capacity;
+                    }
                     return Err(crate::token_accounting::PreflightOverflow {
                         input_tokens: evaluated.effective.upper_bound,
                         max_input_tokens,
@@ -3671,6 +3705,17 @@ impl RuntimeAgentExt for AssistantAgent {
                 }
                 break 'capacity (frozen_history, evaluated.local, evaluated.effective, None);
             };
+
+            if visual_run_instruction.is_some() && plain_answer_fallback.is_none() {
+                prepare_summary_fork_template(
+                    self,
+                    adapter,
+                    &request_template,
+                    model,
+                    &canonical_history,
+                    false,
+                );
+            }
 
             if let Some((group, selected, final_capacity)) = selected_group {
                 // Publication barrier: the exact frozen request has passed
