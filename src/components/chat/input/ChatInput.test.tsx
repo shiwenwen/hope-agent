@@ -531,6 +531,17 @@ describe("ChatInput", () => {
     expect(inputDock?.className).not.toContain("overflow-hidden")
   })
 
+  test("uses the shared tooltip on the accessible overflow menu trigger", () => {
+    renderChatInput({
+      overflowLeadingItems: <button type="button">Design next step</button>,
+    })
+
+    const trigger = screen.getByRole("button", { name: "chat.moreActions" })
+    expect(trigger.getAttribute("data-ha-tip")).toBe("chat.moreActions")
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu")
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+  })
+
   test("renders queued messages as neutral rows with insert and menu actions", async () => {
     const onForceInsertPending = vi.fn()
     const onDiscardPendingItem = vi.fn()

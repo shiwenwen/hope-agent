@@ -370,15 +370,15 @@ pub fn ensure_credential_directory(path: &std::path::Path) -> std::io::Result<()
     imp::ensure_credential_directory(path)
 }
 
-/// Publication result for a credential-grade atomic file write.
+/// Publication result for an atomic file replacement.
 ///
 /// A successful atomic rename can become visible before syncing its parent
 /// directory fails. Callers that mirror the file into process state must treat
 /// both published variants as a logical commit while retaining the durability
 /// warning for diagnostics.
 #[derive(Debug)]
-#[must_use = "the secure write publication outcome must be handled"]
-pub enum SecureWriteOutcome {
+#[must_use = "the atomic write publication outcome must be handled"]
+pub enum AtomicWriteOutcome {
     /// The replacement was published and its durability barrier completed.
     Durable,
     /// The replacement was published, but the final durability barrier failed.
@@ -387,7 +387,7 @@ pub enum SecureWriteOutcome {
     NotPublished(std::io::Error),
 }
 
-impl SecureWriteOutcome {
+impl AtomicWriteOutcome {
     fn into_legacy_result(self) -> std::io::Result<()> {
         match self {
             Self::Durable => Ok(()),
@@ -395,6 +395,8 @@ impl SecureWriteOutcome {
         }
     }
 }
+
+pub use AtomicWriteOutcome as SecureWriteOutcome;
 
 /// Atomically write a credential-bearing file and report whether publication
 /// happened independently from whether its final durability barrier succeeded.
@@ -498,7 +500,26 @@ pub fn move_file_atomic(source: &std::path::Path, target: &std::path::Path) -> s
 /// permissions when present, else a regular-file default (0644 on Unix). On
 /// Windows it relies on NTFS DACL inheritance.
 pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    imp::write_atomic(path, bytes)
+    write_atomic_outcome(path, bytes).into_legacy_result()
+}
+
+/// Like [`write_atomic`], with separate outcomes for publication and final sync.
+pub fn write_atomic_outcome(path: &std::path::Path, bytes: &[u8]) -> AtomicWriteOutcome {
+    imp::write_atomic_outcome(path, bytes)
+}
+
+/// Make a previously visible directory entry durable before dropping old references.
+pub fn sync_atomic_write_directory(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::fs::File::open(path)?.sync_all()
+    }
+    #[cfg(windows)]
+    {
+        // The replacement operation already uses write-through on Windows.
+        let _ = path;
+        Ok(())
+    }
 }
 
 /// Atomically create `path` with `bytes`, failing with `AlreadyExists` if a
