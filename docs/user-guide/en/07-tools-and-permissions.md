@@ -61,7 +61,7 @@ Each session independently picks one permission mode, which decides whether tool
 | --- | --- | --- |
 | **Default** | Edit operations force approval, plus any tools you checked as custom for the Agent | Most users |
 | **Smart Approval** | The AI decides: highly confident calls are auto-allowed, or a "judge model" decides; re-editing a file you've already edited is auto-allowed | Advanced users who trust the AI's judgment |
-| **YOLO** | Everything in that session is allowed (only Plan Mode can still block) | One-off scripts, extremely trusted scenarios |
+| **YOLO** | Routine tool calls are allowed automatically. Raw CDP calls still require approval each time, and Plan Mode can still block operations | One-off scripts, extremely trusted scenarios |
 
 **About Smart Approval**: it has three strategies—rely only on the AI's self-reported confidence, use the judge model directly, or combine the two. **Smart Approval ignores your "custom tool approval" checkboxes** (the UI reminds you of this). But protected paths, dangerous commands, low-level browser commands, external-service write operations, and the like are already blocked before the smart judgment runs, so they are unaffected.
 
@@ -105,10 +105,10 @@ You can add and remove entries in these three lists, or "Restore defaults." Thes
 
 ### Global YOLO (skip all approvals)
 
-Skip **all** tool approvals with one switch—extremely high risk, use only in a fully trusted local environment.
+Relax tool approvals across sessions with one switch. Use this only in a fully trusted local environment.
 
 - **Entry**: Settings → Security Policy → Dangerous Mode (enabling requires checking "I understand the risks"), or start from the command line with `--dangerously-skip-all-approvals`.
-- Once on, running commands, writing / editing files, browser operations, and all IM-triggered tool calls are allowed; when a protected path / dangerous command is matched, only an audit-log entry is recorded—no dialog. Plan Mode's restrictions still apply.
+- Commands, file edits, routine browser operations, and IM-triggered tool calls can proceed automatically. Protected paths and dangerous commands generate audit entries. Every raw CDP call still requires approval, and Plan Mode restrictions still apply.
 
 ### Approval timeout
 
