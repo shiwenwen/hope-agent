@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "بوابة ذكاء اصطناعي تركّز على الخصوصية، حسابات بلا بريد إلكتروني، أكثر من 200 نموذج"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "موجّه مشفّر متعدد النماذج يعمل على بوابات حوسبة سرية قابلة للتحقق، أكثر من 700 نموذج"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "استدلال للنماذج مفتوحة المصدر (متوافق مع Anthropic)"

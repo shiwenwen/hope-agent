@@ -73,14 +73,14 @@ describe("model catalog", () => {
   })
 
   it("finds Gemini 3.8 Flash in direct and OpenRouter catalogs without overwriting custom prices", () => {
-    for (const [id, source] of [
-      ["gemini-3.8-flash", "Google Gemini"],
-      ["google/gemini-3.8-flash", "OpenRouter"],
-    ]) {
+    for (const [id, sourceNames] of [
+      ["gemini-3.8-flash", ["Google Gemini"]],
+      ["google/gemini-3.8-flash", ["OpenRouter", "TrustedRouter"]],
+    ] as const) {
       const entry = searchModelCatalog(MODEL_CATALOG, id)[0]
       expect(entry).toMatchObject({
         id,
-        sourceNames: [source],
+        sourceNames,
         inputTypes: ["text", "image"],
         contextWindow: 1_048_576,
         maxTokens: 65_536,

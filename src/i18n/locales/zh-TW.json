@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "隱私優先 AI 閘道，帳號無需電子郵件，200+ 模型"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "加密多模型路由，閘道運行於可驗證的機密運算環境，700+ 模型"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "開源模型推理（相容 Anthropic）"

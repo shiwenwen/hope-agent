@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "Privacy-first AI gateway, no-email accounts, 200+ models"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "Encrypted multi-model router on attested confidential-computing gateways, 700+ models"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Open-source model inference (Anthropic compatible)"
