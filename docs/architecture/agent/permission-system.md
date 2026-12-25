@@ -108,7 +108,7 @@ flowchart LR
 
 ### Global YOLO（进程级）
 
-`AppConfig.permission.global_yolo` 与 CLI flag `--dangerously-skip-all-approvals` 是 OR 关系。开启时**所有会话**都视作 YOLO，仅 Plan Mode 仍能拦。命中保护路径 / 危险命令 / macOS 控制 / 外部连接器写动作时，落 `app_warn!` 审计日志但不弹窗——语义上，用户既然开了全局 YOLO，就是接受了全部风险。唯一例外是 raw CDP：strict 属于任意模式（含全局 YOLO），照常逐次弹窗。
+`AppConfig.permission.global_yolo` 与 CLI flag `--dangerously-skip-all-approvals` 是 OR 关系。开启时**所有会话**都视作 YOLO。Plan Mode 仍可拦截，raw CDP 仍逐次审批。命中保护路径 / 危险命令 / macOS 控制 / 外部连接器写动作时，落 `app_warn!` 审计日志但不弹窗——语义上，用户既然开了全局 YOLO，就是接受了全部风险。唯一例外是 raw CDP：strict 属于任意模式（含全局 YOLO），照常逐次弹窗。
 
 ### Plan Mode（正交工作模式）
 
