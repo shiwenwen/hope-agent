@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "Gizlilik odaklı yapay zekâ ağ geçidi, e-postasız hesaplar, 200+ model"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "Doğrulanabilir gizli bilişim ağ geçitlerinde çalışan şifreli çoklu model yönlendirici, 700+ model"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Açık kaynak model çıkarımı (Anthropic uyumlu)"

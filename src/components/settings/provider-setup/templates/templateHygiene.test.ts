@@ -544,4 +544,17 @@ describe("provider template lifecycle hygiene", () => {
       costOutput: 0.234,
     })
   })
+  it("offers TrustedRouter as an OpenAI Chat compatible gateway", () => {
+    const provider = PROVIDER_TEMPLATES.find((template) => template.key === "trustedrouter")
+    expect(provider).toMatchObject({
+      apiType: "openai-chat",
+      baseUrl: "https://api.trustedrouter.com/v1",
+      requiresApiKey: true,
+    })
+    expect(provider?.models.find((model) => model.id === "deepseek/deepseek-v4-flash")).toMatchObject({
+      contextWindow: 1048576,
+      costInput: 0.09495,
+      costOutput: 0.1899,
+    })
+  })
 })

@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "Get laluan AI yang mengutamakan privasi, akaun tanpa e-mel, lebih 200 model"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "Penghala multi-model disulitkan pada get laluan pengkomputeran sulit yang boleh disahkan, lebih 700 model"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferens model sumber terbuka (serasi dengan Anthropic)"

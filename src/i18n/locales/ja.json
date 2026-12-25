@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "プライバシー重視の AI ゲートウェイ。メール不要のアカウント、200 以上のモデル"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "暗号化マルチモデルルーター。検証可能な機密コンピューティング上のゲートウェイ、700 以上のモデル"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "オープンソースモデル推論（Anthropic 互換）"

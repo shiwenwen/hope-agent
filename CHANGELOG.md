@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 在服务商模板中添加 TrustedRouter；「发现模型」的单页响应上限提高到 4 MiB，以容纳其模型列表。
+
 ## [0.83.0] - 2026-12-25
 
 ### Added

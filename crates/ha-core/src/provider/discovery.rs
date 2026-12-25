@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::{ApiType, ProviderConfig};
 
-const MAX_BODY: usize = 2 * 1024 * 1024;
+const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_MODELS: usize = 2000;
 const MAX_PAGES: usize = 10;
 
