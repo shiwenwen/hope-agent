@@ -19,6 +19,7 @@
 
 - [核心思想](#核心思想)
 - [模块结构](#模块结构)
+- [可视化回答](#可视化回答)
 - [核心类型](#核心类型)
 - [请求流程](#请求流程)
 - [耐久流协调器](#耐久流协调器)
@@ -135,6 +136,14 @@ crates/ha-agent-runtime/src/
 中性接口 [`turn_durability.rs`](../../../crates/ha-core/src/turn_durability.rs) 定义 `TurnDurabilitySink`，因此 `AssistantAgent` 通过它把 delta 交给协调器，而不反向依赖 `chat_engine`。
 
 > `persister.rs` / `active_persisters.rs` 是历史"占位行"落库模型（首个 delta 插一行 `streaming`，每 500ms / 1KB 节流 UPDATE，SIGKILL 后由启动 sweep 翻 `orphaned`）。新流已改用 journal + spool 的耐久后展示协议，生产路径不再构造 `StreamPersister`；两文件保留仅为兼容期旧数据与信号处理器的兜底 flush。
+
+## 可视化回答
+
+主聊天客户端随现有聊天请求声明 `uiSurface: "main_chat"` 和 `intelligentUiVersion: 1`。桌面及浏览器 UI 共用 `TurnKernel`，版本匹配且「可视化回答」开启时，执行器在现有受信运行指令通道声明可用组件。请求预检超出当前模型上下文预算时，先用普通 Markdown 指令重算容量，再决定是否压缩历史。公共 HTTP 接口清空该 UI 元数据。附有 IM 实时镜像的回合使用普通文本输出。
+
+模型在普通 Markdown 中交错输出 `hope-ui` 围栏。每个围栏包含一份有版本的 JSON 和一段纯文本摘要。客户端识别独立闭合的围栏，通过大小、字段、布局和计算式校验后，由 Hope React 组件渲染。`table` 沿用 `comparison` 的字段校验。图表图例支持字符串和带 `label` 的对象，统一校验为文本标签。对比、表格过滤、图表、计算、清单、测验和选项探索的交互在本地执行。组件输入是受限数据，只有计算器的有限算术语法可以求值。控件不拥有工具、宿主、网络或认证接口。
+
+消息正文沿用可重放的 `text_delta`、durable journal 和历史存储。围栏一旦完整闭合即可交互。稳定的组件位置与内容标识使之后的增量不重建控件。焦点在控件内时聊天保持当前阅读位置。普通主会话的清单进度可在同一浏览器标签页或桌面窗口刷新后恢复。`sessionStorage` 仅保留按会话、消息和组件位置绑定的勾选位图，无痕会话与身份未知的历史不访问该存储。纯文本模式、复制及不受支持的组件优先使用摘要。
 
 ## 核心类型
 

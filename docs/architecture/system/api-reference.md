@@ -355,6 +355,8 @@ Artifact 创建或 show 仍复用 `canvas_show`，当前投影变化复用 `canv
 
 Pet 的主对话身份由 chat 请求可选 `uiSurface` 传播并落 `chat_turns.ui_surface`；缺省值绝不推断为桌面主对话。HTTP 只有带浏览器不可由页面脚本伪造的 `Sec-Fetch-Mode: cors`、`Sec-Fetch-Dest: empty`，且 `Origin` 与 `Host` 同源或命中服务端显式 CORS allowlist 时才能进入 `/api/chat/ui`；普通 API、side-query 和 automation 一律走会清空字段的 `/api/chat`。详见 [Pet 架构](../core/pet.md)。
 
+支持可视化回答的主聊天在 Tauri `chat` 或 `POST /api/chat/ui` 额外声明 `intelligentUiVersion: 1`。该字段表示客户端可以渲染回复中的 `hope-ui` 围栏。其他客户端可省略。`POST /api/chat` 忽略该字段，流式事件和历史正文沿用现有传输。详见 [可视化回答](../core/chat-engine.md#可视化回答)。
+
 本机 CLI 复用同一导入实现：先用 `hope-agent pet capabilities --json` 验证协议握手，再以 `hope-agent pet preview --source <PATH|URL> [--source <PATH> ...] --json` 返回待确认的 `packageHash`，随后 `hope-agent pet import` 用完全相同的来源列表和 `--expected-package-hash <HASH>` 重新读取来源、比对 hash 后提交。PATH 可指目录、zip、manifest 或 atlas；同目录 loose manifest + sprite 用重复 `--source`；URL 可指任意公网 origin 上的直接 zip / manifest / atlas。Import 恒只安装库包，不启用 overlay；显式启用另走 `hope-agent pet activate --pet-ref <REF>`，其内部安全调用 desktop-only Bearer API。远程调用仍使用上表 Bearer-auth HTTP preview / commit / activate，preview/commit token 只放 JSON body，模型侧不得为建立 HTTP 鉴权而读取 Owner Token。
 
 跨源 HTTP/WS GUI 只允许显式 origin：打包桌面 WebView 的 `tauri://localhost` / `http://tauri.localhost` 默认加入 allowlist；其他前端部署通过逗号分隔的 `HA_CORS_ORIGINS` 配置（例如 `https://ui.example`）。不接受 `*`，同源浏览器无需配置。Owner Token 仍只走 Bearer/登录请求体，禁止放 URL；WebSocket 与静态资源使用 15 分钟 scope ticket。

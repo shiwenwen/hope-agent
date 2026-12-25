@@ -1,6 +1,5 @@
 import React from "react"
-import MarkdownRenderer from "@/components/common/MarkdownRenderer"
-import PlainTextRenderer from "@/components/common/PlainTextRenderer"
+import { AnswerText } from "../intelligent-ui/AnswerText"
 import ToolCallBlock from "./ToolCallBlock"
 import ToolCallGroup from "./ToolCallGroup"
 import SessionMessageToolResult from "./SessionMessageToolResult"
@@ -80,6 +79,7 @@ interface MessageContentProps {
   isLast: boolean
   executionState?: ChatTurnStatus | null
   sessionId?: string | null
+  persistInteractiveState?: boolean
   onOpenPlanPanel?: () => void
   /** Open the right-side diff panel for a file change payload. */
   onOpenDiff?: (metadata: FileChangeMetadata | FileChangesMetadata) => void
@@ -322,6 +322,7 @@ export function AssistantContentBlocks({
   isLast,
   executionState,
   sessionId,
+  persistInteractiveState,
   onOpenPlanPanel,
   onOpenDiff,
   displayMode = "bubble",
@@ -365,6 +366,9 @@ export function AssistantContentBlocks({
   const isStreamingMessage = loading && isLast
   const isTimelineDisplay = displayMode === "timeline"
   const taskExecutionState = executionState ?? (isStreamingMessage ? "running" : "idle")
+  const storagePrefix = persistInteractiveState && sessionId && msg.dbId != null
+    ? ["hope-answer-v1", sessionId, msg.dbId].join(":")
+    : undefined
 
   // Pre-compute first task_* position + latest task_* tool with a result,
   // so all task_create / task_update / task_list calls in this message
@@ -418,14 +422,12 @@ export function AssistantContentBlocks({
         markerAlign: "text",
         node: (
           <div key={i}>
-            {contentRenderMode === "markdown" ? (
-              <MarkdownRenderer
-                content={block.content}
-                isStreaming={loading && isLast && i === blocks.length - 1}
-              />
-            ) : (
-              <PlainTextRenderer content={block.content} />
-            )}
+            <AnswerText
+              content={block.content}
+              isStreaming={isStreamingMessage && !block.interrupted && i === blocks.length - 1}
+              mode={contentRenderMode}
+              storagePrefix={storagePrefix ? [storagePrefix, i].join(":") : undefined}
+            />
             {block.interrupted ? <InterruptedMark /> : null}
           </div>
         ),

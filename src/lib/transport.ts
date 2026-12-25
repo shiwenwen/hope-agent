@@ -169,6 +169,8 @@ export interface ChatStartArgs {
     | "knowledge_chat"
     | "design_chat"
     | "pet_chat";
+  /** Advertises the inline answer protocol supported by this message list. */
+  intelligentUiVersion?: 1;
   // Tauri's invoke serializes extra unknown fields without complaint, and
   // HTTP's POST body is plain JSON — keep this open so HTTP impl can
   // pass-through without an unsafe `as Record<string, unknown>` cast.

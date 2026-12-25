@@ -2593,6 +2593,7 @@ export function useChatStream({
                 })),
           ...(toolScope ? { toolScope } : {}),
           ...(uiSurface ? { uiSurface } : {}),
+          ...(uiSurface === "main_chat" ? { intelligentUiVersion: 1 } : {}),
           // Anchor only matters on the auto-create send; mirrors kbAttachments.
           ...(toolScope && !sendSessionId && draftKbAnchorNote
             ? { kbAnchorNote: draftKbAnchorNote }

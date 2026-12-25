@@ -103,6 +103,8 @@ gotcha that most often explains a failure. Open every DB read-only.
 
 ### Chat Engine / Session / Compaction / Memory — `chat-engine.md`, `session.md`, `context-compact.md`, `memory.md`
 
+- 可视化回答未渲染 → 检查主聊天的 `uiSurface`、`intelligentUiVersion`、用户偏好 `visualAnswers`、IM 镜像及 `hope-ui` 围栏是否完整。前端入口为 `components/chat/intelligent-ui`。仅核对版本、类型、大小和闭合状态，避免把回答的组件正文复制到诊断日志。
+
 - 记忆写作风格未生效 → 核查 `memory.promptPreferences.{extraction,profile,dreaming}` 及 Agent 各环节覆盖（缺失/null 继承，显式 default 恢复系统风格）；画像只在手动模型重写中生效，自动画像零 LLM，共享 Dreaming 日记只用全局偏好。入口：`memory/prompt_preferences.rs`、`ha-memory/src/extract.rs`、`dreaming_profile.rs`、`dreaming_narrative.rs`。只核查阶段与风格，不记录补充要求正文。
 
 - Entry: `chat_engine/engine.rs`, `chat_engine/stop.rs`, `chat_engine/finalize/`, `session/db.rs`, `session/autonomy_pause.rs`, `tools/session_continue.rs`, `context_compact/compact.rs`, `memory/sqlite/`, `memory_extract.rs`.

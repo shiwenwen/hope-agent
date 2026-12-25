@@ -123,6 +123,7 @@ pub struct TurnRequest {
     subagent_depth: u32,
     steer_run_id: Option<String>,
     ui_surface: Option<crate::pet::ChatUiSurface>,
+    intelligent_ui_version: Option<u8>,
     event_sink: Arc<dyn crate::chat_engine::EventSink>,
 }
 
@@ -166,6 +167,7 @@ impl TurnRequest {
             subagent_depth: 0,
             steer_run_id: None,
             ui_surface: None,
+            intelligent_ui_version: None,
             event_sink,
         }
     }
@@ -286,6 +288,11 @@ impl TurnRequest {
         self
     }
 
+    pub fn with_intelligent_ui_version(mut self, version: Option<u8>) -> Self {
+        self.intelligent_ui_version = version;
+        self
+    }
+
     fn into_engine_params(
         self,
         source: ChatSource,
@@ -298,8 +305,6 @@ impl TurnRequest {
         providers: Vec<crate::provider::ProviderConfig>,
         config_revision: [u8; 32],
     ) -> (ChatEngineParams, ModelSelection) {
-        // Product routing metadata is admitted at the TurnKernel boundary and
-        // intentionally does not enter model/runtime parameters yet.
         let model_selection = self.model_selection;
         let model_chain = match &model_selection {
             ModelSelection::Configured { .. } => Vec::new(),
@@ -313,6 +318,9 @@ impl TurnRequest {
                 pre_admitted_stream: None,
                 active_turn_guard: None,
                 ui_surface: self.ui_surface,
+                intelligent_ui: self.intelligent_ui_version == Some(1)
+                    && self.ui_surface == Some(crate::pet::ChatUiSurface::MainChat)
+                    && matches!(source, ChatSource::Desktop | ChatSource::Http),
                 message: self.message,
                 incoming_turn: self.incoming_turn,
                 display_text: self.display_text,
@@ -2145,6 +2153,48 @@ mod tests {
         .with_turn_id(turn_id)
         .with_reasoning_effort(Some("none".to_string()))
         .with_ui_surface(Some(crate::pet::ChatUiSurface::MainChat))
+    }
+
+    #[test]
+    fn intelligent_ui_requires_a_compatible_main_chat_client() {
+        use crate::pet::ChatUiSurface::{MainChat, SideChat};
+
+        let dir = tempfile::tempdir().unwrap();
+        let db =
+            Arc::new(crate::session::SessionDB::open(&dir.path().join("sessions.db")).unwrap());
+        for (source, surface, version, expected) in [
+            (ChatSource::Desktop, Some(MainChat), Some(1), true),
+            (ChatSource::Http, Some(MainChat), Some(1), true),
+            (ChatSource::Desktop, Some(SideChat), Some(1), false),
+            (ChatSource::Http, None, Some(1), false),
+            (ChatSource::Http, Some(MainChat), None, false),
+            (ChatSource::Http, Some(MainChat), Some(2), false),
+            (ChatSource::Channel, Some(MainChat), Some(1), false),
+        ] {
+            let request = interactive_request(
+                db.clone(),
+                "test-session".into(),
+                "test-turn".into(),
+                Arc::new(AtomicBool::new(false)),
+            )
+            .with_ui_surface(surface)
+            .with_intelligent_ui_version(version);
+            let (params, _) = request.into_engine_params(
+                source,
+                false,
+                false,
+                false,
+                false,
+                None,
+                None,
+                Vec::new(),
+                [0; 32],
+            );
+            assert_eq!(
+                params.intelligent_ui, expected,
+                "{source:?} {surface:?} {version:?}"
+            );
+        }
     }
 
     #[test]

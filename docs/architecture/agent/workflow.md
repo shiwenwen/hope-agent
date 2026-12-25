@@ -391,7 +391,9 @@ Execution Mode 是 session 级持久策略，入口是 `/mode` 与 Workspace 的
 
 ## 9. Runtime
 
-runtime 用 `rquickjs` 跑脚本，资源受硬约束：
+runtime 用 `rquickjs` 在进程内跑脚本。从 0.15 起使用修补
+[RUSTSEC-2026-0709](https://rustsec.org/advisories/RUSTSEC-2026-0709.html)
+的内置 QuickJS。下面的资源约束和工具权限由该运行路径继续执行。
 
 - 内存限制 **64MB**，栈限制 **1MB**。
 - 默认脚本超时 **30s**，上限 **300s**（从 `budget_json` 的 `maxScriptSecs` / `maxRuntimeSecs` 读取后 clamp 到 1–300）。
