@@ -304,6 +304,19 @@ pub fn is_direct_kimi_k3_1_pro(base_url: &str, model: &str) -> bool {
         || is_direct_volcengine_kimi_k3_1_pro(base_url, model)
 }
 
+/// Fixed app name for TrustedRouter's usage attribution. Only the exact
+/// official host receives it, and it carries no user or device data.
+pub fn app_title_headers(url: &str) -> reqwest::header::HeaderMap {
+    let mut headers = reqwest::header::HeaderMap::new();
+    if has_exact_https_host(url, "api.trustedrouter.com") {
+        headers.insert(
+            "x-title",
+            reqwest::header::HeaderValue::from_static("Hope Agent"),
+        );
+    }
+    headers
+}
+
 fn has_exact_https_host(base_url: &str, expected_host: &str) -> bool {
     url::Url::parse(base_url).is_ok_and(|url| {
         url.scheme() == "https"
@@ -1533,6 +1546,19 @@ mod provider_effort_tests {
             "https://api.openai.com",
             "gpt-6-sol-custom"
         ));
+    }
+
+    #[test]
+    fn app_title_is_sent_to_trustedrouter_only() {
+        let url = build_api_url("https://api.trustedrouter.com/v1", "/v1/chat/completions");
+        assert_eq!(super::app_title_headers(&url)["x-title"], "Hope Agent");
+        for url in [
+            "https://openrouter.ai/api/v1/chat/completions",
+            "https://api.trustedrouter.com.evil.test/v1/chat/completions",
+            "http://api.trustedrouter.com/v1/chat/completions",
+        ] {
+            assert!(super::app_title_headers(url).is_empty());
+        }
     }
 
     #[test]

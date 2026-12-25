@@ -33,7 +33,7 @@ use summary_reasoning::apply_summary_reasoning;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use super::config::{build_api_url, CODEX_API_URL};
+use super::config::{app_title_headers, build_api_url, CODEX_API_URL};
 use super::errors::parse_error_response;
 use super::provider_adapters::anthropic_adapter::parse_anthropic_sse;
 use super::provider_adapters::codex_adapter::{
@@ -381,6 +381,7 @@ impl<'a> LlmApiAdapter for OpenAIChatAdapter<'a> {
         let request_start = std::time::Instant::now();
         let resp = client
             .post(&api_url)
+            .headers(app_title_headers(&api_url))
             .header("content-type", "application/json")
             .header("Authorization", &bearer)
             .json(&body)
@@ -850,6 +851,7 @@ pub(super) async fn send_json_request(
 ) -> Result<Value> {
     let mut req = client
         .post(url)
+        .headers(app_title_headers(url))
         .header("content-type", "application/json")
         .json(body);
 
