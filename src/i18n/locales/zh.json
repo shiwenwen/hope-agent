@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "隐私优先 AI 网关，账号无需邮箱，200+ 模型"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "无审查开源模型推理 API，支持 1M 上下文与智能路由"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "开源模型推理（兼容 Anthropic）"

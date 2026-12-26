@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "プライバシー重視の AI ゲートウェイ。メール不要のアカウント、200 以上のモデル"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "無検閲オープンウェイトモデル推論 API、1M コンテキスト・スマートルーティング対応"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "オープンソースモデル推論（Anthropic 互換）"

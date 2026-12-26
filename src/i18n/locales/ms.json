@@ -4213,6 +4213,10 @@
       "name": "Obscurify.ai",
       "description": "Get laluan AI yang mengutamakan privasi, akaun tanpa e-mel, lebih 200 model"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "API inferens terbuka tanpa penapisan dengan konteks 1M dan penghalaan pintar"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferens model sumber terbuka (serasi dengan Anthropic)"
