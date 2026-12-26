@@ -65,14 +65,17 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-test("refreshes active search hits after Codex re-import replaces message IDs", async () => {
-  const hit = (messageId: number): SessionSearchResult => ({
+function searchHit(
+  messageId: number,
+  patch: Partial<SessionSearchResult> = {},
+): SessionSearchResult {
+  return {
     messageId,
     sessionId: "imported-session",
     sessionTitle: "Imported",
     agentId: "ha-main",
     messageRole: "user",
-    contentSnippet: messageId === 10 ? "matching original text" : "matching rewritten text",
+    contentSnippet: "matching original text",
     timestamp: "2026-09-24T00:00:00Z",
     relevanceRank: 0,
     isCron: false,
@@ -81,35 +84,168 @@ test("refreshes active search hits after Codex re-import replaces message IDs", 
     channelType: null,
     channelChatType: null,
     matchKind: "message",
+    ...patch,
+  }
+}
+
+function mockSearch(search: (params: { query: string; types: string[] }) => unknown) {
+  mocks.call.mockImplementation(async (command: string, args) => {
+    if (command === "get_sidebar_display_mode") return "compact"
+    if (command === "list_sessions_cmd") return [[], 0]
+    if (command === "search_sessions_cmd") return search(args)
+    return null
   })
-  let currentHits = [hit(10)]
+}
+
+function openSearch() {
+  fireEvent.click(screen.getByRole("button", { name: "chat.searchConversations" }))
+  return screen.getByRole("combobox", { name: "chat.searchConversations" })
+}
+
+test("refreshes the open dialog when an in-flight Codex import replaces message IDs", async () => {
+  let finishImport!: () => void
+  const importing = new Promise<void>((resolve) => {
+    finishImport = resolve
+  })
+  let currentHits = [searchHit(10)]
   mocks.call.mockImplementation(async (command: string) => {
     if (command === "get_sidebar_display_mode") return "compact"
     if (command === "list_sessions_cmd") return [[], 0]
     if (command === "search_sessions_cmd") return currentHits
     if (command === "import_local_codex_sessions_cmd") {
-      currentHits = [hit(42)]
+      await importing
+      currentHits = [searchHit(42, { contentSnippet: "matching rewritten text" })]
       return { scanned: 5, created: 0, updated: 1, unchanged: 2, skipped: 1, failed: 1 }
     }
     return null
   })
 
   const { onSwitchSession } = renderSidebar()
-  fireEvent.change(screen.getByRole("searchbox", { name: "chat.searchPlaceholder" }), {
-    target: { value: "matching" },
+  fireEvent.keyDown(screen.getByRole("button", { name: "chat.moreActions" }), { key: "Enter" })
+  fireEvent.click(await screen.findByRole("menuitem", { name: "chat.codexImportAction" }))
+  fireEvent.change(openSearch(), { target: { value: "matching" } })
+  await screen.findByRole("option", { name: /matching original text/ })
+  await act(async () => finishImport())
+  expect(screen.queryByRole("option", { name: /matching original text/ })).toBeNull()
+  fireEvent.click(await screen.findByRole("option", { name: /matching rewritten text/ }))
+  expect(onSwitchSession).toHaveBeenCalledWith("imported-session", {
+    targetMessageId: 42,
+    highlightTerms: ["matching"],
   })
-  fireEvent.click(await screen.findByRole("button", { name: /matching original text/ }))
-  expect(onSwitchSession.mock.lastCall?.[1]).toMatchObject({ targetMessageId: 10 })
-
-  fireEvent.click(screen.getByRole("button", { name: "chat.codexImportAction" }))
-  fireEvent.click(await screen.findByRole("button", { name: /matching rewritten text/ }))
-  expect(onSwitchSession.mock.lastCall?.[1]).toMatchObject({ targetMessageId: 42 })
+  expect(screen.queryByRole("dialog")).toBeNull()
   expect(mocks.t).toHaveBeenCalledWith("chat.codexImportSummary", {
     created: 0,
     updated: 1,
     skipped: 4,
   })
-  expect(mocks.call.mock.calls.filter(([command]) => command === "search_sessions_cmd")).toHaveLength(2)
+  expect(
+    mocks.call.mock.calls.filter(([command]) => command === "search_sessions_cmd"),
+  ).toHaveLength(2)
+})
+
+test("keeps browsing mounted and lets arrow keys select a recent chat without issuing a search", async () => {
+  const search = vi.fn()
+  mockSearch(search)
+  const onNewChat = vi.fn()
+  const onAddProject = vi.fn()
+  const { onSwitchSession } = renderSidebar({
+    agents: [{ id: "ha-main", name: "Hope" }],
+    sessions: [
+      disposableSession,
+      { ...disposableSession, id: "private", title: "Private", incognito: true },
+    ],
+    onNewChatFromCurrentContext: onNewChat,
+    onAddProject,
+  })
+  const filter = await screen.findByRole("button", { name: "chat.filterSubagent" })
+  fireEvent.click(filter)
+  expect(screen.queryByRole("combobox")).toBeNull()
+  expect(screen.queryByRole("searchbox")).toBeNull()
+  const input = openSearch()
+  expect(input).toHaveFocus()
+  expect(screen.getAllByRole("option")).toHaveLength(3)
+  expect(screen.queryByText("Private")).toBeNull()
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true })
+  expect(onNewChat).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: "ArrowUp" })
+  const recent = screen.getByRole("option", { name: /Disposable chat/ })
+  expect(input).toHaveAttribute("aria-activedescendant", recent.id)
+  fireEvent.keyDown(input, { key: "Enter" })
+  expect(onSwitchSession).toHaveBeenCalledWith(disposableSession.id)
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(screen.getByRole("button", { name: "chat.filterSubagent" })).toBe(filter)
+  expect(search).not.toHaveBeenCalled()
+
+  fireEvent.keyDown(openSearch(), { key: "n", metaKey: true })
+  expect(onNewChat).toHaveBeenCalledOnce()
+  fireEvent.keyDown(openSearch(), { key: "ArrowDown" })
+  fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
+  expect(onAddProject).toHaveBeenCalledOnce()
+})
+
+test("opens from the shortcut without expanding a collapsed sidebar and clears state on Escape", async () => {
+  const search = vi.fn()
+  mockSearch(search)
+  const onSidebarCollapsedChange = vi.fn()
+  const { rerender } = renderSidebar({
+    sidebarCollapsed: true,
+    onSidebarCollapsedChange,
+    searchFocusSignal: 0,
+  })
+  rerender({ searchFocusSignal: 1 })
+  const input = await screen.findByRole("combobox")
+  fireEvent.change(input, { target: { value: "discard me" } })
+  fireEvent.keyDown(input, { key: "Escape", isComposing: true })
+  expect(input).toHaveFocus()
+  fireEvent.keyDown(input, { key: "Escape" })
+  expect(screen.queryByRole("dialog")).toBeNull()
+  rerender({ searchFocusSignal: 2 })
+  expect(await screen.findByRole("combobox")).toHaveValue("")
+  expect(search).not.toHaveBeenCalled()
+  expect(onSidebarCollapsedChange).not.toHaveBeenCalled()
+})
+
+test("filters before the search limit, ignores outdated hits and opens title matches without a message jump", async () => {
+  let release!: (hits: SessionSearchResult[]) => void
+  const previous = new Promise<SessionSearchResult[]>((resolve) => {
+    release = resolve
+  })
+  const search = vi.fn(({ query, types }: { query: string; types: string[] }) => {
+    if (query === "old") return previous
+    if (types.length > 1) return [searchHit(10)]
+    return [
+      searchHit(11, { channelType: "telegram", contentSnippet: "Body" }),
+      searchHit(12, {
+        matchKind: "title",
+        channelType: "telegram",
+        sessionId: "title",
+        contentSnippet: "\u0002new\u0003 title",
+      }),
+    ]
+  })
+  mockSearch(search)
+  const { onSwitchSession } = renderSidebar()
+  const input = openSearch()
+  fireEvent.change(input, { target: { value: "old" } })
+  await waitFor(() => expect(search).toHaveBeenCalledOnce())
+  fireEvent.change(input, { target: { value: " new " } })
+  await screen.findByRole("option", { name: /matching original text/ })
+  expect(search).toHaveBeenCalledWith({
+    query: "new",
+    limit: 200,
+    types: ["regular", "subagent", "channel"],
+  })
+  await act(async () => release([searchHit(2, { contentSnippet: "stale" })]))
+  expect(screen.queryByText("stale")).toBeNull()
+  fireEvent.click(screen.getByRole("radio", { name: "chat.filterChannel" }))
+  expect(screen.queryByRole("option")).toBeNull()
+  fireEvent.keyDown(input, { key: "Enter" })
+  expect(onSwitchSession).not.toHaveBeenCalled()
+  expect((await screen.findByText("new")).tagName).toBe("MARK")
+  expect(search).toHaveBeenLastCalledWith({ query: "new", limit: 200, types: ["channel"] })
+  expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true")
+  fireEvent.keyDown(input, { key: "Enter" })
+  expect(onSwitchSession).toHaveBeenCalledWith("title")
 })
 
 const disposableSession: SessionMeta = {

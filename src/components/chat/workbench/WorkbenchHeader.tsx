@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type DragEvent, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, type DragEvent, type KeyboardEvent, type ReactNode } from "react"
 import { Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Plus, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
@@ -33,6 +33,7 @@ interface WorkbenchHeaderProps {
   onToggleTabWindow?: (id: string) => void
   onToggleMaximize?: () => void
   onCloseWorkbench: () => void
+  trailingAction?: ReactNode
 }
 
 function badgeClass(tone: "attention" | "running" | "neutral"): string {
@@ -57,6 +58,7 @@ export function WorkbenchHeader({
   onToggleTabWindow,
   onToggleMaximize,
   onCloseWorkbench,
+  trailingAction,
 }: WorkbenchHeaderProps) {
   const { t } = useTranslation()
   const draggedIdRef = useRef<string | null>(null)
@@ -110,7 +112,7 @@ export function WorkbenchHeader({
   return (
     <div
       className={cn(
-        "flex h-10 min-w-0 shrink-0 items-end overflow-hidden border-l border-border-soft bg-background",
+        "flex h-full min-w-0 shrink-0 items-center overflow-hidden border-l border-border-soft",
         !resizing && "transition-[width,opacity,border-color] motion-reduce:transition-none",
         layoutMode === "stage" && "border-l-0",
         collapsed && "pointer-events-none border-l-transparent opacity-0",
@@ -121,7 +123,7 @@ export function WorkbenchHeader({
           ),
       )}
       style={{
-        width: maximized ? "100%" : collapsed ? 0 : width,
+        width: maximized ? "100%" : collapsed ? 0 : layoutMode === "stage" ? "100%" : width,
         transitionDuration: !resizing ? `${UI_MOTION.panelWidth}ms` : undefined,
         transitionTimingFunction: !resizing ? UI_EASING.emphasized : undefined,
       }}
@@ -130,7 +132,7 @@ export function WorkbenchHeader({
       data-tauri-drag-region
     >
       <div
-        className="flex h-9 min-w-0 flex-1 items-end gap-0.5 overflow-x-auto px-1 pb-1"
+        className="flex h-9 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1"
         role="tablist"
         aria-label={t("chat.rightPanel.dock")}
         // The strip fills the title-bar row, so it needs its own drag region.
@@ -241,7 +243,10 @@ export function WorkbenchHeader({
         })}
       </div>
 
-      <div className="flex h-9 shrink-0 items-center gap-0.5 px-1 pb-0.5">
+      <div
+        className={cn("flex h-9 shrink-0 items-center gap-0.5 px-1", trailingAction && "pr-3")}
+        data-tauri-drag-region
+      >
         <DropdownMenu>
           <IconTip label={t("chat.rightPanel.dock")}>
             <DropdownMenuTrigger asChild>
@@ -300,6 +305,7 @@ export function WorkbenchHeader({
             <PanelRightClose className="h-4 w-4" />
           </Button>
         </IconTip>
+        {trailingAction}
       </div>
     </div>
   )

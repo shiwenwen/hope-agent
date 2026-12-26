@@ -317,9 +317,12 @@ export default function IconSidebar({
     },
   ]
   return (
-    <div className="w-[52px] h-full min-h-0 shrink-0 overflow-hidden border-r border-border-soft bg-surface-sidebar flex flex-col items-center">
-      {/* Drag region for window movement — covers traffic light area */}
-      <div className="w-full pt-10 flex flex-col items-center gap-1" data-tauri-drag-region>
+    <div className="workspace-pane-divider relative flex h-full min-h-0 w-app-rail shrink-0 flex-col items-center overflow-hidden bg-surface-sidebar">
+      <div
+        className="h-[var(--main-window-controls-height,0px)] w-full shrink-0"
+        data-tauri-drag-region
+      />
+      <div className="flex w-full flex-col items-center gap-1 pt-1.5">
         {onOpenPersonalAssistant && (
           <div className="relative shrink-0">
             <IconTip label={assistantLabel} side="right">

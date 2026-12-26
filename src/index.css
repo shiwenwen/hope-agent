@@ -35,6 +35,7 @@
   --color-surface-panel: hsl(0 0% 99%);
   --color-surface-floating: hsl(0 0% 100%);
   --color-surface-subtle: hsl(220 18% 95%);
+  --spacing-app-rail: 52px;
   --radius: 0.5rem;
   --radius-panel: 0.5rem;
   --radius-floating: 0.75rem;
@@ -43,6 +44,37 @@
   --shadow-floating: 0 8px 30px hsl(220 18% 20% / 0.12);
   --shadow-input-dock: 0 1px 2px hsl(220 18% 20% / 0.05), 0 16px 48px hsl(220 18% 20% / 0.08);
   --color-user-bubble: rgb(243 243 244);
+}
+
+[data-main-window-overlay] {
+  --main-window-controls-width: 88px;
+  --main-window-controls-height: 2.5rem;
+  --main-window-toolbar-start: calc(
+    var(--main-window-controls-width) - var(--spacing-app-rail) + 0.25rem
+  );
+}
+
+/* For workspace headers that start immediately after the app rail. */
+@utility workspace-toolbar-start {
+  padding-left: var(--main-window-toolbar-start, 0.75rem);
+}
+
+@utility workspace-pane-divider {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: --spacing(10) 0 0 auto;
+    width: 1px;
+    pointer-events: none;
+    background-color: --alpha(var(--color-border-soft) / 60%);
+  }
+}
+
+/* The conversation fills the space to the right edge of the window. Subtract
+   its current left offset so the toolbar clears the traffic lights even while
+   the session sidebar is changing width. */
+@utility conversation-toolbar-clearance {
+  padding-left: max(0px, calc(var(--main-window-controls-width, 0px) - (100vw - 100%)));
 }
 
 /* Knowledge-space editor: current-line (cursor) highlight. Kept very faint so it

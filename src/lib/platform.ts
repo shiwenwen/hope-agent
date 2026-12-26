@@ -1,5 +1,13 @@
 import { isTauriMode } from "@/lib/transport"
 
+export function isMacPlatform(): boolean {
+  return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
+}
+
+export function isMacDesktop(): boolean {
+  return isTauriMode() && isMacPlatform()
+}
+
 /**
  * Linux 桌面壳（Tauri + WebKitGTK）判定。
  *

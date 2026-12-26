@@ -37,9 +37,12 @@ export default function DangerousModeBanner() {
   }
 
   return (
-    <div className="shrink-0 bg-destructive text-destructive-foreground px-4 py-1.5 flex items-center gap-2 text-xs font-medium">
-      <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-      <span className="truncate">{message}</span>
+    <div className="flex shrink-0">
+      <div className="w-[var(--main-window-controls-width,0px)] shrink-0" data-tauri-drag-region />
+      <div className="flex min-h-[var(--main-window-controls-height,0px)] min-w-0 flex-1 items-center gap-2 bg-destructive px-4 py-1.5 text-xs font-medium text-destructive-foreground">
+        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{message}</span>
+      </div>
     </div>
   )
 }

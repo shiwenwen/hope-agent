@@ -623,7 +623,7 @@ export default function ArtifactsView({ isViewVisible, onAddQuoteToChat }: Artif
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-background">
       <header
-        className="flex h-10 shrink-0 items-center gap-2 border-b border-border-soft/60 px-3"
+        className="workspace-toolbar-start flex h-10 shrink-0 items-center gap-2 bg-surface-sidebar pr-3"
         data-tauri-drag-region
       >
         <IconTip

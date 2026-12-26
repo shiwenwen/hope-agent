@@ -1,165 +1,101 @@
-import { getTransport } from "@/lib/transport-provider"
+import { MessageCircle, Network } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { cn } from "@/lib/utils"
-import { recenterHighlightedSnippet, renderHighlightedSnippet } from "@/lib/highlight"
-import { IconTip } from "@/components/ui/tooltip"
-import { Bot, Timer, Network, MessageSquare } from "lucide-react"
+import { AgentAvatarBadge } from "@/components/common/AgentSelectDisplay"
 import ChannelIcon from "@/components/common/ChannelIcon"
-import type {
-  AgentSummaryForSidebar,
-  SessionMeta,
-  SessionSearchResult,
-} from "@/types/chat"
+import { recenterHighlightedSnippet, renderHighlightedSnippet } from "@/lib/highlight"
+import { channelUnreadCount, desktopUnreadCount } from "@/lib/unread"
+import type { AgentSummaryForSidebar, SessionMeta, SessionSearchResult } from "@/types/chat"
 import type { ProjectMeta } from "@/types/project"
-import type { SidebarDisplayMode } from "./types"
 import ProjectIcon from "../project/ProjectIcon"
 
 interface SearchResultItemProps {
-  result: SessionSearchResult
-  isActive: boolean
-  agent: AgentSummaryForSidebar | undefined
-  agents: AgentSummaryForSidebar[]
-  sessionMeta: SessionMeta | undefined
-  project: ProjectMeta | undefined
-  projectId: string | null
-  onSwitch: () => void
+  session?: SessionMeta
+  readableSessionId?: string | null
+  result?: SessionSearchResult
+  project?: ProjectMeta
+  agent?: AgentSummaryForSidebar
   formatRelativeTime: (dateStr: string) => string
-  displayMode: SidebarDisplayMode
 }
 
+/** Recents and title hits share a single line. Body hits add the matching excerpt. */
 export default function SearchResultItem({
+  session,
+  readableSessionId = null,
   result,
-  isActive,
-  agent,
-  agents,
-  sessionMeta,
   project,
-  projectId,
-  onSwitch,
+  agent,
   formatRelativeTime,
-  displayMode,
 }: SearchResultItemProps) {
   const { t } = useTranslation()
-
-  const title =
-    result.sessionTitle?.trim() ||
-    sessionMeta?.title?.trim() ||
-    t("chat.untitledSession")
-
-  const typeChip = (() => {
-    if (result.channelType) {
-      return (
-        <IconTip label={result.channelType}>
-          <span className="inline-flex items-center justify-center shrink-0 w-4 h-4 rounded bg-blue-500/15 text-blue-500">
-            <ChannelIcon channelId={result.channelType} className="w-2.5 h-2.5" />
-          </span>
-        </IconTip>
-      )
-    }
-    if (result.isCron) {
-      return (
-        <IconTip label={t("chat.filterCron")}>
-          <span className="inline-flex items-center justify-center shrink-0 w-4 h-4 rounded bg-orange-500/15 text-orange-500">
-            <Timer className="w-2.5 h-2.5" />
-          </span>
-        </IconTip>
-      )
-    }
-    if (result.parentSessionId) {
-      return (
-        <IconTip label={t("chat.filterSubagent")}>
-          <span className="inline-flex items-center justify-center shrink-0 w-4 h-4 rounded bg-purple-500/15 text-purple-500">
-            <Network className="w-2.5 h-2.5" />
-          </span>
-        </IconTip>
-      )
-    }
-    return (
-      <span className="inline-flex items-center justify-center shrink-0 w-4 h-4 rounded bg-muted text-muted-foreground">
-        <MessageSquare className="w-2.5 h-2.5" />
-      </span>
-    )
-  })()
-
-  const agentLabel = agent?.name ?? result.agentId
-  // Locate agent avatar even if not in sidebar agents (e.g. subagent)
-  const resolvedAgent = agent ?? agents.find((a) => a.id === result.agentId)
-  const projectLabel = project?.name ?? projectId
+  const channel = result?.channelType ?? session?.channelInfo?.channelId
+  const parent = result?.parentSessionId ?? session?.parentSessionId
+  const title = result?.sessionTitle?.trim() || session?.title?.trim() || t("chat.untitledSession")
+  const timestamp = result?.timestamp ?? session?.updatedAt
+  const unread =
+    !result &&
+    session &&
+    (desktopUnreadCount(session, readableSessionId) ||
+      channelUnreadCount(session, readableSessionId))
+  const snippet = result?.contentSnippet
+    ? renderHighlightedSnippet(recenterHighlightedSnippet(result.contentSnippet))
+    : null
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      className={cn(
-        "flex items-start gap-2.5 w-full px-2.5 py-2 rounded-lg text-left group cursor-pointer",
-        displayMode === "compact" && "gap-1.5 px-2 py-1.5 rounded-md",
-        isActive
-          ? "bg-secondary"
-          : "hover:bg-secondary/40",
-      )}
-      onClick={onSwitch}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault()
-          onSwitch()
-        }
-      }}
-    >
-      {displayMode === "detailed" && (
-        <div className="relative shrink-0 mt-0.5">
-          <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] overflow-hidden">
-            {resolvedAgent?.avatar ? (
-              <img
-                src={getTransport().resolveAssetUrl(resolvedAgent.avatar) ?? resolvedAgent.avatar}
-                className="w-full h-full object-cover"
-                alt=""
-              />
-            ) : resolvedAgent?.emoji ? (
-              <span>{resolvedAgent.emoji}</span>
-            ) : (
-              <Bot className="h-3.5 w-3.5" />
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Title + meta + snippet */}
-      <div className="flex-1 min-w-0">
-        <div className="text-[13px] font-medium text-foreground truncate flex items-center gap-1">
-          {typeChip}
-          {project?.logo && (
-            <IconTip label={project.name}>
-              <span className="shrink-0">
-                <ProjectIcon project={project} size="xs" />
-              </span>
-            </IconTip>
+    <>
+      <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+        {unread ? (
+          <>
+            <span
+              className={
+                channel ? "size-2 rounded-full bg-sky-500" : "size-2 rounded-full bg-destructive"
+              }
+            />
+            <span className="sr-only">
+              {t(channel ? "chat.channelUnreadStatus" : "chat.unreadStatus")}
+            </span>
+          </>
+        ) : channel ? (
+          <>
+            <ChannelIcon channelId={channel} className="size-4" />
+            <span className="sr-only">{channel}</span>
+          </>
+        ) : parent ? (
+          <>
+            <Network className="size-4" />
+            <span className="sr-only">{t("chat.filterSubagent")}</span>
+          </>
+        ) : agent ? (
+          <AgentAvatarBadge agent={agent} size="xs" />
+        ) : (
+          <MessageCircle className="size-4" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-3">
+          <span className="min-w-0 flex-1 truncate">
+            {result?.matchKind === "title" && snippet ? snippet : title}
+          </span>
+          {(project || agent) && (
+            <span className="flex max-w-[30%] items-center gap-1 truncate text-xs text-muted-foreground">
+              {project?.logo && <ProjectIcon project={project} size="xs" />}
+              <span className="truncate">{project?.name ?? agent?.name}</span>
+            </span>
           )}
-          <span className="truncate">{title}</span>
-        </div>
-        <div className="text-[10px] text-muted-foreground/70 mt-0.5 flex min-w-0 items-center gap-1 truncate">
-          {displayMode === "detailed" && (
-            <>
-              <span className="truncate">{agentLabel}</span>
-              <span>·</span>
-            </>
+          {timestamp && (
+            <time
+              dateTime={timestamp}
+              className="min-w-14 shrink-0 text-end text-xs text-muted-foreground"
+            >
+              {formatRelativeTime(timestamp)}
+            </time>
           )}
-          <span className="shrink-0">{formatRelativeTime(result.timestamp)}</span>
-          {projectLabel && (
-            <>
-              <span>·</span>
-              <span className="inline-flex min-w-0 items-center gap-1 truncate text-muted-foreground/80">
-                <span className="truncate">{projectLabel}</span>
-              </span>
-            </>
-          )}
-        </div>
-        <div className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-snug break-words">
-          {/* Re-center on the first hit so the highlighted token isn't
-              clipped past the 2-line boundary on long messages where FTS5
-              returned the full content rather than a 16-token window. */}
-          {renderHighlightedSnippet(recenterHighlightedSnippet(result.contentSnippet))}
-        </div>
-      </div>
-    </div>
+        </span>
+        {result?.matchKind === "message" && snippet && (
+          <span className="mt-0.5 line-clamp-2 break-words text-xs leading-5 text-muted-foreground">
+            {snippet}
+          </span>
+        )}
+      </span>
+    </>
   )
 }

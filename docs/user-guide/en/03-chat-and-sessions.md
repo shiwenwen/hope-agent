@@ -142,7 +142,7 @@ A side chat inherits the Agent, model, project, working directory, permissions, 
 
 ### Search
 
-- **Global search** (sidebar): full-text search across all sessions, with matched snippets highlighted.
+- **Global search** opens when you click the magnifying glass next to Chats or press `Cmd+Shift+F` / `Ctrl+Shift+F`. Open a recent chat or type a keyword and filter by session, sub-agent, or channel. Select a title to open the chat or a message to jump to the highlighted match. Use ↑ / ↓ to select, Enter to open, and `Esc` to close.
 - **In-session search** (`Cmd+F` / `Ctrl+F`): searches only the current session, scrolling to and highlighting each match.
 
 ### How unread is counted

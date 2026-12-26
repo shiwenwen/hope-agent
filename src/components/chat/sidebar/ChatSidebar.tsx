@@ -3,28 +3,33 @@ import { flushSync } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { DeleteConversationDialog } from "@/components/chat/DeleteConversationDialog"
+import { AgentSelectDisplay } from "@/components/common/AgentSelectDisplay"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { IconTip } from "@/components/ui/tooltip"
-import { FloatingMenu } from "@/components/ui/floating-menu"
 import { ResizeHandleGlow } from "@/components/ui/resize-handle-glow"
-import { SearchInput } from "@/components/ui/search-input"
 import { cn } from "@/lib/utils"
 import {
-  Bot,
+  ChevronDown,
+  Ellipsis,
   FileDown,
   ListCollapse,
   Loader2,
-  MessageSquarePlus,
-  PanelLeft,
+  Plus,
   Rows3,
   Search,
-  X,
 } from "lucide-react"
 import { getTransport } from "@/lib/transport-provider"
 import { logger } from "@/lib/logger"
+import { isMacPlatform } from "@/lib/platform"
 import type {
   CodexImportReport,
   SessionMeta,
-  SessionSearchResult,
   UnreadSessionTarget,
 } from "@/types/chat"
 import {
@@ -36,17 +41,17 @@ import {
   type SessionFilterType,
   normalizeSidebarDisplayMode,
 } from "./types"
-import { sortSessionSearchResults } from "../chatUtils"
-import { SEARCH_LIMIT } from "../hooks/constants"
+import { TITLE_BAR_ICON_BUTTON } from "../titleBarStyles"
 import AgentSection from "./AgentSection"
 import SessionList from "./SessionList"
+import SessionSearchDialog from "./SessionSearchDialog"
 import PinnedSection from "./PinnedSection"
 import ProjectSection from "../project/ProjectSection"
-import { GLOBAL_SESSION_SEARCH_TYPES } from "./sessionListModel"
 import { useSidebarSessionPagination } from "./useSidebarSessionPagination"
 
 const AGENTS_EXPANDED_STORAGE_KEY = "hope.chatSidebarAgentsExpanded"
 const PROJECTS_EXPANDED_STORAGE_KEY = "hope.chatSidebarProjectsExpanded"
+const SESSION_SEARCH_SHORTCUT = isMacPlatform() ? "⇧⌘F" : "Ctrl+Shift+F"
 
 function readStoredBoolean(key: string, fallback: boolean): boolean {
   try {
@@ -84,6 +89,7 @@ export default function ChatSidebar({
   onSidebarCollapsedChange,
   onSwitchSession,
   onNewChat,
+  onNewChatFromCurrentContext,
   onImportComplete,
   onArchiveSession,
   onSessionDeleted,
@@ -109,9 +115,8 @@ export default function ChatSidebar({
     readStoredBoolean(PROJECTS_EXPANDED_STORAGE_KEY, true),
   )
   const layoutWidth = renderedWidth ?? panelWidth
-  const [showNewChatMenu, setShowNewChatMenu] = useState(false)
+  const [sidebarMenu, setSidebarMenu] = useState<"options" | "agents" | null>(null)
   const [importingCodex, setImportingCodex] = useState(false)
-  const newChatMenuRef = useRef<HTMLDivElement>(null)
   const [sidebarDisplayMode, setSidebarDisplayMode] = useState<SidebarDisplayMode>(
     DEFAULT_SIDEBAR_DISPLAY_MODE,
   )
@@ -160,39 +165,27 @@ export default function ChatSidebar({
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
 
   // ── History search ─────────────────────────────────────────────
-  const [searchQuery, setSearchQuery] = useState("")
-  const [searchResults, setSearchResults] = useState<SessionSearchResult[] | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [searchRevision, setSearchRevision] = useState(0)
-  const [searching, setSearching] = useState(false)
+  const searchButtonRef = useRef<HTMLButtonElement>(null)
+  const previousSearchSignal = useRef(searchFocusSignal)
   const [unreadRevealTarget, setUnreadRevealTarget] = useState<
     (UnreadSessionTarget & { signal: number }) | null
   >(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
-  const searchTruncated = (searchResults?.length ?? 0) >= SEARCH_LIMIT
-  const isHistorySearching = searchQuery.trim().length > 0
 
   useEffect(() => {
-    if (searchFocusSignal === undefined || searchFocusSignal === 0) return
-    onSidebarCollapsedChange(false)
-  }, [searchFocusSignal, onSidebarCollapsedChange])
-
-  useEffect(() => {
-    if (searchFocusSignal === undefined || searchFocusSignal === 0 || sidebarCollapsed) return
-    const frame = window.requestAnimationFrame(() => {
-      const input = searchInputRef.current
-      if (!input) return
-      input.focus({ preventScroll: true })
-      input.select()
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [searchFocusSignal, sidebarCollapsed])
+    if (searchFocusSignal !== previousSearchSignal.current) {
+      previousSearchSignal.current = searchFocusSignal
+      if (searchFocusSignal) setSearchOpen(true)
+    }
+  }, [searchFocusSignal])
 
   useEffect(() => {
     if (unreadFocusSignal === undefined || unreadFocusSignal === 0) return
     let cancelled = false
 
     onSidebarCollapsedChange(false)
-    setSearchQuery("")
+    setSearchOpen(false)
     setSessionFilter("session")
     setSelectedAgentId(null)
 
@@ -274,40 +267,6 @@ export default function ChatSidebar({
       logger.error("chat", "ChatSidebar::toggleDisplayMode", "failed to save sidebar mode", err)
     }
   }, [sidebarDisplayMode])
-
-  useEffect(() => {
-    let cancelled = false
-    const q = searchQuery.trim()
-    if (!q) {
-      setSearchResults(null)
-      setSearching(false)
-      return
-    }
-    setSearching(true)
-    const timer = setTimeout(async () => {
-      try {
-        const results = await getTransport().call<SessionSearchResult[]>("search_sessions_cmd", {
-          query: q,
-          limit: SEARCH_LIMIT,
-          // Exclude cron at the backend so the fixed SEARCH_LIMIT isn't consumed
-          // by hidden cron hits (they live in the cron panel's history view, not
-          // the sidebar) — otherwise a regular match ranked just below a burst of
-          // cron matches could fall outside the limit and never render.
-          types: GLOBAL_SESSION_SEARCH_TYPES,
-        })
-        if (!cancelled) setSearchResults(sortSessionSearchResults(results ?? []))
-      } catch (err) {
-        logger.error("chat", "ChatSidebar::search", "search failed", err)
-        if (!cancelled) setSearchResults([])
-      } finally {
-        if (!cancelled) setSearching(false)
-      }
-    }, 300)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [searchQuery, searchRevision])
 
   // Browsing pages must apply their ownership/type filters before LIMIT/OFFSET.
   // The global recent page remains a project-tree change signal and search
@@ -396,24 +355,43 @@ export default function ChatSidebar({
     document.body.style.userSelect = "none"
   }
 
-  // Close new-chat menu on outside click
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (newChatMenuRef.current && !newChatMenuRef.current.contains(e.target as Node)) {
-        setShowNewChatMenu(false)
-      }
+    if (sidebarCollapsed || (sidebarMenu === "agents" && agents.length <= 1)) {
+      setSidebarMenu(null)
     }
-    if (showNewChatMenu) {
-      document.addEventListener("mousedown", handleClickOutside)
-      return () => document.removeEventListener("mousedown", handleClickOutside)
-    }
-  }, [showNewChatMenu])
+  }, [agents.length, sidebarCollapsed, sidebarMenu])
 
-  useEffect(() => {
-    if (agents.length <= 1 && showNewChatMenu) {
-      setShowNewChatMenu(false)
+  async function importCodex() {
+    setImportingCodex(true)
+    try {
+      const result = await getTransport().call<CodexImportReport>("import_local_codex_sessions_cmd")
+      const summary = t("chat.codexImportSummary", {
+        created: result.created,
+        updated: result.updated,
+        skipped: result.unchanged + result.skipped + result.failed,
+      })
+      if (result.failed > 0) toast.warning(summary)
+      else toast.success(summary)
+      // Re-import can replace message IDs held by existing search hits.
+      setSearchRevision((revision) => revision + 1)
+      await reloadSidebarSessions().catch((error) => {
+        logger.warn("chat", "ChatSidebar::reloadAfterCodexImport", "Sidebar reload failed", error)
+      })
+      await Promise.resolve(onImportComplete?.()).catch((error) => {
+        logger.warn(
+          "chat",
+          "ChatSidebar::refreshAfterCodexImport",
+          "Imported conversation refresh failed",
+          error,
+        )
+      })
+    } catch (error) {
+      logger.error("chat", "ChatSidebar::importCodex", "Codex import failed", error)
+      toast.error(t("chat.codexImportFailed"))
+    } finally {
+      setImportingCodex(false)
     }
-  }, [agents.length, showNewChatMenu])
+  }
 
   const getAgentInfo = useCallback(
     (agentId: string) => {
@@ -450,9 +428,6 @@ export default function ChatSidebar({
   function handleSessionDeleted(sessionId: string) {
     onSessionDeleted(sessionId)
     setUnreadRevealTarget((target) => (target?.sessionId === sessionId ? null : target))
-    setSearchResults((results) =>
-      results?.filter((result) => result.sessionId !== sessionId) ?? null,
-    )
     setSearchRevision((revision) => revision + 1)
     void reloadSidebarSessions()
   }
@@ -472,10 +447,6 @@ export default function ChatSidebar({
     [onMoveSessionToProject, reloadSidebarSessions],
   )
 
-  const focusSearchInput = useCallback(() => {
-    searchInputRef.current?.focus({ preventScroll: true })
-  }, [])
-
   const sidebarContentReady = sidebarDisplayModeReady && !sessionsLoading && !projectsLoading
   const [sidebarMotionEnabled, setSidebarMotionEnabled] = useState(false)
 
@@ -492,36 +463,26 @@ export default function ChatSidebar({
 
   const sidebarMotionDisabled = !sidebarMotionEnabled
 
-  const handleSearchSurfaceMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      const target = e.target as HTMLElement | null
-      if (target?.closest("button")) return
-      if (target !== searchInputRef.current) {
-        e.preventDefault()
-      }
-      focusSearchInput()
-    },
-    [focusSearchInput],
-  )
-
-  const handleSearchKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key !== "Escape") return
-      e.preventDefault()
-      if (searchQuery.length > 0) {
-        setSearchQuery("")
-      } else {
-        searchInputRef.current?.blur()
-      }
-    },
-    [searchQuery],
-  )
-
   const showAgentSection = agents.length > 1
   const showProjectSection = projects.length > 0 || !!onAddProject
   const showPinnedSection = pinnedSessions.length > 0
   const stickySidebarHeaderCount =
     Number(showPinnedSection) + Number(showAgentSection) + Number(showProjectSection)
+
+  const newChatButton = (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      className="w-full justify-start gap-2 rounded-lg px-2.5"
+      disabled={agents.length === 0}
+      onClick={agents.length === 1 ? () => onNewChat(agents[0].id) : undefined}
+    >
+      <Plus className="h-4 w-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-left">{t("chat.newChat")}</span>
+      {agents.length > 1 && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+    </Button>
+  )
 
   const sessionListNode = (
     <SessionList
@@ -550,11 +511,6 @@ export default function ChatSidebar({
       onCancelRename={cancelRename}
       getAgentInfo={getAgentInfo}
       formatRelativeTime={formatRelativeTime}
-      searchQuery={searchQuery}
-      searchResults={searchResults}
-      searchTruncated={searchTruncated}
-      searching={searching}
-      agents={agents}
       projects={projects}
       onMoveToProject={handleSidebarMoveSession}
       onToggleSessionPinned={onToggleSessionPinned}
@@ -571,7 +527,7 @@ export default function ChatSidebar({
         className={cn(
           "relative h-full shrink-0",
           !isResizing &&
-            !sidebarMotionDisabled &&
+            sidebarContentReady &&
             "transition-[width] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] motion-reduce:transition-none",
         )}
       >
@@ -583,195 +539,104 @@ export default function ChatSidebar({
             onPointerDownCapture={enableSidebarMotion}
             onKeyDownCapture={enableSidebarMotion}
             className={cn(
-              "h-full border-r border-r-border-soft bg-surface-panel shadow-panel flex flex-col [contain:layout_paint]",
-              !sidebarMotionDisabled &&
-                "transition-[opacity,transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] motion-reduce:transition-none",
+              "workspace-pane-divider relative flex h-full flex-col bg-surface-sidebar [contain:layout_paint]",
+              sidebarContentReady &&
+                "transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] motion-reduce:transition-none",
               sidebarCollapsed
                 ? "pointer-events-none -translate-x-4 opacity-0"
                 : "translate-x-0 opacity-100",
             )}
           >
-            {/* Title bar */}
-            {/* Both sides are h-7 boxes so the title centers on the icon row. */}
-            <div className="h-12 flex items-end px-3.5 pb-2 shrink-0" data-tauri-drag-region>
-              <h2 className="flex h-7 items-center text-sm font-semibold text-foreground">
+            <header
+              className="workspace-toolbar-start flex h-10 shrink-0 items-center gap-1.5 pr-3"
+              data-tauri-drag-region
+            >
+              <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold" data-tauri-drag-region>
                 {t("chat.conversations")}
               </h2>
-              <div className="ml-auto flex h-7 items-center gap-1">
-                <IconTip label={t("chat.codexImportAction")}>
-                  <button
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground disabled:opacity-50"
-                    aria-label={t("chat.codexImportAction")}
-                    disabled={importingCodex}
-                    onClick={async () => {
-                      setImportingCodex(true)
-                      try {
-                        const result = await getTransport().call<CodexImportReport>(
-                          "import_local_codex_sessions_cmd",
-                        )
-                        const summary = t("chat.codexImportSummary", {
-                          created: result.created,
-                          updated: result.updated,
-                          skipped: result.unchanged + result.skipped + result.failed,
-                        })
-                        if (result.failed > 0) toast.warning(summary)
-                        else toast.success(summary)
-                        // Re-import replaces message rows and their IDs, so
-                        // existing search hits cannot remain clickable.
-                        setSearchResults(null)
-                        setSearchRevision((revision) => revision + 1)
-                        await reloadSidebarSessions().catch((error) => {
-                          logger.warn(
-                            "chat",
-                            "ChatSidebar::reloadAfterCodexImport",
-                            "Sidebar reload failed",
-                            error,
-                          )
-                        })
-                        await Promise.resolve(onImportComplete?.()).catch((error) => {
-                          logger.warn(
-                            "chat",
-                            "ChatSidebar::refreshAfterCodexImport",
-                            "Imported conversation refresh failed",
-                            error,
-                          )
-                        })
-                      } catch (error) {
-                        logger.error(
-                          "chat",
-                          "ChatSidebar::importCodex",
-                          "Codex import failed",
-                          error,
-                        )
-                        toast.error(t("chat.codexImportFailed"))
-                      } finally {
-                        setImportingCodex(false)
-                      }
-                    }}
-                  >
-                    {importingCodex ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <FileDown className="h-4 w-4" />
-                    )}
-                  </button>
-                </IconTip>
-                <IconTip label={t("chat.collapseSidebar")}>
-                  <button
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-foreground transition-colors hover:bg-surface-subtle"
-                    aria-label={t("chat.collapseSidebar")}
-                    onClick={(e) => {
-                      e.currentTarget.blur()
-                      onSidebarCollapsedChange(true)
-                    }}
-                  >
-                    <PanelLeft className="h-4 w-4" />
-                  </button>
-                </IconTip>
-                <IconTip
-                  label={
-                    sidebarDisplayMode === "compact"
-                      ? t("chat.sidebarDetailedMode", "切换到普通模式")
-                      : t("chat.sidebarCompactMode", "切换到简约模式")
-                  }
+              <IconTip
+                label={`${t("chat.searchConversations")}  ${SESSION_SEARCH_SHORTCUT}`}
+                side="bottom"
+              >
+                <button
+                  ref={searchButtonRef}
+                  type="button"
+                  className={TITLE_BAR_ICON_BUTTON}
+                  aria-label={t("chat.searchConversations")}
+                  aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
+                  aria-haspopup="dialog"
+                  aria-expanded={searchOpen}
+                  onClick={() => setSearchOpen(true)}
                 >
-                  <button
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground"
-                    aria-label={
-                      sidebarDisplayMode === "compact"
-                        ? t("chat.sidebarDetailedMode", "切换到普通模式")
-                        : t("chat.sidebarCompactMode", "切换到简约模式")
-                    }
-                    onClick={(e) => {
-                      e.currentTarget.blur()
-                      void toggleSidebarDisplayMode()
-                    }}
-                  >
-                    {sidebarDisplayMode === "compact" ? (
-                      <Rows3 className="h-4 w-4" />
-                    ) : (
-                      <ListCollapse className="h-4 w-4" />
-                    )}
-                  </button>
-                </IconTip>
-                {/* New Chat button */}
-                <div className="relative" ref={newChatMenuRef}>
-                  <IconTip label={t("chat.newChat")}>
+                  <Search className="h-4 w-4" />
+                </button>
+              </IconTip>
+              <DropdownMenu
+                open={!sidebarCollapsed && sidebarMenu === "options"}
+                onOpenChange={(open) => setSidebarMenu(open ? "options" : null)}
+                modal={false}
+              >
+                <IconTip label={t("chat.moreActions")} side="bottom">
+                  <DropdownMenuTrigger asChild>
                     <button
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground"
-                      onClick={() => {
-                        if (agents.length === 1) {
-                          onNewChat(agents[0].id)
-                        } else if (agents.length > 1) {
-                          setShowNewChatMenu(!showNewChatMenu)
-                        }
-                      }}
+                      type="button"
+                      className={TITLE_BAR_ICON_BUTTON}
+                      aria-label={t("chat.moreActions")}
                     >
-                      <MessageSquarePlus className="h-4 w-4" />
+                      {importingCodex ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Ellipsis className="h-4 w-4" />
+                      )}
                     </button>
-                  </IconTip>
-                  {/* Agent selector popup */}
-                  <FloatingMenu
-                    open={showNewChatMenu && agents.length > 1}
-                    positionClassName="right-0 top-full mt-1"
-                    originClassName="origin-top-right"
-                    className="ha-menu-from-top min-w-[180px] p-1.5"
-                    onEscapeKeyDown={() => setShowNewChatMenu(false)}
+                  </DropdownMenuTrigger>
+                </IconTip>
+                <DropdownMenuContent variant="floating" align="end">
+                  <DropdownMenuItem onSelect={() => void toggleSidebarDisplayMode()}>
+                    {sidebarDisplayMode === "compact" ? (
+                      <Rows3 className="mr-2 h-4 w-4" />
+                    ) : (
+                      <ListCollapse className="mr-2 h-4 w-4" />
+                    )}
+                    {sidebarDisplayMode === "compact"
+                      ? t("chat.sidebarDetailedMode", "切换到普通模式")
+                      : t("chat.sidebarCompactMode", "切换到简约模式")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={importingCodex} onSelect={() => void importCodex()}>
+                    <FileDown className="mr-2 h-4 w-4" />
+                    {t("chat.codexImportAction")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </header>
+
+            <div className="shrink-0 border-b border-border-soft/60 px-3 py-2">
+              {agents.length > 1 ? (
+                <DropdownMenu
+                  open={!sidebarCollapsed && sidebarMenu === "agents"}
+                  onOpenChange={(open) => setSidebarMenu(open ? "agents" : null)}
+                  modal={false}
+                >
+                  <DropdownMenuTrigger asChild>{newChatButton}</DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    variant="floating"
+                    align="start"
+                    className="w-(--radix-dropdown-menu-trigger-width)"
                   >
                     {agents.map((agent) => (
-                      <button
-                        key={agent.id}
-                        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md text-foreground/80 hover:bg-surface-subtle hover:text-foreground transition-colors"
-                        onClick={() => {
-                          onNewChat(agent.id)
-                          setShowNewChatMenu(false)
-                        }}
-                      >
-                        {sidebarDisplayMode === "detailed" && (
-                          <div className="w-5 h-5 rounded-full bg-primary/15 flex items-center justify-center text-primary shrink-0 text-[10px] overflow-hidden">
-                            {agent.avatar ? (
-                              <img
-                                src={getTransport().resolveAssetUrl(agent.avatar) ?? agent.avatar}
-                                className="w-full h-full object-cover"
-                                alt=""
-                              />
-                            ) : agent.emoji ? (
-                              <span>{agent.emoji}</span>
-                            ) : (
-                              <Bot className="h-3 w-3" />
-                            )}
-                          </div>
+                      <DropdownMenuItem key={agent.id} onSelect={() => onNewChat(agent.id)}>
+                        {sidebarDisplayMode === "detailed" ? (
+                          <AgentSelectDisplay agent={agent} />
+                        ) : (
+                          <span className="truncate">{agent.name}</span>
                         )}
-                        <span className="truncate">{agent.name}</span>
-                      </button>
+                      </DropdownMenuItem>
                     ))}
-                  </FloatingMenu>
-                </div>
-              </div>
-            </div>
-
-            <div className="shrink-0 border-b border-border/40 px-3 pb-2 pt-1">
-              <div className="relative" onMouseDown={handleSearchSurfaceMouseDown}>
-                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/60 pointer-events-none" />
-                <SearchInput
-                  ref={searchInputRef}
-                  aria-label={t("chat.searchPlaceholder") || ""}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder={t("chat.searchPlaceholder")}
-                  className="h-7 pl-7 pr-7 text-xs focus-visible:bg-muted/80 placeholder:text-muted-foreground/50"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    aria-label={t("common.clear")}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                newChatButton
+              )}
             </div>
 
             <div
@@ -785,7 +650,6 @@ export default function ChatSidebar({
                 sidebarMotionDisabled && "[&_*]:!transition-none",
               )}
               onScroll={(e) => {
-                if (isHistorySearching) return
                 if (!hasMoreByFilter[sessionFilter] || loadingMoreByFilter[sessionFilter]) {
                   return
                 }
@@ -800,8 +664,6 @@ export default function ChatSidebar({
                 <div className="flex justify-center py-8">
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                 </div>
-              ) : isHistorySearching ? (
-                sessionListNode
               ) : (
                 <>
                   {showPinnedSection && (
@@ -911,13 +773,28 @@ export default function ChatSidebar({
           <ResizeHandleGlow active={isResizing} className="inset-y-0 left-0 w-px" />
         </div>
       </div>
+      <SessionSearchDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        triggerRef={searchButtonRef}
+        revision={searchRevision}
+        sessions={sessions}
+        readableSessionId={readableSessionId}
+        displayMode={sidebarDisplayMode}
+        agents={agents}
+        projects={projects}
+        onSwitchSession={onSwitchSession}
+        onNewChat={onNewChatFromCurrentContext}
+        onAddProject={onAddProject}
+        formatRelativeTime={formatRelativeTime}
+      />
       <DeleteConversationDialog
         target={deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onDeleted={handleSessionDeleted}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          focusSearchInput()
+          searchButtonRef.current?.focus({ preventScroll: true })
         }}
       />
     </>
