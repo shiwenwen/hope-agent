@@ -7,6 +7,7 @@ import { usePersonalAssistantIdentity } from "@/components/personal-assistant/us
 import { parsePayload, isTauriMode } from "@/lib/transport"
 import { logger } from "@/lib/logger"
 import { MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH } from "@/lib/mainWindowSize"
+import { isMacDesktop } from "@/lib/platform"
 import { initLanguageFromConfig, listenLanguageConfigChange } from "@/i18n/i18n"
 import { initThemeFromConfig, listenThemeConfigChange } from "@/hooks/useTheme"
 import { initFocusTracking, listenNotificationConfigChange, notify } from "@/lib/notifications"
@@ -1181,13 +1182,20 @@ export default function App() {
     <ErrorBoundary>
       <TooltipProvider>
         <LightboxProvider>
-          <div className="flex flex-col h-screen overflow-hidden bg-surface-app">
+          <div
+            className="flex h-screen flex-col overflow-hidden bg-surface-sidebar"
+            data-main-window-overlay={isMacDesktop() ? "" : undefined}
+          >
             <StarrySky />
             <Toaster />
             <DangerousModeBanner />
             <MissingModelDialog />
             <ChromiumRuntimeDialog onOpenBrowserSettings={() => handleOpenSettings("browser")} />
-            <div className="flex flex-1 min-h-0 overflow-hidden">
+            <div className="relative flex flex-1 min-h-0 overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-10 z-10 -mt-px h-px bg-border-soft/60"
+              />
               <IconSidebar
                 view={view}
                 assistantActive={view === "chat" && assistantActive}

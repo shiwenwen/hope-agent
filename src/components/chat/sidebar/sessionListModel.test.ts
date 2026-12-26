@@ -5,6 +5,7 @@ import {
   filterGlobalSessionSearchResults,
   filterSessionsForSidebarTab,
   GLOBAL_SESSION_SEARCH_TYPES,
+  recentSearchSessions,
   sidebarSessionPageArgs,
 } from "./sessionListModel"
 
@@ -50,6 +51,33 @@ function searchResult(
 }
 
 describe("sidebar session list model", () => {
+  it("limits recent suggestions to searchable history and applies scope before the cutoff", () => {
+    const sessions = [
+      session("private", { incognito: true }),
+      session("archived", { archivedAt: "2026-07-10" }),
+      session("task", { isCron: true }),
+      session("side", { kind: "side" }),
+      session("assistant", { kind: "personal_assistant" }),
+      session("knowledge", { kind: "knowledge" }),
+      session("project", { projectId: "a" }),
+      session("child", { parentSessionId: "parent" }),
+      session("im", {
+        channelInfo: { channelId: "telegram", accountId: "a", chatId: "b", chatType: "dm" },
+        updatedAt: "2026-07-13T00:00:00Z",
+      }),
+    ]
+    expect(recentSearchSessions(sessions, "all").map((s) => s.id)).toEqual([
+      "im",
+      "project",
+      "child",
+    ])
+    expect(recentSearchSessions(sessions, "regular").map((s) => s.id)).toEqual(["project"])
+    expect(recentSearchSessions(sessions, "channel").map((s) => s.id)).toEqual(["im"])
+    const many = [...Array.from({ length: 12 }, (_, i) => session(String(i))), ...sessions]
+    expect(recentSearchSessions(many, "all")).toHaveLength(10)
+    expect(recentSearchSessions(many, "subagent").map((s) => s.id)).toEqual(["child"])
+  })
+
   const sessions = [
     session("regular"),
     session("channel", {

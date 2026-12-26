@@ -512,7 +512,7 @@ export default function CronCalendarView({
     >
       {/* Top Bar */}
       <div
-        className="flex h-10 shrink-0 items-center gap-2 border-b border-border-soft/60 px-3"
+        className="workspace-toolbar-start flex h-10 shrink-0 items-center gap-2 bg-surface-sidebar pr-3"
         data-tauri-drag-region
       >
         <CalendarDays className="h-4 w-4 text-primary" />

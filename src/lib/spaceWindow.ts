@@ -1,6 +1,7 @@
 import type { WebviewWindow } from "@tauri-apps/api/webviewWindow"
 
 import { isTauriMode } from "@/lib/transport"
+import { isMacDesktop } from "@/lib/platform"
 import { logger } from "@/lib/logger"
 import type { KnowledgeFocusTarget } from "@/components/knowledge/knowledgeFocus"
 import type { SettingsSection } from "@/components/settings/types"
@@ -88,13 +89,7 @@ const SPACE_WINDOW_LABELS: Record<DetachableSpace, string> = {
 const SPACE_WINDOW_READY_TIMEOUT_MS = 15_000
 const openingSpaceWindows: Partial<Record<DetachableSpace, Promise<WebviewWindow | null>>> = {}
 
-export function usesSpaceWindowOverlayTitleBar(): boolean {
-  return (
-    isTauriMode() &&
-    typeof navigator !== "undefined" &&
-    navigator.platform.toUpperCase().includes("MAC")
-  )
-}
+export { isMacDesktop as usesSpaceWindowOverlayTitleBar }
 
 function spaceWindowUrl(target: SpaceWindowLocation, readyToken: string): string {
   const params = new URLSearchParams({ window: "space", space: target.space })
@@ -195,7 +190,7 @@ async function createDetachedSpaceWindow(
       minHeight: 520,
       center: true,
       acceptFirstMouse: true,
-      ...(usesSpaceWindowOverlayTitleBar()
+      ...(isMacDesktop()
         ? {
             decorations: true,
             titleBarStyle: "overlay" as const,

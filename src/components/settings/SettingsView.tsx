@@ -370,14 +370,14 @@ export default function SettingsView({
   return (
     <div className="flex flex-1 h-full overflow-hidden bg-surface-app">
       {/* Left Sidebar — Settings Navigation */}
-      <div className="w-[220px] shrink-0 border-r border-border-soft bg-surface-panel flex flex-col">
+      <div className="workspace-pane-divider relative flex w-[220px] shrink-0 flex-col bg-surface-sidebar">
         {/* Header with back button + drag region */}
-        <div className="h-10 flex items-end px-4 gap-2 shrink-0" data-tauri-drag-region>
+        <div className="workspace-toolbar-start flex h-10 shrink-0 items-center" data-tauri-drag-region>
           <Button
             variant="ghost"
             size="sm"
             onClick={onBack}
-            className="gap-1.5 text-muted-foreground hover:text-foreground pb-1.5"
+            className="gap-1.5 text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" />
             <span className="text-sm font-semibold text-foreground">{t("settings.title")}</span>
@@ -420,11 +420,11 @@ export default function SettingsView({
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Content Header + drag region */}
         <div
-          className="h-10 flex items-end justify-between gap-3 px-6 shrink-0"
+          className="flex h-10 shrink-0 items-center justify-between gap-3 bg-surface-sidebar px-6"
           data-tauri-drag-region
         >
-          <span className="text-sm font-semibold text-foreground pb-1.5">{activeSectionLabel}</span>
-          <span className="flex items-center gap-1 pb-1">
+          <span className="text-sm font-semibold text-foreground">{activeSectionLabel}</span>
+          <span className="flex items-center gap-1">
             {HELP_CHAPTER_BY_SECTION[activeSection] !== undefined && (
               <IconTip label={t("help.title")}>
                 <Button

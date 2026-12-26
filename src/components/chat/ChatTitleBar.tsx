@@ -21,7 +21,8 @@ import {
   Send,
   Ghost,
   Share2,
-  PanelLeftDashed,
+  PanelLeftClose,
+  PanelLeftOpen,
   SquareTerminal,
   Timer,
   LayoutDashboard,
@@ -125,8 +126,8 @@ interface ChatTitleBarProps {
   onChangeAgent?: (agentId: string) => void
   /** Whether the session sidebar is currently collapsed. */
   sidebarCollapsed?: boolean
-  /** Expands the session sidebar from the title bar. */
-  onExpandSidebar?: () => void
+  /** Toggles the session sidebar from the title bar. */
+  onToggleSidebar?: () => void
   /** Draft/new-session incognito toggle, surfaced in the title bar. */
   incognitoEnabled?: boolean
   incognitoSaving?: boolean
@@ -187,7 +188,7 @@ export default function ChatTitleBar({
   agents = [],
   onChangeAgent,
   sidebarCollapsed,
-  onExpandSidebar,
+  onToggleSidebar,
   incognitoEnabled = false,
   incognitoSaving = false,
   incognitoDisabledReason,
@@ -422,33 +423,44 @@ export default function ChatTitleBar({
     </IconTip>
   ) : null
   const shouldShowWorkingDirChip = !project || workingDirSource === "session"
+  const hasWorkbench = workbenchDocked && workbenchTabs.length > 0
+  const workbenchHeaderVisible = hasWorkbench && !workbenchCollapsed && !!onCollapseWorkbench
+  const sidebarToggleLabel = t(sidebarCollapsed ? "chat.expandSidebar" : "chat.collapseSidebar")
+  const sidebarToggle = onToggleSidebar && !workbenchMaximized && (
+    <IconTip label={sidebarToggleLabel} side="bottom">
+      <button
+        type="button"
+        className={TITLE_BAR_ICON_BUTTON}
+        aria-label={sidebarToggleLabel}
+        aria-expanded={!sidebarCollapsed}
+        onClick={onToggleSidebar}
+      >
+        {sidebarCollapsed ? (
+          <PanelLeftOpen className="h-4 w-4" />
+        ) : (
+          <PanelLeftClose className="h-4 w-4" />
+        )}
+      </button>
+    </IconTip>
+  )
+
   return (
     // No `overflow-hidden` here or on the wrapper: the drop-downs below open
     // outside this 40px row and would be clipped away.
-    <div className="flex h-10 shrink-0 bg-background" data-tauri-drag-region>
+    <div
+      className="conversation-toolbar-clearance flex h-10 shrink-0 bg-surface-sidebar"
+      data-tauri-drag-region
+    >
       <div
         className={cn(
-          "min-w-0 flex-1 items-end justify-between px-4 [container-type:inline-size]",
-          workbenchLayoutMode === "stage" && !workbenchCollapsed && workbenchTabs.length > 0
-            ? "hidden"
-            : "flex",
+          "min-w-0 flex-1 items-center justify-between gap-2 px-3 [container-type:inline-size]",
+          workbenchLayoutMode === "stage" && workbenchHeaderVisible ? "hidden" : "flex",
         )}
         // Tauri only drags from the element under the cursor, so this wrapper
         // needs its own region.
         data-tauri-drag-region
       >
-        <div className="flex items-end gap-2 min-w-0 pb-1.5">
-          {sidebarCollapsed && onExpandSidebar && (
-            <IconTip label={t("chat.expandSidebar")}>
-              <button
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground"
-                aria-label={t("chat.expandSidebar")}
-                onClick={onExpandSidebar}
-              >
-                <PanelLeftDashed className="h-4 w-4" />
-              </button>
-            </IconTip>
-          )}
+        <div className="flex min-w-0 items-center gap-2" data-tauri-drag-region>
           {project && (
             <>
               <div className="inline-flex items-center gap-1 shrink-0 min-w-0">
@@ -542,7 +554,7 @@ export default function ChatTitleBar({
         </div>
         {/* Anchors the drop-downs to the group's right edge, matching the lane
             the conversation reserves for them. */}
-        <div className="relative flex shrink-0 items-end gap-1">
+        <div className="relative flex shrink-0 items-center gap-1" data-tauri-drag-region>
           {showIncognitoToggle && (
             <IncognitoToggle
               sessionId={null}
@@ -557,8 +569,9 @@ export default function ChatTitleBar({
           {currentSessionId && onScheduleSession && (
             <IconTip label={t("cron.scheduleSession")}>
               <button
+                type="button"
                 aria-label={t("cron.scheduleSession")}
-                className="pb-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                className={TITLE_BAR_ICON_BUTTON}
                 onClick={() => onScheduleSession(currentSessionId)}
               >
                 <Timer className="h-4 w-4" />
@@ -1001,7 +1014,7 @@ export default function ChatTitleBar({
               </button>
             </IconTip>
           )}
-          {(workbenchCollapsed || !workbenchDocked || workbenchTabs.length === 0) &&
+          {(workbenchCollapsed || !hasWorkbench) &&
             workbenchLaunchItems.length > 0 &&
             onExpandWorkbench && (
               <WorkbenchOpenButton
@@ -1011,11 +1024,12 @@ export default function ChatTitleBar({
                 onOpenPanel={(panelId) => onOpenWorkbenchPanel?.(panelId)}
               />
             )}
+          {!workbenchHeaderVisible && sidebarToggle}
         </div>
       </div>
       {/* Gated on a docked panel, not on tabs: a floating Browser / Mac mirror
           still lists a tab, and a strip with no surface under it is unusable. */}
-      {workbenchDocked && workbenchTabs.length > 0 && onCollapseWorkbench && (
+      {hasWorkbench && onCollapseWorkbench && (
         <WorkbenchHeader
           width={workbenchWidth}
           layoutMode={workbenchLayoutMode}
@@ -1032,6 +1046,7 @@ export default function ChatTitleBar({
           onToggleTabWindow={(id) => onToggleWorkbenchTabWindow?.(id)}
           onToggleMaximize={onToggleWorkbenchMaximize}
           onCloseWorkbench={onCollapseWorkbench}
+          trailingAction={workbenchHeaderVisible && sidebarToggle}
         />
       )}
       {currentSessionId && exportOpen && (
