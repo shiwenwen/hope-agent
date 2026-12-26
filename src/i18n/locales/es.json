@@ -13010,7 +13010,7 @@
     "opening": "Abriendo tu asistente…",
     "source": "Abrir origen",
     "unavailable": "Este elemento ya no está disponible.",
-    "attention": "Requieren atención ({{count}})",
+    "attention": "Sin leer y pendientes ({{count}})",
     "blocked": "Nuevo bloqueo",
     "awaiting_acceptance": "Pendiente de tu aceptación",
     "status": {

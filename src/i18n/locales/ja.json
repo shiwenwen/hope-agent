@@ -13010,7 +13010,7 @@
     "opening": "アシスタントを開いています…",
     "source": "元のチャットを開く",
     "unavailable": "この項目は利用できなくなりました。",
-    "attention": "要対応（{{count}}）",
+    "attention": "未読・要対応（{{count}}件）",
     "blocked": "新たな障害",
     "awaiting_acceptance": "確認待ち",
     "status": {

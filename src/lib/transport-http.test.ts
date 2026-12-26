@@ -10,6 +10,7 @@ test("personal assistant owner commands use their dedicated HTTP routes", async 
   const transport = new HttpTransport("http://localhost:8420", "synthetic-owner")
   const cases = [
     ["ensure_personal_assistant_home", {}, "POST", "/home"],
+    ["get_personal_assistant_unread", {}, "GET", "/unread"],
     ["get_personal_assistant_profile", {}, "GET", "/profile"],
     [
       "update_personal_assistant_profile",

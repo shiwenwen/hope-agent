@@ -13010,7 +13010,7 @@
     "opening": "Asistanınız açılıyor…",
     "source": "Kaynağı aç",
     "unavailable": "Bu öğe artık kullanılamıyor.",
-    "attention": "İlgi gerekiyor ({{count}})",
+    "attention": "Okunmamış ve bekleyen ({{count}})",
     "blocked": "Yeni engel",
     "awaiting_acceptance": "Kabulünüz bekleniyor",
     "status": {

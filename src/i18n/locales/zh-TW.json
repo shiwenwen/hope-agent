@@ -13010,7 +13010,7 @@
     "opening": "正在開啟個人助理…",
     "source": "開啟來源",
     "unavailable": "此事項已無法使用。",
-    "attention": "待處理（{{count}}）",
+    "attention": "未讀訊息和待處理事項共 {{count}} 則",
     "blocked": "新的阻礙",
     "awaiting_acceptance": "等待你驗收",
     "status": {

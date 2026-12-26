@@ -147,9 +147,9 @@ A side chat inherits the Agent, model, project, working directory, permissions, 
 
 ### How unread is counted
 
-- **No matter how many unread messages a session has, it counts as just "1 unread session"**. A session row shows a small dot; the numbers shown for projects, globally, and on the Dock are the **count** of unread sessions; the system tray only shows whether there is a red dot at all.
+- **Each ordinary conversation counts as one unread session**, regardless of the number of unread messages. A session row shows a small dot; the numbers shown for projects, globally, and on the Dock are the **count** of unread sessions; the system tray only shows whether there is a red dot at all.
 - A session is normally considered read only when it is selected in the main chat view, the window is in the foreground, the page is visible, and the message list is at the latest position. Ready and Blocked previews in Desktop Pet are the explicit exception: only the viewing or actions described below advance through the message boundary actually shown in the bubble.
-- Scheduled tasks and IM channels each keep their own separate unread counts; "Mark all as read" for ordinary conversations does not clear them.
+- The personal assistant counts individual messages on its avatar. **Mark all as read** in ordinary conversations leaves the assistant, scheduled tasks and IM unread counts intact.
 
 ---
 
@@ -319,6 +319,8 @@ Type `/` in the chat input box or in any IM channel to trigger a slash command. 
 ## 3.10 Personal assistant
 
 Open the assistant’s pinned avatar at the top of the sidebar to return to the same ongoing conversation. Ask it to find existing work conversations, check their progress, or delegate separate tasks. Open **More actions → Items** when you need delegated work and followed goals, shown in a right panel on wide windows or a dialog on smaller windows. Items needing attention also have a direct header entry. Open a source conversation to take over or cancel a single delegation.
+
+Each new chat message from Hope adds one to the sidebar badge, alongside unseen updates and pending items. For example, two new messages and one pending item show a badge of 3. When you return to the foreground and see the latest messages at the bottom of the chat, the badge drops to 1. If you only had chat messages, it disappears. Messages stay unread while the window is in the background or you are scrolling through older messages.
 
 Hope follows delegated work as lightweight items; creating a Goal is unnecessary. Results and questions remain as independent updates in the Hope conversation without interrupting your current chat. When a delivery card offers **Open result**, it jumps to the corresponding message in the work conversation. Items show In progress, Waiting, Delivered, or Stopped. An item shows any completion criteria recorded when Hope accepted it and what an active external wait depends on. A scheduled check shows its planned time and what Hope will verify. A finished execution round is not a completed assignment, and unverified results remain waiting. Questions persist across service restarts and resume a new execution only after your answer.
 
