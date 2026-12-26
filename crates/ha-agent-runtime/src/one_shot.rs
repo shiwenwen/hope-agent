@@ -347,8 +347,12 @@ impl<'a> LlmApiAdapter for OpenAIChatAdapter<'a> {
         )?;
         let api_url = build_api_url(self.base_url, "/v1/chat/completions");
         let bearer = format!("Bearer {}", self.key);
-        let result =
-            send_json_request(client, &api_url, &body, &[("Authorization", &bearer)]).await?;
+        let title = app_title_headers(&api_url);
+        let mut headers = vec![("Authorization", bearer.as_str())];
+        for (name, value) in &title {
+            headers.push((name.as_str(), value.to_str()?));
+        }
+        let result = send_json_request(client, &api_url, &body, &headers).await?;
         Ok(OneShotResult {
             text: summary_text_only(&req, &result, extract_chat_text(&result)),
             usage: extract_openai_usage(&result),
@@ -851,7 +855,6 @@ pub(super) async fn send_json_request(
 ) -> Result<Value> {
     let mut req = client
         .post(url)
-        .headers(app_title_headers(url))
         .header("content-type", "application/json")
         .json(body);
 
