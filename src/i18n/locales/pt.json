@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Relatórios de tarefas delegadas",
+      "hint": "Hope usa esta preferência ao relatar tarefas que você delega no chat do Hope. Selecione «Sem preferência» e salve para removê-la.",
+      "unset": "Sem preferência",
+      "concise": "Conciso",
+      "detailed": "Detalhado",
+      "save": "Salvar preferência",
+      "loadFailed": "Não foi possível carregar a preferência. Reabra as configurações do assistente para tentar de novo."
+    },
     "im": {
       "identityInUse": "Este bot já é usado em conversas de trabalho. Crie outro para o assistente; a conexão existente não foi alterada.",
       "title": "Conectar Telegram",

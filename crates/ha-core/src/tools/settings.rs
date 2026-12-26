@@ -22,6 +22,7 @@ use crate::user_config;
 const BLOCKED_UPDATE_CATEGORIES: &[&str] = &[
     // Private identity is managed by its explicit-owner UI, not shared Agent config.
     "personal_assistant_profile",
+    "personal_assistant_preferences",
     "assistant_policy",
     "active_model",
     "fallback_models",
@@ -64,6 +65,7 @@ const BLOCKED_USER_UPDATE_FIELDS: &[&str] = &["remoteApiKey"];
 /// update schema. Keeping all three concerns together prevents future drift.
 const SETTINGS_CATEGORY_RISKS: &[(&str, &str)] = &[
     ("personal_assistant_profile", "read_only"),
+    ("personal_assistant_preferences", "read_only"),
     ("assistant_policy", "read_only"),
     ("user", "low"),
     ("theme", "low"),
@@ -590,6 +592,11 @@ fn read_category(category: &str) -> Result<Value> {
         "assistant_policy" => {
             Ok(json!({"ownerOnly":true,"managedIn":"Assistant settings","settings":"[REDACTED]"}))
         }
+        "personal_assistant_preferences" => Ok(json!({
+            "ownerOnly": true,
+            "managedIn": "Assistant settings → Profile",
+            "reportStyle": "[REDACTED]",
+        })),
         "personal_assistant_profile" => Ok(json!({
             "ownerOnly": true,
             "managedIn": "Personal assistant settings",
@@ -1925,6 +1932,15 @@ mod tests {
     }
 
     #[test]
+    fn personal_assistant_preferences_are_redacted_and_not_model_writable() {
+        let value = read_category("personal_assistant_preferences").unwrap();
+        assert_eq!(value["reportStyle"], "[REDACTED]");
+        assert_eq!(value["ownerOnly"], true);
+        assert!(BLOCKED_UPDATE_CATEGORIES.contains(&"personal_assistant_preferences"));
+        assert!(!update_settings_categories().contains(&"personal_assistant_preferences"));
+    }
+
+    #[test]
     fn assistant_policy_is_owner_managed_and_never_model_writable() {
         assert_eq!(
             read_category("assistant_policy").unwrap(),
@@ -1942,6 +1958,7 @@ mod tests {
         let expected = [
             "assistant_policy",
             "personal_assistant_profile",
+            "personal_assistant_preferences",
             "active_model",
             "active_stt_model",
             "channels",

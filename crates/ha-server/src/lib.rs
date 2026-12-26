@@ -2331,6 +2331,11 @@ fn build_router_with_cors(
                 .put(routes::personal_assistant::update_personal_assistant_profile),
         )
         .route(
+            "/personal-assistant/report-style",
+            get(routes::personal_assistant::get_personal_assistant_report_style)
+                .put(routes::personal_assistant::update_personal_assistant_report_style),
+        )
+        .route(
             "/personal-assistant/home",
             post(routes::personal_assistant::ensure_personal_assistant_home),
         )

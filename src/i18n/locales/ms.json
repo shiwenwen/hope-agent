@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Laporan tugas yang diserahkan",
+      "hint": "Hope menggunakan pilihan ini apabila melaporkan tugas yang anda serahkan daripada sembang Hope. Pilih Tiada pilihan dan simpan untuk membuangnya.",
+      "unset": "Tiada pilihan",
+      "concise": "Ringkas",
+      "detailed": "Terperinci",
+      "save": "Simpan pilihan",
+      "loadFailed": "Pilihan laporan gagal dimuatkan. Buka semula tetapan pembantu untuk mencuba lagi."
+    },
     "im": {
       "identityInUse": "Bot ini sudah digunakan untuk perbualan kerja. Cipta bot berasingan untuk pembantu; sambungan sedia ada tidak berubah.",
       "title": "Sambungkan Telegram",

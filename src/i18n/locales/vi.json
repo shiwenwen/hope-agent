@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Báo cáo công việc được giao",
+      "hint": "Hope dùng tùy chọn này khi báo cáo công việc bạn giao trong cuộc trò chuyện với Hope. Chọn Không có tùy chọn rồi lưu để xóa.",
+      "unset": "Không có tùy chọn",
+      "concise": "Ngắn gọn",
+      "detailed": "Chi tiết",
+      "save": "Lưu tùy chọn",
+      "loadFailed": "Không thể tải tùy chọn báo cáo. Hãy mở lại phần cài đặt trợ lý để thử lại."
+    },
     "im": {
       "identityInUse": "Bot này đã được dùng cho hội thoại công việc. Hãy tạo bot riêng cho trợ lý; kết nối hiện tại không thay đổi.",
       "title": "Kết nối Telegram",

@@ -21,6 +21,126 @@ fn seed_execution(db: &SessionDB) -> String {
     request.id
 }
 
+#[test]
+fn private_report_style_is_reused_and_removable_across_work_items() {
+    use crate::personal_assistant::AssistantReportStyle;
+
+    isolated_test(|db, path| {
+        assert_eq!(
+            db.personal_assistant_report_style().unwrap(),
+            AssistantReportStyle::Default
+        );
+        assert!(!db.has_personal_assistant_private_data().unwrap());
+        db.update_personal_assistant_report_style(AssistantReportStyle::Concise)
+            .unwrap();
+        assert!(db.has_personal_assistant_private_data().unwrap());
+
+        let home = seed_source(&db);
+        let admit_work = |db: &SessionDB, label: &str| {
+            seed_target(db, label);
+            let mut input = input(label);
+            input.completion_criteria = Some("Result read back".into());
+            let request = db.enqueue_personal_assistant_request(input).unwrap();
+            let turn = format!("{label}-turn");
+            admit(db, &home, &request, &turn).unwrap();
+            db.create_assistant_work_stream(&CreateStreamRun {
+                run_id: label.to_owned(),
+                session_id: label.to_owned(),
+                source: "session_tool".into(),
+                stream_id: None,
+                turn_id: Some(turn),
+                provider_shape: None,
+            })
+            .unwrap();
+        };
+        let owner_data = |db: &SessionDB, label: &str| -> serde_json::Value {
+            serde_json::from_str(&db.assistant_execution_owner_events(label).unwrap()).unwrap()
+        };
+
+        admit_work(&db, "fixture-baseline-a");
+        assert_eq!(
+            owner_data(&db, "fixture-baseline-a")["reportStyle"],
+            "concise"
+        );
+        drop(db);
+        let db = SessionDB::open(&path.to_path_buf()).unwrap();
+        assert_eq!(
+            db.personal_assistant_report_style().unwrap(),
+            AssistantReportStyle::Concise
+        );
+        admit_work(&db, "fixture-baseline-b");
+        assert_eq!(
+            owner_data(&db, "fixture-baseline-b")["reportStyle"],
+            "concise"
+        );
+
+        db.update_personal_assistant_report_style(AssistantReportStyle::Detailed)
+            .unwrap();
+        admit_work(&db, "fixture-corrected");
+        let corrected = owner_data(&db, "fixture-corrected");
+        assert_eq!(corrected["reportStyle"], "detailed");
+        assert_eq!(corrected["completionCriteria"], "Result read back");
+        assert!(owner_data(&db, "unrelated-conversation")
+            .get("reportStyle")
+            .is_none());
+
+        // A target that became incognito, or a differently sourced origin,
+        // cannot receive the preference even if an old execution row exists.
+        let conn = db.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE sessions SET incognito=1 WHERE id='fixture-corrected'",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        assert!(owner_data(&db, "fixture-corrected")
+            .get("reportStyle")
+            .is_none());
+        let conn = db.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE chat_turns SET source='assistant_im' WHERE id='owner-turn'",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        assert!(owner_data(&db, "fixture-baseline-b")
+            .get("reportStyle")
+            .is_none());
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE chat_turns SET source='desktop' WHERE id='owner-turn'",
+                [],
+            )
+            .unwrap();
+
+        db.update_personal_assistant_report_style(AssistantReportStyle::Default)
+            .unwrap();
+        drop(db);
+        let db = SessionDB::open(&path.to_path_buf()).unwrap();
+        assert_eq!(
+            db.personal_assistant_report_style().unwrap(),
+            AssistantReportStyle::Default
+        );
+        assert_eq!(
+            db.read_conn()
+                .unwrap()
+                .query_row(
+                    "SELECT COUNT(*) FROM personal_assistant_report_preference",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+            0
+        );
+        admit_work(&db, "fixture-cleared");
+        assert!(owner_data(&db, "fixture-cleared")
+            .get("reportStyle")
+            .is_none());
+    });
+}
+
 fn terminal(db: &SessionDB, status: &str) {
     db.conn
         .lock()
