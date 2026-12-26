@@ -19,6 +19,12 @@ test("personal assistant owner commands use their dedicated HTTP routes", async 
     ],
     ["get_personal_assistant_report_style", {}, "GET", "/report-style"],
     ["update_personal_assistant_report_style", { reportStyle: "default" }, "PUT", "/report-style"],
+    [
+      "reschedule_personal_assistant_check",
+      { id: "item-1", change: { itemRevision: 1, checkVersion: "v1", when: { kind: "now" } } },
+      "POST",
+      "/items/item-1/reschedule",
+    ],
     ["list_personal_assistant_requests", {}, "GET", "/requests"],
     [
       "cancel_personal_assistant_request",
@@ -48,11 +54,13 @@ test("personal assistant owner commands use their dedicated HTTP routes", async 
         method,
         headers: expect.objectContaining({ Authorization: "Bearer synthetic-owner" }),
         body:
-          method === "PUT"
-            ? JSON.stringify(args)
-            : method === "POST"
-              ? expect.any(String)
-              : undefined,
+          command === "reschedule_personal_assistant_check"
+            ? JSON.stringify({ change: args.change })
+            : method === "PUT"
+              ? JSON.stringify(args)
+              : method === "POST"
+                ? expect.any(String)
+                : undefined,
       }),
     )
   }

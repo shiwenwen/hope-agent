@@ -13049,6 +13049,25 @@
     "completionCriteria": "Criterio de finalización",
     "waitingFor": "En espera de",
     "nextCheck": "Próxima comprobación",
+    "answerHere": "Responder aquí",
+    "groups": {
+      "attention": "Requieren tu atención",
+      "scheduled": "Revisiones programadas",
+      "active": "En curso",
+      "finished": "Finalizadas"
+    },
+    "check": {
+      "now": "Revisar ahora",
+      "change": "Cambiar hora",
+      "localTime": "Hora de revisión (local)",
+      "window": "Elige una hora futura anterior a {{time}}. No cambian la cuota ni el plazo.",
+      "due": "Es hora de revisar. Esperando al programador.",
+      "expired": "Esta tarea ha caducado.",
+      "unscheduled": "No hay ninguna revisión automática programada.",
+      "requested": "Se solicitó una revisión lo antes posible.",
+      "updated": "Hora de revisión actualizada.",
+      "failed": "No se pudo confirmar el cambio. Actualiza la tarea e inténtalo de nuevo."
+    },
     "openResult": "Abrir resultado",
     "executionHistory": "Historial de ejecución",
     "emptyItems": "Encarga el trabajo a Hope; hará el seguimiento.",

@@ -13049,6 +13049,25 @@
     "completionCriteria": "Critério de conclusão",
     "waitingFor": "Aguardando",
     "nextCheck": "Próxima verificação",
+    "answerHere": "Responder aqui",
+    "groups": {
+      "attention": "Precisam da sua atenção",
+      "scheduled": "Verificações agendadas",
+      "active": "Em andamento",
+      "finished": "Concluídas"
+    },
+    "check": {
+      "now": "Verificar agora",
+      "change": "Alterar horário",
+      "localTime": "Horário da verificação (local)",
+      "window": "Escolha um horário futuro antes de {{time}}. A cota e o prazo continuam os mesmos.",
+      "due": "Chegou a hora da verificação. Aguardando execução.",
+      "expired": "Esta tarefa expirou.",
+      "unscheduled": "Nenhuma verificação automática agendada.",
+      "requested": "Verificação solicitada para o quanto antes.",
+      "updated": "Horário da verificação atualizado.",
+      "failed": "Não foi possível confirmar a alteração. Atualize o item e tente novamente."
+    },
     "openResult": "Abrir resultado",
     "executionHistory": "Histórico de execução",
     "emptyItems": "Deixe o trabalho com Hope; ele fará o acompanhamento.",

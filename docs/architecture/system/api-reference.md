@@ -1920,10 +1920,11 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | `update_personal_assistant_profile` | `PUT /api/personal-assistant/profile` | 主人保存 `{profile:{name,avatar}}`，不修改 Agent、主对话或工作授权 |
 | `get_personal_assistant_report_style` | `GET /api/personal-assistant/report-style` | 主人读取汇报偏好，返回 `"default"`、`"concise"` 或 `"detailed"` |
 | `update_personal_assistant_report_style` | `PUT /api/personal-assistant/report-style` | 主人保存 `{reportStyle:"concise"}` 或 `{reportStyle:"detailed"}`，传 `"default"` 清除，返回生效选项 |
-| `list_personal_assistant_items` | `GET /api/personal-assistant/items` | 主人读取轻量事项、等待原因、累计额度和到期时间。可选字段 `completionCriteria`、`waitingFor` 和 `nextCheck` 提供已记录的完成标准、外部等待内容和待检查计划。计划的 `dueAt` 为 Unix 秒，`instruction` 说明如何检查 |
+| `list_personal_assistant_items` | `GET /api/personal-assistant/items` | 主人读取轻量事项、等待原因、累计额度和到期时间。可选字段 `completionCriteria`、`waitingFor` 和 `nextCheck` 提供已记录的完成标准、外部等待内容和待检查计划。计划的 `dueAt` 为 Unix 秒，`instruction` 说明如何检查，`checkVersion` 用于防止覆盖并发调整。`pendingQuestion` 只返回与当前事项精确绑定的待答问题，沿用 `respond_ask_user_question` 提交 |
 | `list_personal_assistant_updates` | `GET /api/personal-assistant/updates` | 主人读取有界 Home 更新投影。交付卡片可用 `targetSessionId` 和 `resultMessageId` 跳转到原结果 |
 | `view_personal_assistant_update` | `POST /api/personal-assistant/updates/{id}/view` | 主动查看确切更新并幂等记已读 |
 | `stop_personal_assistant_item` | `POST /api/personal-assistant/items/{id}/stop` | 封存事项代际并取消确切关联工作，不取消整会话 |
+| `reschedule_personal_assistant_check` | `POST /api/personal-assistant/items/{id}/reschedule` | 仅主人。`change` 包含 `itemRevision`、`nextCheck.checkVersion` 对应的 `checkVersion` 和 `when`。`{"kind":"now"}` 提前复查，`{"kind":"at","dueAt":...}` 指定到期前的未来 Unix 秒。只调整原复查。版本过期或计划失效返回 409，时间越界返回 400 |
 | `continue_personal_assistant_item` | `POST /api/personal-assistant/items/{id}/continue` | 主人显式追加 8 轮/64 工具/1800 活跃秒；有内部后续拥有者时不另派工 |
 | `list_personal_assistant_requests` | `GET /api/personal-assistant/requests` | 读取交办与实际目标轮次状态 |
 | `cancel_personal_assistant_request` | `POST /api/personal-assistant/requests/{id}/cancel` | 撤销排队项或取消实际绑定的轮次 |

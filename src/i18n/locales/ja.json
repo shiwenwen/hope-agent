@@ -13049,6 +13049,25 @@
     "completionCriteria": "完了条件",
     "waitingFor": "待機理由",
     "nextCheck": "次回の確認",
+    "answerHere": "ここで回答",
+    "groups": {
+      "attention": "対応が必要",
+      "scheduled": "確認予定",
+      "active": "進行中",
+      "finished": "終了"
+    },
+    "check": {
+      "now": "今すぐ確認",
+      "change": "時刻を変更",
+      "localTime": "確認時刻（現地時間）",
+      "window": "現在より後、{{time}} より前の時刻を選んでください。利用枠と期限は変わりません。",
+      "due": "確認時刻になりました。実行待ちです。",
+      "expired": "この依頼は期限切れです。",
+      "unscheduled": "自動確認の予定はありません。",
+      "requested": "できるだけ早く確認するよう依頼しました。",
+      "updated": "確認時刻を更新しました。",
+      "failed": "変更を確認できません。項目を更新してもう一度お試しください。"
+    },
     "openResult": "結果を開く",
     "executionHistory": "実行履歴",
     "emptyItems": "Hope に依頼すると、完了までフォローします。",

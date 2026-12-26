@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 个人助手优先显示待处理事项，你可以直接回答问题，也可以让 Hope 现在复查或改到指定时间。 (#985)
 - 在助手资料中保存、修改或清除交办汇报偏好，后续工作可沿用简明或详细格式。 (#983)
 
 ### Security

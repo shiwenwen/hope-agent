@@ -97,6 +97,7 @@ interface MessageListProps {
   pendingScrollIntent?: { messageId: number; highlightTerms: string[] | null } | null
   onScrollTargetHandled?: () => void
   pendingQuestionGroup?: AskUserQuestionGroup | null
+  pendingQuestionTarget?: HTMLElement | null
   onQuestionSubmitted?: () => void
   /** Rendering variant for the ask_user_question footer card. `"design"`
    *  unlocks the rich direction-card style picker; the default keeps the plain
@@ -770,6 +771,7 @@ export default function MessageList({
   pendingScrollIntent,
   onScrollTargetHandled,
   pendingQuestionGroup,
+  pendingQuestionTarget,
   onQuestionSubmitted,
   askUserVariant = "default",
   planCardData,
@@ -2057,6 +2059,7 @@ export default function MessageList({
               <AskUserQuestionBlock
                 key={pendingQuestionGroup.requestId}
                 group={pendingQuestionGroup}
+                portalTarget={pendingQuestionTarget}
                 onSubmitted={onQuestionSubmitted}
                 variant={askUserVariant}
               />

@@ -13049,6 +13049,25 @@
     "completionCriteria": "Tamamlanma ölçütü",
     "waitingFor": "Beklenen",
     "nextCheck": "Sonraki kontrol",
+    "answerHere": "Burada yanıtla",
+    "groups": {
+      "attention": "İlginizi bekleyenler",
+      "scheduled": "Planlanan kontroller",
+      "active": "Devam edenler",
+      "finished": "Sona erenler"
+    },
+    "check": {
+      "now": "Şimdi kontrol et",
+      "change": "Zamanı değiştir",
+      "localTime": "Kontrol zamanı (yerel)",
+      "window": "Şu andan sonra ve {{time}} öncesinde bir zaman seçin. Kota ve son tarih değişmez.",
+      "due": "Kontrol zamanı geldi. Başlatılması bekleniyor.",
+      "expired": "Bu görevin süresi doldu.",
+      "unscheduled": "Otomatik kontrol planlanmadı.",
+      "requested": "En kısa sürede kontrol istendi.",
+      "updated": "Kontrol zamanı güncellendi.",
+      "failed": "Değişiklik doğrulanamadı. Öğeyi yenileyip tekrar deneyin."
+    },
     "openResult": "Sonucu aç",
     "executionHistory": "Çalıştırma geçmişi",
     "emptyItems": "İşi Hope’a verin; tamamlanana kadar takip etsin.",

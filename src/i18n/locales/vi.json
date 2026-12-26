@@ -13049,6 +13049,25 @@
     "completionCriteria": "Điều kiện hoàn thành",
     "waitingFor": "Đang chờ",
     "nextCheck": "Lần kiểm tra tiếp theo",
+    "answerHere": "Trả lời tại đây",
+    "groups": {
+      "attention": "Cần bạn xử lý",
+      "scheduled": "Đã lên lịch kiểm tra",
+      "active": "Đang thực hiện",
+      "finished": "Đã kết thúc"
+    },
+    "check": {
+      "now": "Kiểm tra ngay",
+      "change": "Đổi thời gian",
+      "localTime": "Thời gian kiểm tra (giờ địa phương)",
+      "window": "Chọn thời điểm sau hiện tại và trước {{time}}. Hạn mức và thời hạn không đổi.",
+      "due": "Đã đến giờ kiểm tra. Đang chờ chạy.",
+      "expired": "Việc này đã hết hạn.",
+      "unscheduled": "Chưa lên lịch kiểm tra tự động.",
+      "requested": "Đã yêu cầu kiểm tra sớm nhất có thể.",
+      "updated": "Đã cập nhật thời gian kiểm tra.",
+      "failed": "Không thể xác nhận thay đổi. Hãy làm mới mục này và thử lại."
+    },
     "openResult": "Mở kết quả",
     "executionHistory": "Lịch sử thực thi",
     "emptyItems": "Giao việc cho Hope để được theo dõi đến khi hoàn tất.",

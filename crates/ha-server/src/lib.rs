@@ -2451,6 +2451,10 @@ fn build_router_with_cors(
             post(routes::personal_assistant::stop_personal_assistant_item),
         )
         .route(
+            "/personal-assistant/items/{id}/reschedule",
+            post(routes::personal_assistant::reschedule_personal_assistant_check),
+        )
+        .route(
             "/personal-assistant/items/{id}/continue",
             post(routes::personal_assistant::continue_personal_assistant_item),
         )

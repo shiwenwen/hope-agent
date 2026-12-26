@@ -1066,6 +1066,10 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
     path: "/api/personal-assistant/updates/{id}/view",
   },
   stop_personal_assistant_item: { method: "POST", path: "/api/personal-assistant/items/{id}/stop" },
+  reschedule_personal_assistant_check: {
+    method: "POST",
+    path: "/api/personal-assistant/items/{id}/reschedule",
+  },
   continue_personal_assistant_item: {
     method: "POST",
     path: "/api/personal-assistant/items/{id}/continue",

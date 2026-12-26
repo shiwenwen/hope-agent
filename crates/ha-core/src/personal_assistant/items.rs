@@ -6,12 +6,14 @@ use serde::{Deserialize, Serialize};
 use super::{check_stop, emit_inbox_changed, stop_epoch, validate_target, AssistantError};
 use crate::session::SessionDB;
 mod budget;
+mod checks;
 mod lifecycle;
 mod provenance;
 mod questions;
 mod receipts;
 pub use budget::{begin_model_budget, begin_tool_budget, check_execution, check_tool_capability};
 pub(crate) use budget::{bounded_auxiliary_call, custom_hooks_blocked, execution_scope};
+pub use checks::{AssistantCheckChange, AssistantCheckTime};
 pub use lifecycle::{cancel_item_work, stop_item, AssistantPendingWork};
 pub(crate) use provenance::{
     bind_source_with_conn, consume_source_with_conn, AssistantInjectionProof,
@@ -59,11 +61,15 @@ pub struct AssistantItem {
     pub waiting_for: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_check: Option<AssistantNextCheck>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_question: Option<crate::ask_user::AskUserQuestionGroup>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AssistantNextCheck {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_version: Option<String>,
     pub due_at: i64,
     pub instruction: String,
 }
@@ -229,6 +235,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
             [],
         )?;
     }
+    checks::migrate(conn)?;
     receipts::migrate(conn)
 }
 
@@ -472,6 +479,7 @@ fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AssistantItem> {
             Ok(AssistantNextCheck {
                 due_at,
                 instruction: r.get(18)?,
+                check_version: r.get(19)?,
             })
         })
         .transpose()?;
@@ -499,6 +507,7 @@ fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AssistantItem> {
         completion_criteria: r.get(15)?,
         waiting_for: r.get(16)?,
         next_check,
+        pending_question: None,
     })
 }
 
@@ -699,8 +708,8 @@ impl SessionDB {
             )?;
         }
         if let Some(next) = next.filter(|_| !repeated) {
-            tx.execute("INSERT INTO assistant_followups(id,item_id,item_revision,source_turn_id,instruction,due_at)
-                VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO NOTHING",
+            tx.execute("INSERT INTO assistant_followups(id,item_id,item_revision,source_turn_id,instruction,due_at,check_version)
+                VALUES(?1,?2,?3,?4,?5,?6,lower(hex(randomblob(16)))) ON CONFLICT(id) DO NOTHING",
                 params![format!("next:{execution}"),item,revision,execution,next,
                     chrono::Utc::now().timestamp()+resume_after.unwrap_or(2)])?;
         }
@@ -829,7 +838,7 @@ impl SessionDB {
 
     pub fn list_assistant_items(&self) -> Result<Vec<AssistantItem>> {
         let conn = self.read_conn()?;
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT i.id,i.request_id,r.target_session_id,r.instruction,i.state,i.reason,
              i.revision,i.turns_used,i.tools_used,i.active_seconds,i.turn_limit,i.tool_limit,
              i.active_seconds_limit,i.updated_at,i.expires_at,i.completion_criteria,
@@ -838,31 +847,33 @@ impl SessionDB {
                  AND u.source_revision=i.revision AND u.kind='waiting'
                  ORDER BY u.rowid DESC LIMIT 1
              ) END,
-             f.due_at,f.instruction
+             f.due_at,f.instruction,f.check_version
              FROM assistant_items i
              JOIN personal_assistant_requests r ON r.id=i.request_id
-             LEFT JOIN assistant_followups f ON i.state='waiting' AND i.reason='external_dependency'
-             AND i.expires_at>?1 AND f.id=(
-                 SELECT pending.id FROM assistant_followups pending WHERE pending.item_id=i.id
-                 AND pending.item_revision=i.revision AND pending.state='pending'
-                 AND pending.id LIKE 'next:%' AND pending.due_at<i.expires_at
-                 ORDER BY pending.due_at,pending.id LIMIT 1
-             )
+             {}
              ORDER BY i.updated_at DESC,i.id LIMIT 200",
-        )?;
+            checks::NEXT_CHECK_JOIN
+        ))?;
         let rows = stmt
             .query_map([chrono::Utc::now().timestamp()], item_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows
-            .into_iter()
-            .filter_map(|mut item| {
-                validate_target(&conn, &item.target_session_id).ok()?;
-                if item.next_check.is_some() && validate_item(&conn, &item.id).is_err() {
+        let mut items = Vec::with_capacity(rows.len());
+        for mut item in rows {
+            if validate_target(&conn, &item.target_session_id).is_err() {
+                continue;
+            }
+            let question = item.reason.as_deref() == Some("needs_input");
+            if question || item.next_check.is_some() {
+                if validate_item(&conn, &item.id).is_err() {
                     item.next_check = None;
+                } else if question {
+                    item.pending_question =
+                        questions::pending_for_owner(&conn, &item.id, item.revision)?;
                 }
-                Some(item)
-            })
-            .collect())
+            }
+            items.push(item);
+        }
+        Ok(items)
     }
 
     pub fn list_assistant_updates(&self) -> Result<Vec<AssistantUpdate>> {
