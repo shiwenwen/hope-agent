@@ -1,5 +1,18 @@
 import { isTauriMode } from "@/lib/transport"
 
+export function isMacPlatform(): boolean {
+  return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
+}
+
+/** The main window and detached knowledge/design spaces draw under the native title bar. */
+export function usesMacOverlayTitleBar(windowType: string | null): boolean {
+  return (
+    isTauriMode() &&
+    isMacPlatform() &&
+    (!windowType || windowType === "main" || windowType === "space")
+  )
+}
+
 /**
  * Linux 桌面壳（Tauri + WebKitGTK）判定。
  *

@@ -40,6 +40,8 @@ export interface ChatSidebarProps {
     opts?: { targetMessageId?: number; highlightTerms?: string[] },
   ) => void
   onNewChat: (agentId: string, opts?: { incognito?: boolean }) => void
+  /** Same project and agent selection as Cmd/Ctrl+N. */
+  onNewChatFromCurrentContext?: () => void
   onImportComplete?: () => void | Promise<void>
   onArchiveSession: (sessionId: string) => void | Promise<void>
   onSessionDeleted: (sessionId: string) => void
@@ -62,12 +64,7 @@ export interface ChatSidebarProps {
    * Passing `projectId=null` removes the session from its current project.
    */
   onMoveSessionToProject?: (sessionId: string, projectId: string | null) => void | Promise<void>
-  /**
-   * Incremented by the parent (e.g. via `Cmd+Shift+F`) to focus the sidebar
-   * search input. Each new value triggers a focus-and-select on the input,
-   * even if the same value is sent twice (the parent should monotonically
-   * increment).
-   */
+  /** Cmd/Ctrl+Shift+F opens history search without changing sidebar visibility. */
   searchFocusSignal?: number
   /** Reveal the first unread regular conversation in sidebar order. */
   unreadFocusSignal?: number

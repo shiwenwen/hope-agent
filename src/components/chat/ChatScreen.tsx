@@ -2252,10 +2252,10 @@ export default function ChatScreen({
     closeDiff()
   }, [currentSessionId, closeDiff])
 
-  // Cmd/Ctrl+F: in-session search; Cmd/Ctrl+Shift+F: global sidebar search.
-  // The in-session bar requires an active session (search target is a single
-  // session); the global one is always available.
+  // Cmd/Ctrl+F searches the current session. Shift+F with the same modifier
+  // opens the conversation search dialog, including when the sidebar is hidden.
   useEffect(() => {
+    if (!isViewVisible) return
     const handler = (e: KeyboardEvent) => {
       const modKey = e.metaKey || e.ctrlKey
       if (!modKey || e.altKey) return
@@ -2268,7 +2268,9 @@ export default function ChatScreen({
       const target = e.target as HTMLElement | null
       if (target?.isContentEditable && !target.closest("[data-chat-composer]")) return
 
+      if (target?.closest?.('[role="dialog"], [role="alertdialog"]')) return
       if (e.shiftKey) {
+        if (isPersonalAssistant) return
         e.preventDefault()
         focusGlobalSearch()
         return
@@ -2279,7 +2281,7 @@ export default function ChatScreen({
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [currentSessionId, openSessionSearch, focusGlobalSearch])
+  }, [currentSessionId, openSessionSearch, focusGlobalSearch, isViewVisible, isPersonalAssistant])
 
   // Cmd/Ctrl+N: start a fresh chat with the current agent. When the active
   // session belongs to a Project, keep the new session in that Project too.
@@ -5122,7 +5124,11 @@ export default function ChatScreen({
 
   if (isPersonalAssistant && !assistant.authorized) {
     return (
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
+        <div
+          className="h-10 shrink-0 bg-surface-sidebar"
+          data-tauri-drag-region
+        />
         <PersonalAssistantPanel
           state={assistant}
           onOpenRequest={openAssistantRequest}
@@ -5153,6 +5159,7 @@ export default function ChatScreen({
           onSidebarCollapsedChange={handleSidebarCollapsedChange}
           onSwitchSession={handleSwitchSession}
           onNewChat={handleStartNewChat}
+          onNewChatFromCurrentContext={handleStartNewChatFromCurrentContext}
           onImportComplete={async () => {
             await session.refreshImportedSessions()
             await reloadSessions()
@@ -5408,7 +5415,7 @@ export default function ChatScreen({
               agents={session.agents}
               onChangeAgent={handleChangeAgent}
               sidebarCollapsed={sidebarCollapsed}
-              onExpandSidebar={() => handleSidebarCollapsedChange(false)}
+              onToggleSidebar={() => handleSidebarCollapsedChange(!sidebarCollapsed)}
               incognitoEnabled={incognitoEnabled}
               incognitoDisabledReason={incognitoDisabledReason}
               onIncognitoChange={handleIncognitoChange}

@@ -480,9 +480,9 @@ pub fn search_messages(
 
 - 用 FTS5 `MATCH`，每个 token 双引号包裹做精确匹配（`sanitize_fts_query`）
 - **incognito 双路径语义**：`session_id = None`（全局 FTS）强制 `s.incognito = 0`，无痕内容**不会**被全局搜到；`session_id = Some(sid)`（会话内 Cmd+F）**不过滤** incognito——用户既已在该无痕会话里，允许搜本会话
-- 侧边栏浏览态只留「对话 / Subagent」两 Tab，各以 `unassigned + parent_session + agent_id` 独立分页；输入搜索词后隐藏浏览 Tab，固定以 `Regular + Subagent + Channel` 做全局检索（项目会话、IM 渠道、Subagent 都可被发现，Cron 由独立面板承载）
+- 侧边栏「会话 / 子 Agent」分别以 `unassigned + parent_session + agent_id` 独立分页。会话搜索浮窗保留侧栏分组、筛选和滚动位置。空查询从已加载的最近会话中过滤出最多 10 条可见记录，排除无痕、归档、定时任务和专属空间。输入关键词后默认检索 `Regular + Subagent + Channel`（含项目会话），也可单选类型。类型筛选在后端限额之前执行，定时任务由独立面板承载。
 - snippet 用 STX/ETX（U+0002/U+0003）作 mark 边界——不可能出现在用户文本里，前端按字符 split 后白名单包回 `<mark>...</mark>`，避免 HTML escape/unescape 攻击面
-- 结果 `SessionSearchResult` 含 `message_id` / `session_id` / `session_title` / `agent_id` / `message_role` / `content_snippet` / `timestamp` / `relevance_rank` / `is_cron` / `parent_session_id` / `project_id` / `channel_type` / `channel_chat_type` / `match_kind`（`match_kind` 区分命中的是消息正文还是会话标题）；命中后经 `load_session_messages_around` 加载上下文 + 滚动定位 + pulse 高亮，Cmd+F 与全局搜索复用同一路径
+- 结果 `SessionSearchResult` 含 `message_id` / `session_id` / `session_title` / `agent_id` / `message_role` / `content_snippet` / `timestamp` / `relevance_rank` / `is_cron` / `parent_session_id` / `project_id` / `channel_type` / `channel_chat_type` / `match_kind`。按 `match_kind` 区分标题和正文，标题命中直接打开会话，正文命中与 Cmd+F 共用 `load_session_messages_around` 加载上下文、定位和高亮。
 
 通用 `/sessions` 选择器通过 `search_distinct_session_snippets` 返回会话级匹配。标题、正文词元和 trigram 子串路径均在限额前排除无痕、导入、私人助手及其私有工作会话。正文路径先在物化公共表表达式（`MATERIALIZED` CTE）中计算 FTS 片段和排名，再按会话做窗口去重，最后应用会话数量限额；这样既符合 SQLite 的 FTS 辅助函数调用约束，也保留多消息命中时其他合格会话的名额。
 

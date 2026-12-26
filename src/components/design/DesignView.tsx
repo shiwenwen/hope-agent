@@ -5053,7 +5053,10 @@ export default function DesignView({
       {/* Header */}
       <header
         className={cn(
-          "flex h-10 shrink-0 items-center gap-2 border-b border-border-soft/60 px-3",
+          "flex h-10 shrink-0 items-center gap-2 pr-3",
+          windowMode === "detached"
+            ? "border-b border-border-soft/60 pl-3"
+            : "workspace-toolbar-start bg-surface-sidebar",
           windowMode === "detached" && usesSpaceWindowOverlayTitleBar() && "pl-28",
         )}
         data-tauri-drag-region
