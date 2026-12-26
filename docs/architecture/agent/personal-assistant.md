@@ -62,6 +62,12 @@ Home 交办新事项时，`sessions_create` 和 `sessions_send` 可附上本次�
 
 读写资料的桌面与 HTTP API 都是主人界面入口，不开放模型写入。`ha-settings` 的 `personal_assistant_profile` 为只读说明类别，仅返回固定脱敏占位与设置位置，不查询私人资料；`update_settings` 拒绝该类别。前端按连接代际清理资料、草稿及延迟保存结果；顶层侧栏身份由 `usePersonalAssistantIdentity` 投影，资料回调绑定来源连接代际，拒绝旧回调覆盖或清空新连接身份。隐藏或关闭设置及切换标签时卸载 IM 配置组件。
 
+### 交办汇报偏好
+
+主人可在「助手设置 → 助手资料」查看、保存、更正或清除交办汇报偏好。选项为简明、详细和无偏好，首次读取无偏好，不建行。偏好保存在当前数据根内的 `sessions.db.personal_assistant_report_preference` 单行表中，选「无偏好」后保存会删除该行。桌面和已认证主人 HTTP 走同一读写服务，同一数据根上的后续读取可见新选择。
+
+工作项每次准备提示词时根据确切执行 ID 读取当前选择。`reportStyle` 作为不可信参考数据，只提供给源于主人桌面或 Web 主对话、属于当前事项版本的工作执行。普通会话、无痕、专属 IM、研究与子任务没有该参考字段。指示只影响汇报详略，具体交办的格式和完成标准优先。更正或清除在下一次提示词准备时生效，旧报告和已准备的上下文保留原样。模型设置工具 `personal_assistant_preferences` 只返回脱敏说明，不能写入。
+
 ## 专属 Telegram 入口
 
 主人在「助手设置 → IM 连接」填写一个新建 Telegram Bot 的凭据。凭据写入独立的受保护文件，状态 API、配置导出和事件均不返回凭据。`getMe` 返回的稳定 Bot ID 在 `im_bot_purposes` 中认领用途；同一个 Bot 不能同时作为工作 Bot 和个人助手 Bot，换 Token 不改变用途。工作 Bot 的启停及编辑也核验该认领。

@@ -12,9 +12,10 @@ use crate::session::{SessionDB, SessionMeta};
 pub mod attention;
 pub mod items;
 pub mod policy;
+mod preferences;
 mod profile;
 pub mod research;
-pub use ha_config_schema::personal_assistant::AssistantProfile;
+pub use ha_config_schema::personal_assistant::{AssistantProfile, AssistantReportStyle};
 pub use profile::default_assistant_profile;
 
 pub const INBOX_CHANGED_EVENT: &str = "personal_assistant:changed";
@@ -189,6 +190,10 @@ pub(crate) fn ensure_tables(conn: &Connection) -> Result<()> {
             singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
             name TEXT NOT NULL,
             avatar TEXT
+         );
+         CREATE TABLE IF NOT EXISTS personal_assistant_report_preference (
+            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+            detailed INTEGER NOT NULL CHECK(detailed IN (0, 1))
          );
          CREATE UNIQUE INDEX IF NOT EXISTS personal_assistant_single_home
             ON sessions(kind) WHERE kind = 'personal_assistant';
@@ -590,6 +595,7 @@ impl SessionDB {
         Ok(conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM sessions WHERE kind IN ('personal_assistant','personal_assistant_im','personal_assistant_research'))
                 OR EXISTS(SELECT 1 FROM personal_assistant_profile)
+                OR EXISTS(SELECT 1 FROM personal_assistant_report_preference)
                 OR EXISTS(SELECT 1 FROM assistant_im_connection)
                 OR EXISTS(SELECT 1 FROM assistant_im_activations)
                 OR EXISTS(SELECT 1 FROM assistant_im_commands)

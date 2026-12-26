@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 在助手资料中保存、修改或清除交办汇报偏好，后续工作可沿用简明或详细格式。 (#983)
+
 ### Security
 
 - 更新 Linux 桌面窗口依赖，修复 X11 显示不可用时可能崩溃的问题。 (#984)

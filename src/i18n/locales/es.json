@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Informes de tareas delegadas",
+      "hint": "Hope usa esta preferencia al informar sobre tareas que delegas desde su chat. Selecciona «Sin preferencia» y guarda para eliminarla.",
+      "unset": "Sin preferencia",
+      "concise": "Conciso",
+      "detailed": "Detallado",
+      "save": "Guardar preferencia",
+      "loadFailed": "No se pudo cargar la preferencia. Vuelve a abrir la configuración del asistente para reintentar."
+    },
     "im": {
       "identityInUse": "Este bot ya se usa para conversaciones de trabajo. Crea otro para el asistente; la conexión existente no ha cambiado.",
       "title": "Conectar Telegram",

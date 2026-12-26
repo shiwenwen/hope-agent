@@ -1142,6 +1142,9 @@ impl SessionDB {
         if let Some(criteria) = criteria {
             data["completionCriteria"] = criteria.into();
         }
+        if let Some(style) = super::preferences::report_style_for_execution(&conn, execution)? {
+            data["reportStyle"] = serde_json::to_value(style)?;
+        }
         Ok(data.to_string())
     }
 

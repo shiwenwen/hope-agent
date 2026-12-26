@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "交辦回報偏好",
+      "hint": "Hope 回報你從主對話交辦的工作時會使用此偏好。選擇「無偏好」並儲存即可刪除。",
+      "unset": "無偏好",
+      "concise": "簡明",
+      "detailed": "詳細",
+      "save": "儲存偏好",
+      "loadFailed": "無法讀取回報偏好。請重新開啟助理設定再試。"
+    },
     "im": {
       "identityInUse": "這個機器人已用於工作對話。請為個人助理新建一個機器人，現有連線沒有變更。",
       "title": "連接 Telegram",

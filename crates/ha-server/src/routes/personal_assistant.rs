@@ -1,7 +1,9 @@
 //! Explicit-owner UI operations for the private assistant.
 use axum::extract::Path;
 use axum::{Extension, Json};
-use ha_core::personal_assistant::{AssistantProfile, AssistantRequest, AssistantWatch};
+use ha_core::personal_assistant::{
+    AssistantProfile, AssistantReportStyle, AssistantRequest, AssistantWatch,
+};
 use ha_core::session::SessionMeta;
 
 use crate::error::AppError;
@@ -43,6 +45,35 @@ pub async fn update_personal_assistant_profile(
     Ok(Json(
         session_db()?
             .run(move |db| db.update_personal_assistant_profile(input.profile))
+            .await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateReportStyleInput {
+    pub report_style: AssistantReportStyle,
+}
+
+pub async fn get_personal_assistant_report_style(
+    Extension(auth): Extension<AuthState>,
+) -> Result<Json<AssistantReportStyle>, AppError> {
+    require_owner(&auth)?;
+    Ok(Json(
+        session_db()?
+            .run(|db| db.personal_assistant_report_style())
+            .await?,
+    ))
+}
+
+pub async fn update_personal_assistant_report_style(
+    Extension(auth): Extension<AuthState>,
+    Json(input): Json<UpdateReportStyleInput>,
+) -> Result<Json<AssistantReportStyle>, AppError> {
+    require_owner(&auth)?;
+    Ok(Json(
+        session_db()?
+            .run(move |db| db.update_personal_assistant_report_style(input.report_style))
             .await?,
     ))
 }
@@ -177,6 +208,25 @@ mod tests {
                 Extension(auth.clone()),
                 Json(UpdateProfileInput {
                     profile: ha_core::personal_assistant::default_assistant_profile()
+                }),
+            )
+            .await
+            .unwrap_err()
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            get_personal_assistant_report_style(Extension(auth.clone()))
+                .await
+                .unwrap_err()
+                .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            update_personal_assistant_report_style(
+                Extension(auth.clone()),
+                Json(UpdateReportStyleInput {
+                    report_style: AssistantReportStyle::Detailed,
                 }),
             )
             .await

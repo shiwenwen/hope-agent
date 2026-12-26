@@ -1238,6 +1238,8 @@ pub fn run() {
             commands::personal_assistant::ensure_personal_assistant_home,
             commands::personal_assistant::get_personal_assistant_profile,
             commands::personal_assistant::update_personal_assistant_profile,
+            commands::personal_assistant::get_personal_assistant_report_style,
+            commands::personal_assistant::update_personal_assistant_report_style,
             commands::personal_assistant::list_personal_assistant_requests,
             commands::personal_assistant::list_personal_assistant_items,
             commands::personal_assistant::list_personal_assistant_updates,

@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "交办汇报偏好",
+      "hint": "Hope 汇报你从主对话交办的工作时会使用此偏好。选择「无偏好」并保存即可删除。",
+      "unset": "无偏好",
+      "concise": "简明",
+      "detailed": "详细",
+      "save": "保存偏好",
+      "loadFailed": "无法读取汇报偏好。请重新打开助手设置再试。"
+    },
     "im": {
       "identityInUse": "这个机器人已用于工作会话。请为个人助手新建一个机器人，现有连接没有改变。",
       "title": "连接 Telegram",

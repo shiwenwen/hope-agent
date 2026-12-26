@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Devredilen işlerin raporları",
+      "hint": "Hope, kendi sohbetinden devrettiğiniz işleri raporlarken bu tercihi kullanır. Silmek için «Tercih yok» seçeneğini işaretleyip kaydedin.",
+      "unset": "Tercih yok",
+      "concise": "Kısa",
+      "detailed": "Ayrıntılı",
+      "save": "Tercihi kaydet",
+      "loadFailed": "Rapor tercihi yüklenemedi. Tekrar denemek için asistan ayarlarını yeniden açın."
+    },
     "im": {
       "identityInUse": "Bu bot zaten iş konuşmalarında kullanılıyor. Asistan için ayrı bir bot oluşturun; mevcut bağlantı değiştirilmedi.",
       "title": "Telegram bağla",

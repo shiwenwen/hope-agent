@@ -12937,6 +12937,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Delegated work reports",
+      "hint": "Hope uses this preference when reporting work you delegate from the Hope chat. Select No preference and save to remove it.",
+      "unset": "No preference",
+      "concise": "Concise",
+      "detailed": "Detailed",
+      "save": "Save preference",
+      "loadFailed": "Could not load the report preference. Reopen Assistant settings to try again."
+    },
     "im": {
       "identityInUse": "This bot is already used for work conversations. Create a separate assistant bot; the existing connection has not been changed.",
       "title": "Connect Telegram",

@@ -79,7 +79,8 @@ beforeEach(() => {
       dailyLimit: 2,
     },
   }
-  operation = () => undefined
+  operation = (command) =>
+    command === "get_personal_assistant_report_style" ? "default" : undefined
   fixture.call
     .mockReset()
     .mockImplementation(async (command: string, args?: Record<string, unknown>) =>
@@ -377,7 +378,8 @@ describe("assistant IM private scope", () => {
     const { rerender } = render(
       <PersonalAssistantSettings open onOpenChange={vi.fn()} state={state} sessions={[work]} />,
     )
-    expect(fixture.call).not.toHaveBeenCalled()
+    await screen.findByRole("radio", { name: en.personalAssistant.reportStyle.unset })
+    expect(fixture.call.mock.calls).toEqual([["get_personal_assistant_report_style"]])
     fireEvent.mouseDown(screen.getByRole("tab", { name: en.personalAssistant.settings.im }), {
       button: 0,
       ctrlKey: false,

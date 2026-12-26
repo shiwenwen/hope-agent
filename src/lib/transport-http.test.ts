@@ -17,6 +17,8 @@ test("personal assistant owner commands use their dedicated HTTP routes", async 
       "PUT",
       "/profile",
     ],
+    ["get_personal_assistant_report_style", {}, "GET", "/report-style"],
+    ["update_personal_assistant_report_style", { reportStyle: "default" }, "PUT", "/report-style"],
     ["list_personal_assistant_requests", {}, "GET", "/requests"],
     [
       "cancel_personal_assistant_request",
