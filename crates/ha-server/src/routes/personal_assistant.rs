@@ -3,7 +3,7 @@ use axum::extract::Path;
 use axum::{Extension, Json};
 use ha_core::personal_assistant::{
     items::AssistantCheckChange, AssistantError, AssistantProfile, AssistantReportStyle,
-    AssistantRequest, AssistantWatch,
+    AssistantRequest, AssistantUnread, AssistantWatch,
 };
 use ha_core::session::SessionMeta;
 
@@ -25,6 +25,17 @@ fn require_owner(auth: &AuthState) -> Result<(), AppError> {
 #[derive(serde::Deserialize)]
 pub struct UpdateProfileInput {
     pub profile: AssistantProfile,
+}
+
+pub async fn get_personal_assistant_unread(
+    Extension(auth): Extension<AuthState>,
+) -> Result<Json<AssistantUnread>, AppError> {
+    require_owner(&auth)?;
+    Ok(Json(
+        session_db()?
+            .run(|db| db.personal_assistant_unread())
+            .await?,
+    ))
 }
 
 pub async fn get_personal_assistant_profile(
@@ -238,6 +249,13 @@ mod tests {
             .await
             .unwrap_err()
             .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            get_personal_assistant_unread(Extension(auth.clone()))
+                .await
+                .unwrap_err()
+                .status,
             StatusCode::FORBIDDEN
         );
         assert_eq!(

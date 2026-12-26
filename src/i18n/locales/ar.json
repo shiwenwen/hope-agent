@@ -13010,7 +13010,7 @@
     "opening": "جارٍ فتح مساعدك…",
     "source": "فتح المصدر",
     "unavailable": "لم يعد هذا العنصر متاحًا.",
-    "attention": "تحتاج إلى انتباه ({{count}})",
+    "attention": "غير المقروءة والمعلّقة ({{count}})",
     "blocked": "عائق جديد",
     "awaiting_acceptance": "بانتظار قبولك",
     "status": {

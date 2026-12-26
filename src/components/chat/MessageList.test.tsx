@@ -427,6 +427,41 @@ describe("MessageList", () => {
     expect(screen.queryByText("step two")).toBeNull()
   })
 
+  test("keeps successive Home replies visible while folding work inside a reply", () => {
+    render(
+      <MessageList
+        messages={[
+          baseMessage({ role: "user", content: "keep me posted", dbId: 1 }),
+          baseMessage({ content: "morning slot available", dbId: 2 }),
+          baseMessage({
+            content: "registration closes tonight",
+            dbId: 3,
+            contentBlocks: [
+              { type: "thinking", content: "checking" },
+              { type: "text", content: "intermediate step" },
+              { type: "text", content: "registration closes tonight" },
+            ],
+          }),
+          baseMessage({ content: "south entrance", dbId: 4 }),
+        ]}
+        separateAssistantReplies
+        loading={false}
+        agents={[]}
+        hasMore={false}
+        loadingMore={false}
+        onLoadMore={vi.fn()}
+        sessionId="home"
+      />,
+    )
+
+    expect(screen.getByText("morning slot available")).toBeTruthy()
+    expect(screen.getByText("registration closes tonight")).toBeTruthy()
+    expect(screen.getByText("south entrance")).toBeTruthy()
+    expect(screen.queryByText("intermediate step")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { expanded: false }))
+    expect(screen.getByText("intermediate step")).toBeTruthy()
+  })
+
   test("keeps a scheduled trigger prompt visible instead of folding it into the previous turn", () => {
     render(
       <MessageList

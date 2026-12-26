@@ -6,6 +6,7 @@ import {
   useAssistantResearch,
   researchActivityKey,
 } from "@/components/personal-assistant/useAssistantResearch"
+import { useAssistantUnread } from "@/components/personal-assistant/useAssistantUnread"
 import { useAssistantQuestionPortal } from "@/components/personal-assistant/useAssistantQuestionPortal"
 import { PersonalAssistantPanel } from "@/components/personal-assistant/PersonalAssistantPanel"
 import { PersonalAssistantHeader } from "@/components/personal-assistant/PersonalAssistantHeader"
@@ -691,6 +692,7 @@ export default function ChatScreen({
   const { t } = useTranslation()
   const transport = useTransport()
   const assistant = usePersonalAssistant()
+  const assistantUnread = useAssistantUnread(assistant.authorized)
   const [assistantSettingsOpen, setAssistantSettingsOpen] = useState(false)
   const [assistantItemsExpanded, setAssistantItemsExpanded] = useState(false)
   const [assistantItemsMobileOpen, setAssistantItemsMobileOpen] = useState(false)
@@ -938,6 +940,8 @@ export default function ChatScreen({
     onSessionNavigated,
     onUnreadCountChange,
     onSidebarAggregatesChanged: refreshProjectAggregates,
+    assistantLatestUnreadId: assistantUnread.latestMessageId,
+    onAssistantRead: assistantUnread.refresh,
     activeSessionReadable: transcriptSurfaceReadable,
     activeSessionReadableRef,
   })
@@ -981,9 +985,11 @@ export default function ChatScreen({
   const assistantAttention = assistantAttentionCounts(assistant)
   useEffect(() => {
     onAssistantAttentionChange?.(
-      assistantAttention.total + research.findings.filter((finding) => !finding.viewedAt).length,
+      assistantAttention.total +
+        assistantUnread.count +
+        research.findings.filter((finding) => !finding.viewedAt).length,
     )
-  }, [assistantAttention.total, research.findings, onAssistantAttentionChange])
+  }, [assistantAttention.total, assistantUnread.count, research.findings, onAssistantAttentionChange])
   const [sideChats, setSideChats] = useState<SessionMeta[]>([])
   const [sideChatStateSourceId, setSideChatStateSourceId] = useState<string | null>(null)
   const [activeSideChatId, setActiveSideChatId] = useState<string | null>(null)
@@ -3726,6 +3732,15 @@ export default function ChatScreen({
     commitManualWidth: commitRightPanelWidth,
     resetAutomaticWidth: resetRightPanelWidth,
   } = useWorkbenchSizing(workbenchOpen, ENVIRONMENT_CARD_LANE_PX, environmentPopoverOpen)
+  const transcriptHidden = workbenchOpen && workbenchLayoutMode === "stage"
+  const transcriptCovered =
+    transcriptHidden ||
+    (workbenchOpen && workbenchMaximized) ||
+    (isPersonalAssistant && (assistantSettingsOpen || (assistantItemsMobileOpen && !assistantWide)))
+  const reportMessageTail = useCallback(
+    (atBottom: boolean) => setMessageTailVisible(atBottom && !transcriptCovered),
+    [transcriptCovered],
+  )
   const previousHasOpenRightPanelRef = useRef(false)
   const animateRightPanelOnMount =
     hasOpenExclusiveRightPanel && !previousHasOpenRightPanelRef.current
@@ -5469,11 +5484,8 @@ export default function ChatScreen({
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             <div
-              className={cn(
-                "relative min-w-0 flex-1 flex-col",
-                workbenchOpen && workbenchLayoutMode === "stage" ? "hidden" : "flex",
-              )}
-              inert={workbenchOpen && workbenchLayoutMode === "stage" ? true : undefined}
+              className={cn("relative min-w-0 flex-1 flex-col", transcriptHidden ? "hidden" : "flex")}
+              inert={transcriptHidden || undefined}
             >
               {activeTeamId && !showTeamPanel && (
                 <div className="px-3 py-1 border-b border-border">
@@ -5643,7 +5655,8 @@ export default function ChatScreen({
                   onAskInSideChat={canUseSideChat ? handleAskInSideChat : undefined}
                   displayMode={displayMode}
                   autoCollapseCompletedTurns={autoCollapseCompletedTurns}
-                  onAtBottomChange={setMessageTailVisible}
+                  separateAssistantReplies={isPersonalAssistant}
+                  onAtBottomChange={reportMessageTail}
                   environmentInsetPx={environmentInsetPx}
                 />
 

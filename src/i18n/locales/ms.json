@@ -13010,7 +13010,7 @@
     "opening": "Membuka pembantu anda…",
     "source": "Buka sumber",
     "unavailable": "Item ini tidak lagi tersedia.",
-    "attention": "Memerlukan perhatian ({{count}})",
+    "attention": "Belum dibaca dan belum selesai ({{count}})",
     "blocked": "Halangan baharu",
     "awaiting_acceptance": "Menunggu penerimaan anda",
     "status": {

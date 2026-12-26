@@ -148,6 +148,8 @@ interface MessageListProps {
   renderMessageActions?: (msg: Message, index: number) => ReactNode
   displayMode?: ChatDisplayMode
   autoCollapseCompletedTurns?: boolean
+  /** Keep each persisted assistant reply visible, even without a new human turn. */
+  separateAssistantReplies?: boolean
   /** Reports whether the latest transcript tail is inside the reading window. */
   onAtBottomChange?: (atBottom: boolean) => void
   /** Right lane, in px, to keep clear for the conversation-owned environment card. */
@@ -554,6 +556,7 @@ function buildMessageRenderRows(
   items: MessageRenderItem[],
   options: {
     enabled: boolean
+    separateAssistantReplies: boolean
     expandedKeys: Set<string>
     loading: boolean
     executionState: ChatTurnStatus | null | undefined
@@ -562,23 +565,34 @@ function buildMessageRenderRows(
 ): MessageRenderRow[] {
   if (!options.enabled) return items.map((item) => ({ kind: "message", item }))
 
+  // A proactive Home message is a complete reply in its own right. Folding
+  // it under a later reply would mark text as read without ever showing it.
+  const endsReply = (msg: Message) =>
+    options.separateAssistantReplies &&
+    msg.role === "assistant" &&
+    msg.dbId != null &&
+    msg.content.trim().length > 0
+
   const rows: MessageRenderRow[] = []
   let i = 0
   while (i < items.length) {
     const item = items[i]
-    if (!isHumanTurnStart(item.msg)) {
+    const standaloneReply = endsReply(item.msg)
+    if (!standaloneReply && !isHumanTurnStart(item.msg)) {
       rows.push({ kind: "message", item })
       i += 1
       continue
     }
 
     let nextTurn = i + 1
-    while (nextTurn < items.length && !isHumanTurnStart(items[nextTurn].msg)) {
+    while (!standaloneReply && nextTurn < items.length && !isHumanTurnStart(items[nextTurn].msg)) {
+      const reply = items[nextTurn].msg
       nextTurn += 1
+      if (endsReply(reply)) break
     }
 
     const turnItems = items.slice(i, nextTurn)
-    let finalAssistantPos = -1
+    let finalAssistantPos = standaloneReply ? 0 : -1
     for (let j = turnItems.length - 1; j >= 1; j -= 1) {
       if (turnItems[j].msg.role === "assistant") {
         finalAssistantPos = j
@@ -638,7 +652,7 @@ function buildMessageRenderRows(
 
     const collapseKey = completedTurnCollapseKey(turnItems[0], finalAssistantItem)
     const expanded = options.expandedKeys.has(collapseKey)
-    rows.push({ kind: "message", item: turnItems[0] })
+    if (!standaloneReply) rows.push({ kind: "message", item: turnItems[0] })
     rows.push({
       kind: "completed-turn-collapse",
       key: collapseKey,
@@ -804,6 +818,7 @@ export default function MessageList({
   renderMessageActions,
   displayMode = "bubble",
   autoCollapseCompletedTurns = true,
+  separateAssistantReplies = false,
   onAtBottomChange,
   environmentInsetPx = 0,
 }: MessageListProps) {
@@ -968,6 +983,7 @@ export default function MessageList({
     () =>
       buildMessageRenderRows(items, {
         enabled: autoCollapseCompletedTurns,
+        separateAssistantReplies,
         expandedKeys: expandedCompletedTurns,
         loading,
         executionState,
@@ -975,6 +991,7 @@ export default function MessageList({
       }),
     [
       autoCollapseCompletedTurns,
+      separateAssistantReplies,
       expandedCompletedTurns,
       executionState,
       items,

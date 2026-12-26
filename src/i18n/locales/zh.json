@@ -13010,7 +13010,7 @@
     "opening": "正在打开个人助手…",
     "source": "打开来源",
     "unavailable": "此事项已不可用。",
-    "attention": "待处理（{{count}}）",
+    "attention": "未读消息和待处理事项共 {{count}} 条",
     "blocked": "新的阻塞",
     "awaiting_acceptance": "等待你验收",
     "status": {

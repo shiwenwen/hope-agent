@@ -540,7 +540,7 @@ flowchart TD
 
 ## 未读追踪
 
-产品口径是**未读会话数**。一个会话只要存在满足 `id > last_read_message_id AND role = 'assistant'` 的消息行就贡献 `1`，无论有多少条未读回复。会话行只展示一个点；只有全局 / 项目 / Cron 等聚合入口展示会话数量，禁止在分页 Tab 上展示由当前页临时求和的不完整数字。
+普通对话的统计口径是**未读会话数**。一个会话只要存在满足 `id > last_read_message_id AND role = 'assistant'` 的消息行就贡献 `1`，无论有多少条未读回复。会话行只展示一个点；只有全局 / 项目 / Cron 等聚合入口展示会话数量，禁止在分页 Tab 上展示由当前页临时求和的不完整数字。
 
 ```mermaid
 flowchart LR
@@ -567,17 +567,19 @@ AND NOT EXISTS (channel_conversations 绑定)
 
 项目会话与未归项目的普通顶层会话都包含。
 
+[个人助手](../agent/personal-assistant.md#主对话未读消息)在固定头像上按**未读消息条数**计数。主对话使用同一套会话已读位置和可见性条件，单独查询。普通对话的全部已读、项目汇总和 Dock 会话数都不包含它。
+
 ### 普通与 IM 互不清除，Scheduled 是普通域的投影
 
 普通与 IM Channel 是两个互不干扰的未读域：普通域只看 `COALESCE(source,'desktop') != 'channel'` 的 assistant 行；IM 域只看 channel 绑定会话内 `source='channel'` 的 assistant 行。`source` NULL 保守视作 desktop（兼容旧数据）。知识空间、Eval、Subagent、无痕，以及未来用独立 `SessionKind` 的空间默认排除。
 
-Scheduled 不是第三个域：运行会话本身就是普通会话（`origin.kind='cron'`），其角标是同一 watermark 经 `scheduled_session_scope_sql` 的过滤投影，因此读普通对话即清 Scheduled 角标，反之亦然。详见 [cron](../infra/cron.md)。
+Scheduled 与普通会话共用已读进度。运行会话本身就是普通会话（`origin.kind='cron'`），其角标是同一 watermark 经 `scheduled_session_scope_sql` 的过滤投影，因此读普通对话即清 Scheduled 角标，反之亦然。详见 [cron](../infra/cron.md)。
 
 ### 何时算"已读"
 
 只有聊天主视图已选中、document 可见、窗口聚焦、消息列表位于最新位置时，当前会话才作为 `active_session_id` 从显示聚合排除并推进水位线；ChatScreen 在其它 App view 仍挂载、窗口失焦、用户正在上翻历史都**不**算已读。阅读面调 `mark_session_read_through`，只推进到最后一个已渲染的 DB message id，缓存补拉未完成 / 失败时不得提前清除更晚的 assistant 行；右键「标记已读」等显式动作可省略上限、清到 `MAX(id)`。
 
-assistant 落库或水位线更新后 emit `session:unread_changed`，payload 带可选 `domain=regular|channel|cron` 仅用于避免无关域重查；消费者仍必须查询权威值、不信任事件里的派生数量，`domain` 缺失时保守重查。
+assistant 落库或水位线更新后 emit `session:unread_changed`，payload 带可选 `domain=regular|channel|cron|personal_assistant` 仅用于避免无关域重查；消费者仍必须查询权威值、不信任事件里的派生数量，`domain` 缺失时保守重查。
 
 ## 会话 Fork
 
@@ -616,7 +618,7 @@ Fork **不**复制 active Goal、Loop schedule、Workflow run、Task progress、
 
 - 侧聊是 `SessionKind::Side`，使用自己的 `session_id`、消息账本、审批、流式恢复与 TurnKernel 准入；前端只增加一个 `ui_surface=side_chat` 的产品路由标记，不另造模型调用或流式协议。
 - `forked_from_session_id` 是主会话归属关系，`parent_session_id` 仍只留给 Subagent。侧聊只能从非无痕、非 Cron、非 IM、非子会话的 `kind=regular` 顶层会话创建。
-- 侧聊不进入主侧边栏、普通未读、全局搜索或 `/sessions` 选择器；唯一发现入口是 `list_side_chats(source_id)`。这保证它不会污染普通会话空间，也避免为未读系统增加第三个域。
+- 侧聊不进入主侧边栏、普通未读、全局搜索或 `/sessions` 选择器；唯一发现入口是 `list_side_chats(source_id)`。这保证它不会污染普通会话空间，也无需增加独立的未读统计。
 - 侧聊继承创建瞬间的 Agent、模型、项目、工作目录、权限、沙箱与执行配置，以及会话级记忆策略、感知覆盖配置和知识空间绑定（保留原读写权限）；之后独立演进，不共享 Goal、Workflow、审批或后台作业等运行态。工作流模式不继承，保持关闭。
 - 主会话是侧聊的生命周期所有者：永久删除主会话会原子删除其全部活跃与已归档侧聊；普通 Fork 仍是独立的一等会话，不随来源删除。
 - 主会话归档时，所属侧聊的宠物活动投影隐藏，包含归档后才完成的轮次；主会话恢复且侧聊自身未归档时才重新具备投影资格。归档不因此取消侧聊执行。

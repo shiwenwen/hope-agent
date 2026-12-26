@@ -197,6 +197,11 @@ export default function IconSidebar({
   const cronUnreadBadgeLabel = cronUnreadCount > 99 ? "99+" : String(cronUnreadCount)
   const regularUnreadBadgeLabel =
     (totalUnreadCount ?? 0) > 99 ? "99+" : String(totalUnreadCount ?? 0)
+  const assistantName = `${assistantProfile?.name || "Hope"} · ${t("personalAssistant.title")}`
+  const assistantLabel =
+    assistantAttentionCount > 0
+      ? `${assistantName} · ${t("personalAssistant.attention", { count: assistantAttentionCount })}`
+      : assistantName
   const conversationsAriaLabel =
     (totalUnreadCount ?? 0) > 0
       ? `${t("chat.conversations")}: ${t("chat.unreadConversationCount", {
@@ -317,15 +322,12 @@ export default function IconSidebar({
       <div className="w-full pt-10 flex flex-col items-center gap-1" data-tauri-drag-region>
         {onOpenPersonalAssistant && (
           <div className="relative shrink-0">
-            <IconTip
-              label={`${assistantProfile?.name || "Hope"} · ${t("personalAssistant.title")}`}
-              side="right"
-            >
+            <IconTip label={assistantLabel} side="right">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={onOpenPersonalAssistant}
-                aria-label={`${assistantProfile?.name || "Hope"} · ${t("personalAssistant.title")}`}
+                aria-label={assistantLabel}
                 aria-pressed={assistantActive}
                 className={cn(
                   "rounded-xl h-8 w-8 shrink-0",
@@ -340,9 +342,9 @@ export default function IconSidebar({
             {assistantAttentionCount > 0 && (
               <span
                 className="pointer-events-none absolute -right-1.5 -top-1 rounded-full bg-destructive px-1 text-[10px] text-white"
-                aria-label={t("personalAssistant.attention", { count: assistantAttentionCount })}
+                aria-hidden="true"
               >
-                {assistantAttentionCount}
+                {assistantAttentionCount > 99 ? "99+" : assistantAttentionCount}
               </span>
             )}
           </div>

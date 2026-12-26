@@ -1236,6 +1236,7 @@ pub fn run() {
             commands::assistant_research::ask_personal_assistant_finding,
             commands::assistant_research::personal_assistant_research_activity,
             commands::personal_assistant::ensure_personal_assistant_home,
+            commands::personal_assistant::get_personal_assistant_unread,
             commands::personal_assistant::get_personal_assistant_profile,
             commands::personal_assistant::update_personal_assistant_profile,
             commands::personal_assistant::get_personal_assistant_report_style,

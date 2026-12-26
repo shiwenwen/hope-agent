@@ -49,6 +49,72 @@ pub(super) fn input(target: &str) -> AssistantDispatchInput {
 }
 
 #[test]
+fn home_unread_counts_visible_replies_and_keeps_other_badges_independent() {
+    isolated_test(|db, _| {
+        let empty = db.personal_assistant_unread().unwrap();
+        assert_eq!((empty.count, empty.latest_message_id), (0, None));
+        assert!(!db.has_personal_assistant_private_data().unwrap());
+
+        let home = db.ensure_personal_assistant_home().unwrap();
+        seed_target(&db, "other-chat");
+        db.append_message("other-chat", &NewMessage::assistant("other"))
+            .unwrap();
+        let mut channel = NewMessage::assistant("delivered over IM");
+        channel.source = Some("channel".into());
+        let mut partial = NewMessage::assistant("typing");
+        partial.stream_status = Some("streaming".into());
+        for row in [
+            NewMessage::user("hello"),
+            NewMessage::event("diagnostic"),
+            NewMessage::text_block("intermediate text"),
+            NewMessage::thinking_block("intermediate thought"),
+            NewMessage::assistant(" \t\r\n"),
+            channel,
+            partial,
+        ] {
+            db.append_message(&home.id, &row).unwrap();
+        }
+        assert_eq!(db.personal_assistant_unread().unwrap().count, 0);
+
+        db.append_message(&home.id, &NewMessage::assistant("first"))
+            .unwrap();
+        let mut second = NewMessage::assistant("another update");
+        second.source = Some("http".into());
+        let latest = db.append_message(&home.id, &second).unwrap();
+        assert_eq!(db.regular_unread_total(None).unwrap(), 1);
+        assert_eq!(db.get_session(&home.id).unwrap().unwrap().unread_count, 0);
+        db.mark_all_sessions_read().unwrap();
+        assert_eq!(db.regular_unread_total(None).unwrap(), 0);
+        let unread = db.personal_assistant_unread().unwrap();
+        assert_eq!((unread.count, unread.latest_message_id), (2, Some(latest)));
+    });
+}
+
+#[test]
+fn home_unread_persists_and_only_advances_through_rendered_messages() {
+    isolated_test(|db, path| {
+        let home = db.ensure_personal_assistant_home().unwrap();
+        let seen = db
+            .append_message(&home.id, &NewMessage::assistant("rendered"))
+            .unwrap();
+        let later = db
+            .append_message(&home.id, &NewMessage::assistant("arrived during paint"))
+            .unwrap();
+        db.mark_session_read_through(&home.id, Some(seen)).unwrap();
+        db.mark_session_read_through(&home.id, Some(seen - 1))
+            .unwrap();
+        drop(db);
+
+        let db = SessionDB::open(&path.to_path_buf()).unwrap();
+        let unread = db.personal_assistant_unread().unwrap();
+        assert_eq!((unread.count, unread.latest_message_id), (1, Some(later)));
+        db.mark_session_read_through(&home.id, Some(later)).unwrap();
+        let read = db.personal_assistant_unread().unwrap();
+        assert_eq!((read.count, read.latest_message_id), (0, None));
+    });
+}
+
+#[test]
 fn legacy_items_remain_visible_after_adding_completion_criteria() {
     isolated_test(|db, path| {
         seed_source(&db);

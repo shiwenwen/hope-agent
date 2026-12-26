@@ -13010,7 +13010,7 @@
     "opening": "Opening your assistant…",
     "source": "Open source",
     "unavailable": "This item is no longer available.",
-    "attention": "Needs attention ({{count}})",
+    "attention": "Unread and pending ({{count}})",
     "blocked": "New blocker",
     "awaiting_acceptance": "Awaiting your acceptance",
     "status": {

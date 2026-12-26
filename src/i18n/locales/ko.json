@@ -13010,7 +13010,7 @@
     "opening": "개인 비서를 여는 중…",
     "source": "원본 열기",
     "unavailable": "더 이상 사용할 수 없는 항목입니다.",
-    "attention": "확인 필요 ({{count}})",
+    "attention": "읽지 않은 메시지 및 처리할 항목({{count}}개)",
     "blocked": "새 장애물",
     "awaiting_acceptance": "검수 대기",
     "status": {

@@ -1,8 +1,19 @@
 use crate::commands::CmdError;
 use ha_core::personal_assistant::{
-    AssistantProfile, AssistantReportStyle, AssistantRequest, AssistantWatch,
+    AssistantProfile, AssistantReportStyle, AssistantRequest, AssistantUnread, AssistantWatch,
 };
 use ha_core::session::SessionMeta;
+
+#[tauri::command]
+pub async fn get_personal_assistant_unread(
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<AssistantUnread, CmdError> {
+    state
+        .session_db
+        .run(|db| db.personal_assistant_unread())
+        .await
+        .map_err(Into::into)
+}
 
 #[tauri::command]
 pub async fn get_personal_assistant_profile(

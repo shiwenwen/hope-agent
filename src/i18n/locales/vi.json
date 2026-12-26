@@ -13010,7 +13010,7 @@
     "opening": "Đang mở trợ lý…",
     "source": "Mở nguồn",
     "unavailable": "Mục này không còn khả dụng.",
-    "attention": "Cần xử lý ({{count}})",
+    "attention": "Chưa đọc và chờ xử lý ({{count}})",
     "blocked": "Trở ngại mới",
     "awaiting_acceptance": "Đang chờ bạn nghiệm thu",
     "status": {

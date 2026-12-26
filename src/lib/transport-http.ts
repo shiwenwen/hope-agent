@@ -1006,6 +1006,7 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
   // -- Goals --
   get_active_goal: { method: "GET", path: "/api/sessions/{sessionId}/goal" },
   ensure_personal_assistant_home: { method: "POST", path: "/api/personal-assistant/home" },
+  get_personal_assistant_unread: { method: "GET", path: "/api/personal-assistant/unread" },
   get_personal_assistant_profile: { method: "GET", path: "/api/personal-assistant/profile" },
   update_personal_assistant_profile: { method: "PUT", path: "/api/personal-assistant/profile" },
   get_personal_assistant_report_style: {

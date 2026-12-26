@@ -108,6 +108,13 @@ pub struct AssistantWatch {
     pub event_id: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantUnread {
+    pub count: i64,
+    pub latest_message_id: Option<i64>,
+}
+
 pub(crate) enum AssistantSessionCreation<'a> {
     Home,
     Target {
@@ -549,6 +556,29 @@ pub(crate) fn record_created_session(
 }
 
 impl SessionDB {
+    /// Read the owner's ordinary Home replies without creating a Home on startup.
+    /// Timeline cards, research findings and IM conversations own their own receipts.
+    pub fn personal_assistant_unread(&self) -> Result<AssistantUnread> {
+        let conn = self.read_conn()?;
+        Ok(conn.query_row(
+            "SELECT COUNT(*), MAX(m.id)
+               FROM sessions s JOIN assistant_visible_messages m ON m.session_id = s.id
+              WHERE s.kind = 'personal_assistant' AND s.incognito = 0 AND s.is_cron = 0
+                AND s.parent_session_id IS NULL AND s.archived_at IS NULL
+                AND m.id > COALESCE(s.last_read_message_id, 0)
+                AND m.role = 'assistant' AND COALESCE(m.source, 'desktop') <> 'channel'
+                AND COALESCE(m.stream_status, '') <> 'streaming'
+                AND trim(m.content, char(9, 10, 13, 32)) <> ''",
+            [],
+            |row| {
+                Ok(AssistantUnread {
+                    count: row.get(0)?,
+                    latest_message_id: row.get(1)?,
+                })
+            },
+        )?)
+    }
+
     pub fn ensure_personal_assistant_home(&self) -> Result<SessionMeta> {
         let existing = {
             let conn = self.read_conn()?;
