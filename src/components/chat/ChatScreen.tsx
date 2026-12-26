@@ -4263,10 +4263,10 @@ export default function ChatScreen({
     Math.min(panelWidth, Math.max(CHAT_SIDEBAR_MIN_WIDTH, viewportWidth - CHAT_IDEAL_MIN)),
   )
   const sidebarCollapseAt = CHAT_SIDEBAR_MIN_WIDTH + CHAT_MAIN_MIN_INTERACTIVE_WIDTH
-  const shouldAutoCollapseSidebar = useViewportMediaQuery(`(max-width: ${sidebarCollapseAt}px)`)
-  const shouldAutoExpandSidebar = useViewportMediaQuery(
-    `(min-width: ${sidebarCollapseAt + RESPONSIVE_PANEL_HYSTERESIS}px)`,
-  )
+  // Crossing both thresholds in one resize can leave two independent media
+  // queries true for one render. Decide both directions from the same frame.
+  const shouldAutoCollapseSidebar = viewportWidth <= sidebarCollapseAt
+  const shouldAutoExpandSidebar = viewportWidth >= sidebarCollapseAt + RESPONSIVE_PANEL_HYSTERESIS
 
   useEffect(() => {
     if (shouldAutoExpandSidebar) {
