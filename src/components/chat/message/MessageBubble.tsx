@@ -58,6 +58,7 @@ import MessageUrlPreviews from "./MessageUrlPreviews"
 import SessionMessageLink from "./SessionMessageLink"
 import { requestCronTaskFocus } from "@/components/cron/cronNavigation"
 import { AssistantContentBlocks } from "./MessageContent"
+import { answerMarkdown, hasIntelligentUi, readableAnswer } from "../intelligent-ui/response"
 import { PlanCommentBubble } from "./PlanCommentBubble"
 import { fallbackEventFromPayload } from "../fallbackEvent"
 import type {
@@ -225,6 +226,7 @@ export interface MessageBubbleProps {
   onAddQuickPrompt?: (content: string) => void
   // Plan mode
   sessionId?: string | null
+  persistInteractiveState?: boolean
   onOpenPlanPanel?: () => void
   // Child-session preview (used by the skill-fork status card's open button)
   onViewChildSession?: (sessionId: string) => void
@@ -1428,6 +1430,7 @@ function MessageBubbleInner({
   onCopy,
   onAddQuickPrompt,
   sessionId,
+  persistInteractiveState,
   onOpenPlanPanel,
   onViewChildSession,
   onSwitchModel,
@@ -1460,6 +1463,9 @@ function MessageBubbleInner({
   const [editing, setEditing] = useState(false)
   const [editValue, setEditValue] = useState(msg.content)
   const [editSaving, setEditSaving] = useState(false)
+  const hasInlineWidgets = msg.role === "assistant" && hasIntelligentUi(msg.content)
+  const copyContent = () =>
+    onCopy(hasInlineWidgets ? readableAnswer(msg.content) : msg.content, index)
 
   const ownMessageFiles = useMemo(
     () =>
@@ -2102,6 +2108,7 @@ function MessageBubbleInner({
             isLast={isLast}
             executionState={executionState}
             sessionId={sessionId}
+            persistInteractiveState={persistInteractiveState}
             onOpenPlanPanel={onOpenPlanPanel}
             onOpenDiff={onOpenDiff}
             displayMode="timeline"
@@ -2148,7 +2155,7 @@ function MessageBubbleInner({
                 <IconTip label={t("chat.copy")}>
                   <button
                     type="button"
-                    onClick={() => onCopy(msg.content, index)}
+                    onClick={copyContent}
                     className={toolbarButtonClass}
                   >
                     {isCopied ? (
@@ -2173,7 +2180,11 @@ function MessageBubbleInner({
 
   return (
     <div
-      className={cn("relative min-w-0 max-w-[95%]", msg.fromAgentId && "flex items-start gap-2")}
+      className={cn(
+        "relative min-w-0 max-w-[95%]",
+        msg.fromAgentId && "flex items-start gap-2",
+        hasInlineWidgets && "w-full",
+      )}
       onMouseEnter={() => onHover(index)}
       onMouseLeave={() => {
         onHover(null)
@@ -2249,6 +2260,7 @@ function MessageBubbleInner({
               isLast={isLast}
               executionState={executionState}
               sessionId={sessionId}
+              persistInteractiveState={persistInteractiveState}
               onOpenPlanPanel={onOpenPlanPanel}
               onOpenDiff={onOpenDiff}
               contentRenderMode={contentRenderMode}
@@ -2280,7 +2292,10 @@ function MessageBubbleInner({
           )}
           {/* URL Previews (only for non-streaming messages) */}
           {msg.content && !(loading && isLast) && (
-            <MessageUrlPreviews content={msg.content} isStreaming={loading && isLast} />
+            <MessageUrlPreviews
+              content={hasInlineWidgets ? answerMarkdown(msg.content) : msg.content}
+              isStreaming={loading && isLast}
+            />
           )}
           {msg.role === "assistant" && goalCompletionFooter}
           {messageFiles.length > 0 && (
@@ -2331,7 +2346,7 @@ function MessageBubbleInner({
               <IconTip label={t("chat.copy")}>
                 <button
                   type="button"
-                  onClick={() => onCopy(msg.content, index)}
+                  onClick={copyContent}
                   className={toolbarButtonClass}
                 >
                   {isCopied ? (

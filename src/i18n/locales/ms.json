@@ -383,6 +383,17 @@
     "wecomReplyLimit": "Versi pertama: teks akhir sahaja (20 KiB), tanpa penghantaran proaktif, media atau kad. Urus kelulusan dan soalan dalam aplikasi."
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "Tapis jadual",
+      "noMatches": "Tiada baris sepadan",
+      "progress": "Kemajuan senarai semak",
+      "correct": "Betul",
+      "tryAgain": "Cuba lagi",
+      "series": "Siri carta",
+      "chartData": "Lihat data carta",
+      "category": "Kategori",
+      "unavailable": "Bahagian interaktif ini tidak tersedia."
+    },
     "crossSession": {
       "sentTo": "Mesej dihantar ke “{{title}}”",
       "receivedFrom": "Dihantar daripada perbualan “{{title}}”",
@@ -4932,6 +4943,8 @@
     "chatEnterToSendDesc": "Apabila dihidupkan, Enter menghantar dan Shift+Enter menambah baris. Apabila dimatikan, Enter menambah baris dan Ctrl+Enter menghantar.",
     "chatAutoExpandThinking": "Auto-kembangkan proses pemikiran",
     "chatAutoExpandThinkingDesc": "Kembangkan blok pemikiran secara automatik dalam gelembung sembang. Apabila dimatikan, klik untuk kembangkan secara manual.",
+    "chatVisualAnswers": "Jawapan visual",
+    "chatVisualAnswersDesc": "Benarkan Hope menambah perbandingan interaktif, carta, kalkulator dan kawalan lain pada jawapan.",
     "chatAutoCollapseCompletedTurns": "Runtuhkan giliran selesai",
     "chatAutoCollapseCompletedTurnsDesc": "Selepas balasan selesai, runtuhkan langkah pemprosesan pertengahan pembantu dan kekalkan jawapan akhir kelihatan.",
     "chatAutoSend": "Hantar auto mesej beratur",

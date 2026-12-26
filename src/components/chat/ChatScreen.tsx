@@ -5538,6 +5538,7 @@ export default function ChatScreen({
                   onResetToLatest={session.resetToLatest}
                   sessionId={session.currentSessionId}
                   incognito={incognitoEnabled}
+                  persistInteractiveState={currentSessionMeta?.incognito === false}
                   anchorLatestTurn={!isPersonalAssistant}
                   timelineEntries={
                     isPersonalAssistant

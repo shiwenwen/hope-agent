@@ -383,6 +383,17 @@
     "wecomReplyLimit": "初版は最終テキストのみ（20 KiB）。能動送信、メディア、カードは非対応です。承認・質問はアプリで処理してください。"
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "表を絞り込む",
+      "noMatches": "一致する行がありません",
+      "progress": "チェックリストの進捗",
+      "correct": "正解",
+      "tryAgain": "もう一度試す",
+      "series": "グラフの系列",
+      "chartData": "グラフのデータを表示",
+      "category": "カテゴリ",
+      "unavailable": "この操作可能な部分は表示できません。"
+    },
     "crossSession": {
       "sentTo": "「{{title}}」にメッセージを送信しました",
       "receivedFrom": "別の会話「{{title}}」から送信",
@@ -4932,6 +4943,8 @@
     "chatEnterToSendDesc": "オンの場合は Enter で送信、Shift+Enter で改行します。オフの場合は Enter で改行、Ctrl+Enter で送信します。",
     "chatAutoExpandThinking": "思考プロセスを自動展開",
     "chatAutoExpandThinkingDesc": "チャットバブル内の思考ブロックを自動展開。オフの場合はクリックで手動展開。",
+    "chatVisualAnswers": "視覚的な回答",
+    "chatVisualAnswersDesc": "Hope が回答に操作できる比較表、グラフ、計算機などを追加できるようにします。",
     "chatAutoCollapseCompletedTurns": "完了ターンを折りたたむ",
     "chatAutoCollapseCompletedTurnsDesc": "返信完了後、中間のアシスタント処理ステップを折りたたみ、最終回答を表示したままにします。",
     "chatAutoSend": "キューメッセージの自動送信",

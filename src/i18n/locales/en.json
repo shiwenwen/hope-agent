@@ -383,6 +383,17 @@
     "wecomReplyLimit": "First version: final text only (20 KiB), no proactive sends, media or cards. Handle approvals/questions in the app."
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "Filter table",
+      "noMatches": "No matching rows",
+      "progress": "Checklist progress",
+      "correct": "Correct",
+      "tryAgain": "Try again",
+      "series": "Chart series",
+      "chartData": "View chart data",
+      "category": "Category",
+      "unavailable": "This interactive part is unavailable."
+    },
     "crossSession": {
       "sentTo": "Message sent to “{{title}}”",
       "receivedFrom": "Sent from “{{title}}”",
@@ -4932,6 +4943,8 @@
     "chatEnterToSendDesc": "When on, Enter sends and Shift+Enter adds a new line. When off, Enter adds a new line and Ctrl+Enter sends.",
     "chatAutoExpandThinking": "Auto-expand thinking process",
     "chatAutoExpandThinkingDesc": "Automatically expand thinking blocks in chat bubbles. When off, click to expand manually.",
+    "chatVisualAnswers": "Visual answers",
+    "chatVisualAnswersDesc": "Let Hope add interactive comparisons, charts, calculators, and other controls to answers.",
     "chatAutoCollapseCompletedTurns": "Collapse completed turns",
     "chatAutoCollapseCompletedTurnsDesc": "After a reply finishes, collapse intermediate assistant steps and keep the final answer visible.",
     "chatAutoSend": "Auto-send queued messages",

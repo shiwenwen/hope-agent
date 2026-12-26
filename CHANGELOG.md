@@ -11,13 +11,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **bf16.ai 服务商**：新增无审查开源模型推理服务商模板（`https://api.bf16.ai/v1`，OpenAI Chat 兼容），预置 `bf16/auto` 智能路由及 DeepSeek V4.1 Flash 1214（含 Fast）、Qwen4 35B-A3B、GLM-5.3 Flash/Flagship 与 Kimi K3.1 Pro，上下文、最大输出与单价取自其公开的 `/v1/models`。
 
+## [0.83.0] - 2026-12-25
+
+### Added
+
+- 主对话可在文本继续生成时显示可操作的对比表、图表、计算器、清单、测验和场景切换，可在「设置 → 对话与上下文」关闭可视化回答。 (#980)
+
+- 在服务商模板中添加 Obscurify.ai。 (#874)
+
+### Changed
+
+- Git 忽略 Zcode 配置和本地代码库记忆文件。 (#791)
+
+- 构建安装包时更新 Tauri GitHub 发布工具。 (#972)
+
 ### Fixed
+
+- `/model` 勾选与 `/status` 模型行正确显示当前会话生效的模型。 (#789)
+
+- ACP 外部 Agent 拒绝请求或异常退出时，任务会报告实际终态。 (#799)
 
 - 同步 Markdown 渲染器和代码高亮插件，保持对话、帮助与问答预览的代码渲染兼容。 (#976)
 
 - 修正 HTTP 重试等待时间的旧式日期解析。 (#973)
 
 ### Security
+
+- 浏览器原始 CDP 调用在 YOLO 模式下仍须逐次审批。 (#763)
+
+- 固定 Docker 基础镜像的摘要，确保镜像构建使用已审查的基础版本。 (#771)
+
+- 更新 Workflow 的 QuickJS 脚本引擎，修补内存安全漏洞。 (#979)
 
 - 更新前端构建工具链的 `brace-expansion` 和 `zod` 依赖，修补资源耗尽漏洞。 (#975)
 
@@ -387,6 +411,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **停止回复后继续对话**：OpenAI Chat 兼容模型的请求历史不再包含空的 assistant 消息，已有会话可继续发送消息。 (#783)
+- **IM `/model` 勾选与 `/status` 模型行**：显示会话实际生效模型（会话固定 → Agent 首选 → 全局默认），Agent 单独配置模型时不再误标全局模型。 (#789)
+
+### Changed
+
+- **Docker 镜像供应链加固**：三个构建 / 运行时基础镜像改为 manifest digest 固定（上游 tag 被替换不再影响重建）；compose 示例改用固定版本 tag 并 digest 固定 Ollama 镜像——`docker compose pull` 不再随 `:latest` 自动漂移（版本 tag 仍可被发布流程重指，防篡改需按 digest 固定）。 (#771)
 
 ## [0.58.0] - 2026-09-30
 
@@ -398,6 +427,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **raw CDP 逐次审批收严**：YOLO / 全局 YOLO 模式下 `control.raw_cdp` 不再仅记审计日志放行，与 Default / Smart 一致强制逐次确认。
 - **新建项目按钮**：扩大侧栏项目区新建按钮的点击区域，并与滚动条保持间距，便于点击。 (#761)
 
 ## [0.56.0] - 2026-09-27

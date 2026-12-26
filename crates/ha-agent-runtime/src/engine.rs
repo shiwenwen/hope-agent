@@ -46,6 +46,7 @@ pub async fn execute_admitted_params(
         pre_admitted_stream,
         active_turn_guard: _active_turn_guard,
         ui_surface: _ui_surface,
+        intelligent_ui,
         mut message,
         incoming_turn,
         display_text,
@@ -920,6 +921,21 @@ pub async fn execute_admitted_params(
             }),
         )
         .await
+    };
+
+    let run_context = if intelligent_ui && im_mirror.is_none() {
+        let visual_answers =
+            ha_core::blocking::run_blocking(ha_core::user_config::load_user_config)
+                .await
+                .is_ok_and(|config| config.visual_answers);
+        Some(
+            ha_core::prompt_context::RunInstructionContext::with_visual_answer_style(
+                run_context,
+                visual_answers,
+            ),
+        )
+    } else {
+        run_context
     };
 
     let total_models = model_chain.len();

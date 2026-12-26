@@ -811,6 +811,7 @@ fn get_all_overview() -> Result<String> {
             "role": uc.role,
             "language": uc.language,
             "timezone": uc.timezone,
+            "visualAnswers": uc.visual_answers,
             "weatherEnabled": uc.weather_enabled,
             "weatherCity": uc.weather_city,
         },

@@ -383,6 +383,17 @@
     "wecomReplyLimit": "Bản đầu chỉ gửi văn bản cuối (20 KiB), không gửi chủ động, đa phương tiện hay thẻ. Xử lý phê duyệt và câu hỏi trong ứng dụng."
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "Lọc bảng",
+      "noMatches": "Không có hàng phù hợp",
+      "progress": "Tiến độ danh sách kiểm tra",
+      "correct": "Chính xác",
+      "tryAgain": "Thử lại",
+      "series": "Chuỗi dữ liệu biểu đồ",
+      "chartData": "Xem dữ liệu biểu đồ",
+      "category": "Danh mục",
+      "unavailable": "Phần tương tác này không khả dụng."
+    },
     "crossSession": {
       "sentTo": "Đã gửi tin nhắn đến “{{title}}”",
       "receivedFrom": "Được gửi từ cuộc trò chuyện “{{title}}”",
@@ -4932,6 +4943,8 @@
     "chatEnterToSendDesc": "Khi bật, Enter gửi và Shift+Enter xuống dòng. Khi tắt, Enter xuống dòng và Ctrl+Enter gửi.",
     "chatAutoExpandThinking": "Tự động mở rộng quá trình suy nghĩ",
     "chatAutoExpandThinkingDesc": "Tự động mở rộng các khối suy nghĩ trong bóng chat. Khi tắt, nhấn để mở rộng thủ công.",
+    "chatVisualAnswers": "Câu trả lời trực quan",
+    "chatVisualAnswersDesc": "Cho phép Hope thêm bảng so sánh tương tác, biểu đồ, máy tính và các điều khiển khác vào câu trả lời.",
     "chatAutoCollapseCompletedTurns": "Thu gọn lượt đã hoàn tất",
     "chatAutoCollapseCompletedTurnsDesc": "Sau khi trả lời xong, thu gọn các bước xử lý trung gian của trợ lý và giữ câu trả lời cuối hiển thị.",
     "chatAutoSend": "Tự động gửi tin nhắn xếp hàng",

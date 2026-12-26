@@ -383,6 +383,17 @@
     "wecomReplyLimit": "Primera versión: solo texto final (20 KiB), sin envíos proactivos, medios ni tarjetas. Gestiona aprobaciones y preguntas en la aplicación."
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "Filtrar tabla",
+      "noMatches": "No hay filas coincidentes",
+      "progress": "Progreso de la lista",
+      "correct": "Respuesta correcta",
+      "tryAgain": "Inténtalo de nuevo",
+      "series": "Series del gráfico",
+      "chartData": "Ver datos del gráfico",
+      "category": "Categoría",
+      "unavailable": "Esta parte interactiva no está disponible."
+    },
     "crossSession": {
       "sentTo": "Mensaje enviado a «{{title}}»",
       "receivedFrom": "Enviado desde la conversación «{{title}}»",
@@ -4932,6 +4943,8 @@
     "chatEnterToSendDesc": "Activado: Enter envía y Shift+Enter añade una línea. Desactivado: Enter añade una línea y Ctrl+Enter envía.",
     "chatAutoExpandThinking": "Expandir el proceso de pensamiento automáticamente",
     "chatAutoExpandThinkingDesc": "Expandir automáticamente los bloques de pensamiento en las burbujas de chat. Cuando está desactivado, haz clic para expandir manualmente.",
+    "chatVisualAnswers": "Respuestas visuales",
+    "chatVisualAnswersDesc": "Permite que Hope añada comparaciones interactivas, gráficos, calculadoras y otros controles a las respuestas.",
     "chatAutoCollapseCompletedTurns": "Contraer turnos completados",
     "chatAutoCollapseCompletedTurnsDesc": "Al terminar una respuesta, contrae los pasos intermedios del asistente y mantiene visible el resultado final.",
     "chatAutoSend": "Envío automático de mensajes en cola",

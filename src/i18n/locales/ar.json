@@ -383,6 +383,17 @@
     "wecomReplyLimit": "الإصدار الأول: النص النهائي فقط (20 KiB)، دون إرسال استباقي أو وسائط أو بطاقات. عالج الموافقات والأسئلة داخل التطبيق."
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "تصفية الجدول",
+      "noMatches": "لا توجد صفوف مطابقة",
+      "progress": "تقدّم قائمة التحقق",
+      "correct": "إجابة صحيحة",
+      "tryAgain": "حاول مرة أخرى",
+      "series": "سلاسل المخطط",
+      "chartData": "عرض بيانات المخطط",
+      "category": "الفئة",
+      "unavailable": "هذا الجزء التفاعلي غير متاح."
+    },
     "crossSession": {
       "sentTo": "تم إرسال رسالة إلى «{{title}}»",
       "receivedFrom": "أُرسلت من المحادثة «{{title}}»",
@@ -4932,6 +4943,8 @@
     "chatEnterToSendDesc": "عند التفعيل، يرسل Enter وتضيف Shift+Enter سطراً جديداً. عند التعطيل، يضيف Enter سطراً جديداً ويرسل Ctrl+Enter.",
     "chatAutoExpandThinking": "توسيع عملية التفكير تلقائياً",
     "chatAutoExpandThinkingDesc": "توسيع كتل التفكير في فقاعات الدردشة تلقائياً. عند الإيقاف، انقر للتوسيع يدوياً.",
+    "chatVisualAnswers": "الإجابات المرئية",
+    "chatVisualAnswersDesc": "السماح لـ Hope بإضافة مقارنات ومخططات وآلات حاسبة تفاعلية وعناصر تحكم أخرى إلى الإجابات.",
     "chatAutoCollapseCompletedTurns": "طي الأدوار المكتملة",
     "chatAutoCollapseCompletedTurnsDesc": "بعد انتهاء الرد، يتم طي خطوات المساعد الوسيطة مع إبقاء الإجابة النهائية ظاهرة.",
     "chatAutoSend": "إرسال تلقائي للرسائل المنتظرة",

@@ -383,6 +383,17 @@
     "wecomReplyLimit": "首版仅最终文本（20 KiB），不主动推送、发送媒体或卡片。审批与提问请在应用界面处理。"
   },
   "chat": {
+    "intelligentUi": {
+      "filter": "筛选表格",
+      "noMatches": "没有匹配的行",
+      "progress": "清单进度",
+      "correct": "答对了",
+      "tryAgain": "再试一次",
+      "series": "图表系列",
+      "chartData": "查看图表数据",
+      "category": "类别",
+      "unavailable": "这部分交互内容暂时无法显示。"
+    },
     "crossSession": {
       "sentTo": "已将消息发送到「{{title}}」",
       "receivedFrom": "由其它对话「{{title}}」发送",
@@ -4932,6 +4943,8 @@
     "chatEnterToSendDesc": "开启时，Enter 发送、Shift+Enter 换行；关闭时，Enter 换行、Ctrl+Enter 发送。",
     "chatAutoExpandThinking": "自动展开Think过程",
     "chatAutoExpandThinkingDesc": "聊天气泡中的Think过程默认自动展开，关闭后需手动点击展开",
+    "chatVisualAnswers": "可视化回答",
+    "chatVisualAnswersDesc": "允许 Hope 在回答中加入交互式对比、图表、计算器等控件。",
     "chatAutoCollapseCompletedTurns": "完成后折叠中间消息",
     "chatAutoCollapseCompletedTurnsDesc": "回复完成后自动折叠本轮中间的助手处理消息，只保留最终结果可见。",
     "chatAutoSend": "自动发送排队消息",

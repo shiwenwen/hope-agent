@@ -1,16 +1,18 @@
 interface ProgressProps {
   value?: number | null
+  label?: string
   className?: string
   indeterminate?: boolean
 }
 
-export function Progress({ value, className = "", indeterminate = false }: ProgressProps) {
+export function Progress({ value, label, className = "", indeterminate = false }: ProgressProps) {
   const clamped =
     value == null ? 0 : Math.max(0, Math.min(100, value))
   return (
     <div
       className={`relative h-1.5 w-full overflow-hidden rounded-full bg-secondary ${className}`}
       role="progressbar"
+      aria-label={label}
       aria-valuenow={indeterminate ? undefined : clamped}
       aria-valuemin={0}
       aria-valuemax={100}

@@ -77,6 +77,10 @@ pub struct UserConfig {
     #[serde(default = "crate::default_true")]
     pub auto_collapse_completed_turns: bool,
 
+    /// Whether the model may add interactive elements to main-chat answers.
+    #[serde(default = "crate::default_true")]
+    pub visual_answers: bool,
+
     /// Whether Enter sends the current message. When disabled, Enter inserts a
     /// newline and Ctrl+Enter sends instead (default: true).
     #[serde(default = "crate::default_true")]
@@ -136,6 +140,7 @@ impl Default for UserConfig {
             auto_send_pending: false,
             auto_expand_thinking: true,
             auto_collapse_completed_turns: true,
+            visual_answers: true,
             enter_to_send: true,
             chat_display_mode: None,
             server_mode: None,
