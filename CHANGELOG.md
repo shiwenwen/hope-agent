@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- 主窗口顶栏为 macOS 窗口按钮留出空间，会话栏开关移到右上角，点击「会话」旁的放大镜即可在浮窗中查看最近会话、搜索标题和消息。 (#PR)
+- 主窗口顶栏为 macOS 窗口按钮留出空间，会话栏开关移到右上角，点击「会话」旁的放大镜即可在浮窗中查看最近会话、搜索标题和消息。 (#987)
 
 ### Security
 
