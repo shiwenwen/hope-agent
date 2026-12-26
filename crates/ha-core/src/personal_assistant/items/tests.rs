@@ -271,9 +271,28 @@ fn durable_answer_after_restart_is_unique_and_never_reopens_question_execution()
             files: vec![],
         };
         let reopened = SessionDB::open(&path.to_path_buf()).unwrap();
+        let projected = reopened
+            .list_assistant_items()
+            .unwrap()
+            .pop()
+            .unwrap()
+            .pending_question
+            .unwrap();
+        assert_eq!(projected.request_id, question.request_id);
+        assert_eq!(
+            projected.owner_response.unwrap().assistant_item,
+            Some(target.clone())
+        );
+        assert!(!reopened
+            .render_personal_assistant_receipts()
+            .unwrap()
+            .contains("pendingQuestion"));
         reopened
             .answer_assistant_question(&question.request_id, &target, std::slice::from_ref(&answer))
             .unwrap();
+        assert!(reopened.list_assistant_items().unwrap()[0]
+            .pending_question
+            .is_none());
         assert!(reopened
             .assistant_execution_waiting_for_owner("worker-stream")
             .unwrap());
@@ -1500,4 +1519,29 @@ fn due_check_cannot_bypass_stop_expiry_question_or_verified_completion() {
             assert_eq!(db.queue_assistant_followups().unwrap(), 0, "{boundary}");
         });
     }
+}
+
+#[test]
+fn an_unbound_question_is_never_projected_on_another_owner_item() {
+    isolated_test(|db, _| {
+        let item = seed_execution(&db);
+        let question = db
+            .create_assistant_question("worker-stream", "Which output?", vec![])
+            .unwrap();
+        assert!(db.list_assistant_items().unwrap()[0]
+            .pending_question
+            .is_some());
+        db.conn.lock().unwrap().execute(
+            "UPDATE ask_user_questions SET payload=json_set(payload,'$.ownerResponse.assistantItem.itemId','different')
+             WHERE request_id=?1",
+            [&question.request_id],
+        ).unwrap();
+        assert!(db.list_assistant_items().unwrap()[0]
+            .pending_question
+            .is_none());
+        db.stop_assistant_item(&item).unwrap();
+        assert!(db.list_assistant_items().unwrap()[0]
+            .pending_question
+            .is_none());
+    });
 }

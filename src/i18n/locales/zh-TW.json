@@ -13049,6 +13049,25 @@
     "completionCriteria": "完成標準",
     "waitingFor": "目前在等",
     "nextCheck": "下次檢查",
+    "answerHere": "在這裡回答問題",
+    "groups": {
+      "attention": "等你處理",
+      "scheduled": "已安排複查",
+      "active": "進行中",
+      "finished": "已結束"
+    },
+    "check": {
+      "now": "現在複查",
+      "change": "調整時間",
+      "localTime": "複查時間（本機時間）",
+      "window": "請選擇現在之後、{{time}} 之前的時間。原有額度和期限不變。",
+      "due": "已到複查時間，正在等待排程。",
+      "expired": "這項交辦已到期。",
+      "unscheduled": "尚未安排自動複查。",
+      "requested": "已要求盡快複查。",
+      "updated": "已更新複查時間。",
+      "failed": "無法確認變更，請重新整理事項後再試。"
+    },
     "openResult": "開啟原始結果",
     "executionHistory": "執行歷史",
     "emptyItems": "把事情交給 Hope，它會持續跟進。",

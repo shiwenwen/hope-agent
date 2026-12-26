@@ -13049,6 +13049,25 @@
     "completionCriteria": "Kriteria selesai",
     "waitingFor": "Menunggu",
     "nextCheck": "Semakan seterusnya",
+    "answerHere": "Jawab di sini",
+    "groups": {
+      "attention": "Perlu perhatian anda",
+      "scheduled": "Semakan berjadual",
+      "active": "Sedang berjalan",
+      "finished": "Selesai"
+    },
+    "check": {
+      "now": "Semak sekarang",
+      "change": "Ubah masa",
+      "localTime": "Masa semakan (tempatan)",
+      "window": "Pilih masa akan datang sebelum {{time}}. Kuota dan tarikh akhir kekal sama.",
+      "due": "Masa semakan telah tiba. Menunggu giliran.",
+      "expired": "Tugasan ini telah tamat tempoh.",
+      "unscheduled": "Tiada semakan automatik dijadualkan.",
+      "requested": "Semakan diminta secepat mungkin.",
+      "updated": "Masa semakan dikemas kini.",
+      "failed": "Perubahan tidak dapat disahkan. Muat semula item dan cuba lagi."
+    },
     "openResult": "Buka hasil",
     "executionHistory": "Sejarah pelaksanaan",
     "emptyItems": "Serahkan kerja kepada Hope untuk susulan hingga selesai.",

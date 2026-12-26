@@ -1245,6 +1245,7 @@ pub fn run() {
             commands::personal_assistant::list_personal_assistant_updates,
             commands::personal_assistant::view_personal_assistant_update,
             commands::personal_assistant::stop_personal_assistant_item,
+            commands::personal_assistant::reschedule_personal_assistant_check,
             commands::personal_assistant::continue_personal_assistant_item,
             commands::personal_assistant::cancel_personal_assistant_request,
             commands::personal_assistant::personal_assistant_inbox,

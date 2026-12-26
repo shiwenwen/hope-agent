@@ -5,6 +5,8 @@ import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { IconTip } from "@/components/ui/tooltip"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import type { AssistantQuestionOutlet } from "./useAssistantQuestionPortal"
+import { AssistantItemList } from "./AssistantItemList"
 import { requestNeedsResponse } from "./usePersonalAssistant"
 import type {
   AssistantRequest,
@@ -14,11 +16,13 @@ import type {
 
 export function PersonalAssistantPanel({
   state,
+  questionOutlet,
   onOpenRequest,
   onOpenGoal,
   onClose,
 }: {
   state: PersonalAssistantState
+  questionOutlet?: AssistantQuestionOutlet
   onOpenRequest: (request: AssistantRequest) => Promise<void>
   onOpenGoal: (watch: AssistantWatch) => Promise<void>
   onClose?: () => void
@@ -82,103 +86,13 @@ export function PersonalAssistantPanel({
           {!state.error && !state.loading && state.items.length === 0 && (
             <p className="text-sm text-muted-foreground">{t("personalAssistant.emptyItems")}</p>
           )}
-          {state.items.map((item) => (
-            <article key={item.id} className="rounded-md bg-muted/40 px-3 py-2 text-sm">
-              <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 break-words">{item.instruction}</p>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {t(`personalAssistant.itemState.${item.state}`)}
-                </span>
-              </div>
-              {item.completionCriteria && (
-                <dl className="mt-2">
-                  <dt className="text-xs font-medium text-muted-foreground">
-                    {t("personalAssistant.completionCriteria")}
-                  </dt>
-                  <dd className="whitespace-pre-wrap break-words">{item.completionCriteria}</dd>
-                </dl>
-              )}
-              {item.waitingFor ? (
-                <dl aria-live="polite" className="mt-2">
-                  <dt className="text-xs font-medium text-muted-foreground">
-                    {t("personalAssistant.waitingFor")}
-                  </dt>
-                  <dd className="whitespace-pre-wrap break-words">{item.waitingFor}</dd>
-                </dl>
-              ) : (
-                item.reason && (
-                  <p role="status" className="mt-1 text-xs text-muted-foreground">
-                    {t(`personalAssistant.itemReason.${item.reason}`, {
-                      defaultValue: t("personalAssistant.updates.waiting"),
-                    })}
-                  </p>
-                )
-              )}
-              {item.nextCheck && (
-                <dl className="mt-2">
-                  <dt className="text-xs font-medium text-muted-foreground">
-                    {t("personalAssistant.nextCheck")}
-                  </dt>
-                  <dd>
-                    <time dateTime={new Date(item.nextCheck.dueAt * 1000).toISOString()}>
-                      {new Date(item.nextCheck.dueAt * 1000).toLocaleString()}
-                    </time>
-                    <p className="whitespace-pre-wrap break-words">{item.nextCheck.instruction}</p>
-                  </dd>
-                </dl>
-              )}
-              <details className="mt-2 text-xs text-muted-foreground">
-                <summary className="cursor-pointer">
-                  {t("personalAssistant.executionDetails")}
-                </summary>
-                <p>
-                  {t("personalAssistant.itemUsage", {
-                    turns: item.turnsUsed,
-                    tools: item.toolsUsed,
-                    seconds: item.activeSeconds,
-                  })}
-                </p>
-                <p>
-                  {t("personalAssistant.itemExpiry", {
-                    time: new Date(item.expiresAt * 1000).toLocaleString(),
-                  })}
-                </p>
-              </details>
-              <div className="mt-1 flex gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={pending !== null}
-                  onClick={() => {
-                    const request = state.requests.find((request) => request.id === item.requestId)
-                    if (request) void act(item.id, () => onOpenRequest(request))
-                  }}
-                >
-                  {t("personalAssistant.source")}
-                </Button>
-                {item.state === "waiting" && item.reason !== "needs_input" && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending !== null}
-                    onClick={() => void act(item.id, () => state.itemAction("continue", item.id))}
-                  >
-                    {t("personalAssistant.continueItem")}
-                  </Button>
-                )}
-                {(item.state === "open" || item.state === "waiting") && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending !== null}
-                    onClick={() => void act(item.id, () => state.itemAction("stop", item.id))}
-                  >
-                    {t("personalAssistant.stop")}
-                  </Button>
-                )}
-              </div>
-            </article>
-          ))}
+          <AssistantItemList
+            state={state}
+            questionOutlet={questionOutlet}
+            onOpenRequest={onOpenRequest}
+            disabled={pending !== null}
+            act={act}
+          />
         </TabsContent>
         <TabsContent value="history" className="min-h-0 flex-1 space-y-2 overflow-y-auto">
           {!state.error && !state.loading && state.requests.length === 0 && (

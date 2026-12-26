@@ -13049,6 +13049,25 @@
     "completionCriteria": "Completion criteria",
     "waitingFor": "Waiting for",
     "nextCheck": "Next check",
+    "answerHere": "Answer here",
+    "groups": {
+      "attention": "Needs your attention",
+      "scheduled": "Scheduled checks",
+      "active": "In progress",
+      "finished": "Finished"
+    },
+    "check": {
+      "now": "Check now",
+      "change": "Change time",
+      "localTime": "Check time (local)",
+      "window": "Choose a future time before {{time}}. The allowance and deadline stay the same.",
+      "due": "Check due. Waiting for the scheduler.",
+      "expired": "This assignment has expired.",
+      "unscheduled": "No automatic check scheduled.",
+      "requested": "Requested a check as soon as possible.",
+      "updated": "Check time updated.",
+      "failed": "Couldn’t confirm the change. Refresh the item and try again."
+    },
     "openResult": "Open result",
     "executionHistory": "Execution history",
     "emptyItems": "Tell Hope what you need; it will follow the work through.",

@@ -1,5 +1,5 @@
 use anyhow::{anyhow, bail, Result};
-use rusqlite::{params, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
 use super::{emit_inbox_changed, execution_item, validate_item, AssistantError};
@@ -208,4 +208,46 @@ pub(crate) fn answer_with_conn(
     )?;
 
     Ok(())
+}
+
+/// Only the unresolved question bound to this item's current execution can
+/// appear on its owner card. The answer still uses the durable ask-user path.
+pub(super) fn pending_for_owner(
+    conn: &Connection,
+    item_id: &str,
+    revision: i64,
+) -> Result<Option<AskUserQuestionGroup>> {
+    let row: Option<(String, String, String, String)> = conn.query_row(
+        "SELECT q.request_id,q.payload,q.session_id,iq.execution_id
+         FROM assistant_item_questions iq
+         JOIN assistant_items i ON i.id=iq.item_id AND i.revision=iq.item_revision
+         JOIN personal_assistant_requests r ON r.id=i.request_id
+         JOIN ask_user_questions q ON q.request_id=iq.question_id AND q.session_id=r.home_session_id
+         WHERE i.id=?1 AND i.revision=?2 AND i.state='waiting' AND i.reason='needs_input'
+         AND iq.answer_json IS NULL AND q.status='pending' AND (q.timeout_at IS NULL OR q.timeout_at>?3)
+         LIMIT 1",
+        params![item_id,revision,chrono::Utc::now().timestamp()],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    ).optional()?;
+    let Some((request_id, payload, home, execution_id)) = row else {
+        return Ok(None);
+    };
+    let Ok(group) = serde_json::from_str::<AskUserQuestionGroup>(&payload) else {
+        return Ok(None);
+    };
+    let target = AssistantAnswerTarget {
+        item_id: item_id.to_string(),
+        item_revision: revision,
+        execution_id,
+    };
+    let bound = group.owner_response.as_ref().is_some_and(|owner| {
+        owner.action == "assistant_item_answer" && owner.assistant_item.as_ref() == Some(&target)
+    });
+    Ok((bound
+        && group.request_id == request_id
+        && group.session_id == home
+        && group.source.as_deref() == Some("personal_assistant")
+        && group.questions.len() == 1
+        && group.questions[0].question_id == "decision")
+        .then_some(group))
 }

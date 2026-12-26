@@ -6,6 +6,7 @@ import {
   useAssistantResearch,
   researchActivityKey,
 } from "@/components/personal-assistant/useAssistantResearch"
+import { useAssistantQuestionPortal } from "@/components/personal-assistant/useAssistantQuestionPortal"
 import { PersonalAssistantPanel } from "@/components/personal-assistant/PersonalAssistantPanel"
 import { PersonalAssistantHeader } from "@/components/personal-assistant/PersonalAssistantHeader"
 import { PersonalAssistantSettings } from "@/components/personal-assistant/PersonalAssistantSettings"
@@ -13,7 +14,7 @@ import { PersonalAssistantWelcome } from "@/components/personal-assistant/Person
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import {
   usePersonalAssistant,
-  requestNeedsResponse,
+  assistantAttentionCounts,
   type AssistantRequest,
   type AssistantWatch,
   type AssistantProfile,
@@ -977,20 +978,12 @@ export default function ChatScreen({
     if (currentSessionMeta && !isPersonalAssistant)
       previousRegularSessionRef.current = currentSessionMeta.id
   }, [currentSessionMeta, isPersonalAssistant, onAssistantStateChange])
+  const assistantAttention = assistantAttentionCounts(assistant)
   useEffect(() => {
     onAssistantAttentionChange?.(
-      assistant.updates.filter((update) => !update.viewedAt).length +
-        research.findings.filter((finding) => !finding.viewedAt).length +
-        assistant.watches.filter((watch) => watch.needsAttention).length +
-        assistant.requests.filter(requestNeedsResponse).length,
+      assistantAttention.total + research.findings.filter((finding) => !finding.viewedAt).length,
     )
-  }, [
-    assistant.watches,
-    assistant.requests,
-    assistant.updates,
-    research.findings,
-    onAssistantAttentionChange,
-  ])
+  }, [assistantAttention.total, research.findings, onAssistantAttentionChange])
   const [sideChats, setSideChats] = useState<SessionMeta[]>([])
   const [sideChatStateSourceId, setSideChatStateSourceId] = useState<string | null>(null)
   const [activeSideChatId, setActiveSideChatId] = useState<string | null>(null)
@@ -2675,6 +2668,9 @@ export default function ChatScreen({
 
   // ── Plan Mode Hook ─────────────────────────────────────────
   const planMode = usePlanMode(session.currentSessionId, planModeState, setPlanModeState)
+  const assistantQuestion = useAssistantQuestionPortal(
+    isPersonalAssistant ? planMode.pendingQuestionGroup : null,
+  )
   const taskProgressSnapshot = useTaskProgressSnapshot(session.currentSessionId, session.messages)
   // Context-window fullness for the input-dock bottom bar. Derived from the
   // active model's window + the latest assistant usage (shared helper, same
@@ -5334,10 +5330,7 @@ export default function ChatScreen({
           {isPersonalAssistant ? (
             <PersonalAssistantHeader
               profile={assistant.profile}
-              attentionCount={
-                assistant.watches.filter((watch) => watch.needsAttention).length +
-                assistant.requests.filter(requestNeedsResponse).length
-              }
+              attentionCount={assistantAttention.actionable}
               itemsOpen={
                 assistantWide ? assistantItemsExpanded && !workbenchOpen : assistantItemsMobileOpen
               }
@@ -5467,6 +5460,7 @@ export default function ChatScreen({
                   state={assistant}
                   onOpenRequest={openAssistantRequest}
                   onOpenGoal={openAssistantGoal}
+                  questionOutlet={assistantQuestion.outlet}
                   onClose={() => setAssistantItemsMobileOpen(false)}
                 />
               </DialogContent>
@@ -5594,7 +5588,9 @@ export default function ChatScreen({
                   pendingScrollIntent={session.pendingScrollIntent}
                   onScrollTargetHandled={session.clearPendingScrollIntent}
                   pendingQuestionGroup={planMode.pendingQuestionGroup}
+                  pendingQuestionTarget={assistantQuestion.target}
                   onQuestionSubmitted={() => {
+                    if (isPersonalAssistant) void assistant.refresh()
                     planMode.setPendingQuestionGroup(null)
                     void planMode.refreshPendingQuestion()
                   }}
@@ -5976,6 +5972,7 @@ export default function ChatScreen({
                   state={assistant}
                   onOpenRequest={openAssistantRequest}
                   onOpenGoal={openAssistantGoal}
+                  questionOutlet={assistantQuestion.outlet}
                   onClose={() => setAssistantItemsExpanded(false)}
                 />
               </aside>

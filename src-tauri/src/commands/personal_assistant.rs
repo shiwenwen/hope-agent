@@ -165,6 +165,18 @@ pub async fn stop_personal_assistant_item(
         .map_err(Into::into)
 }
 #[tauri::command]
+pub async fn reschedule_personal_assistant_check(
+    id: String,
+    change: ha_core::personal_assistant::items::AssistantCheckChange,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<(), CmdError> {
+    state
+        .session_db
+        .run(move |db| db.reschedule_assistant_check(&id, change))
+        .await
+        .map_err(Into::into)
+}
+#[tauri::command]
 pub async fn continue_personal_assistant_item(
     id: String,
     state: tauri::State<'_, crate::AppState>,

@@ -1008,6 +1008,14 @@ impl SessionDB {
             .list_assistant_items()?
             .into_iter()
             .take(32)
+            .map(|mut item| {
+                // The model can read the plan, but owner controls stay in the UI.
+                item.pending_question = None;
+                if let Some(check) = &mut item.next_check {
+                    check.check_version = None;
+                }
+                item
+            })
             .collect::<Vec<_>>();
         let updates = self
             .list_assistant_updates()?
