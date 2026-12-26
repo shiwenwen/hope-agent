@@ -7,7 +7,6 @@ import { usePersonalAssistantIdentity } from "@/components/personal-assistant/us
 import { parsePayload, isTauriMode } from "@/lib/transport"
 import { logger } from "@/lib/logger"
 import { MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH } from "@/lib/mainWindowSize"
-import { isMacDesktop } from "@/lib/platform"
 import { initLanguageFromConfig, listenLanguageConfigChange } from "@/i18n/i18n"
 import { initThemeFromConfig, listenThemeConfigChange } from "@/hooks/useTheme"
 import { initFocusTracking, listenNotificationConfigChange, notify } from "@/lib/notifications"
@@ -1182,10 +1181,7 @@ export default function App() {
     <ErrorBoundary>
       <TooltipProvider>
         <LightboxProvider>
-          <div
-            className="flex h-screen flex-col overflow-hidden bg-surface-sidebar"
-            data-main-window-overlay={isMacDesktop() ? "" : undefined}
-          >
+          <div className="flex h-screen flex-col overflow-hidden bg-surface-sidebar">
             <StarrySky />
             <Toaster />
             <DangerousModeBanner />

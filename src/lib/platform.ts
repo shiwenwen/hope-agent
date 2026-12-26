@@ -4,8 +4,13 @@ export function isMacPlatform(): boolean {
   return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
 }
 
-export function isMacDesktop(): boolean {
-  return isTauriMode() && isMacPlatform()
+/** The main window and detached knowledge/design spaces draw under the native title bar. */
+export function usesMacOverlayTitleBar(windowType: string | null): boolean {
+  return (
+    isTauriMode() &&
+    isMacPlatform() &&
+    (!windowType || windowType === "main" || windowType === "space")
+  )
 }
 
 /**

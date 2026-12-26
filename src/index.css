@@ -46,7 +46,7 @@
   --color-user-bubble: rgb(243 243 244);
 }
 
-[data-main-window-overlay] {
+[data-macos-overlay] {
   --main-window-controls-width: 88px;
   --main-window-controls-height: 2.5rem;
   --main-window-toolbar-start: calc(
