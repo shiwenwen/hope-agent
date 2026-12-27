@@ -267,6 +267,7 @@ impl ToolDefinition {
                 "dock",
                 "spaces",
                 "windows",
+                "background",
                 "act",
                 "menu",
                 "clipboard",
@@ -305,7 +306,7 @@ impl ToolDefinition {
                 properties.insert((*field).to_string(), schema.clone());
             }
         }
-        let required = augmented
+        let mut required = augmented
             .get("required")
             .and_then(Value::as_array)
             .map(|items| {
@@ -317,6 +318,14 @@ impl ToolDefinition {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        if self.name == crate::tool_defs::TOOL_MAC_CONTROL && action == "background" {
+            properties.insert("op".into(), json!({
+                "type": "string",
+                "enum": ["inspect", "set_value"],
+                "description": "First inspect in the background. For set_value supply one returned fieldId and a non-blank replacement value. Never retry an unverified edit."
+            }));
+            required.extend(["op", "bundleId", "windowTitle"].map(Value::from));
+        }
         let parameters = json!({
             "type": "object",
             "properties": properties,
@@ -572,8 +581,18 @@ fn variant_fields(tool: &str, action: &str) -> Option<&'static [&'static str]> {
         (crate::tool_defs::TOOL_MAC_CONTROL, "spaces") => {
             Some(&["op", "spaceId", "spaceIndex", "direction", "windowId"])
         }
-        (crate::tool_defs::TOOL_MAC_CONTROL, "windows") => {
-            Some(&["op", "windowScope", "windowId", "x", "y", "width", "height"])
+        (crate::tool_defs::TOOL_MAC_CONTROL, "windows") => Some(&[
+            "op",
+            "windowScope",
+            "windowId",
+            "target",
+            "x",
+            "y",
+            "width",
+            "height",
+        ]),
+        (crate::tool_defs::TOOL_MAC_CONTROL, "background") => {
+            Some(&["op", "bundleId", "windowTitle", "fieldId", "value"])
         }
         (crate::tool_defs::TOOL_MAC_CONTROL, "act") => Some(&[
             "op",

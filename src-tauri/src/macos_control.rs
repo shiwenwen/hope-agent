@@ -7,6 +7,8 @@
 
 #[cfg(target_os = "macos")]
 mod imp {
+    mod background;
+
     use std::collections::{BTreeMap, BTreeSet};
     use std::ffi::{CStr, CString};
     use std::fs;
@@ -139,6 +141,13 @@ mod imp {
             tokio::task::spawn_blocking(move || handle_act(request))
                 .await
                 .map_err(|e| format!("macOS act worker failed: {e}"))?
+        }
+
+        async fn background(
+            &self,
+            call: ha_mac::background::Call,
+        ) -> Result<ha_mac::background::Outcome, String> {
+            background::execute(call).await
         }
 
         async fn menu(
@@ -292,6 +301,12 @@ mod imp {
     unsafe extern "C" {
         fn AXUIElementCreateSystemWide() -> AXUIElementRef;
         fn AXUIElementCreateApplication(pid: i32) -> AXUIElementRef;
+        fn AXUIElementGetTypeID() -> CFTypeID;
+        fn AXUIElementIsAttributeSettable(
+            element: AXUIElementRef,
+            attribute: CFStringRef,
+            settable: *mut Boolean,
+        ) -> AXError;
         fn AXUIElementCopyAttributeValue(
             element: AXUIElementRef,
             attribute: CFStringRef,
