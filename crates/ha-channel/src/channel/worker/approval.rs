@@ -1389,6 +1389,8 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
     let mut rx = bus.subscribe();
 
     tokio::spawn(async move {
+        use super::receipts::{Prompts, Resolution};
+        let mut prompts = Prompts::new();
         loop {
             let event = match rx.recv().await {
                 Ok(ev) => ev,
@@ -1409,12 +1411,26 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
             match event.name.as_str() {
                 "approval_required" => {} // fall through to dispatch below
                 "approval_timed_out" => {
-                    handle_timeout_event(
-                        event.payload.clone(),
-                        channel_db.clone(),
-                        registry.clone(),
-                    )
-                    .await;
+                    if let Ok(timeout) =
+                        serde_json::from_value::<ApprovalTimedOut>(event.payload.clone())
+                    {
+                        if let Some(session) = timeout.session_id {
+                            let body = approval_timeout_notice(
+                                ha_core::i18n::current_ui_locale(),
+                                id_tag(&timeout.request_id),
+                                timeout.timeout_secs,
+                                timeout.timeout_action,
+                            );
+                            prompts.finish(
+                                &timeout.request_id,
+                                &session,
+                                Resolution::Timeout,
+                                body,
+                                &channel_db,
+                                &registry,
+                            );
+                        }
+                    }
                     continue;
                 }
                 // G4 (SURFACE-2): an approval resolved on ANY surface (GUI / HTTP /
@@ -1426,6 +1442,41 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                         event.payload.get("requestId").and_then(|v| v.as_str())
                     {
                         drop_pending_by_request_id(request_id).await;
+                        let Some(session) = event.payload["sessionId"].as_str() else {
+                            continue;
+                        };
+                        let source = event.payload["source"].as_str();
+                        let resolution = match source {
+                            // The dedicated timeout event owns its receipt,
+                            // regardless of which event arrives first.
+                            Some("timeout_deny" | "timeout_proceed") => continue,
+                            Some("session_deleted" | "eviction") => {
+                                prompts.discard(request_id);
+                                continue;
+                            }
+                            Some("im") => Resolution::Button,
+                            _ => Resolution::Other,
+                        };
+                        let locale = ha_core::i18n::current_ui_locale();
+                        let label = match event.payload["decision"].as_str() {
+                            Some("deny")
+                                if matches!(source, Some("user_stop" | "job_cancelled")) =>
+                            {
+                                super::receipts::cancelled(locale)
+                            }
+                            Some("allow_once") => approval_callback_allowed_once(locale),
+                            Some("allow_always") => approval_callback_allowed_always(locale),
+                            Some("deny") => approval_callback_denied(locale),
+                            _ => continue,
+                        };
+                        prompts.finish(
+                            request_id,
+                            session,
+                            resolution,
+                            format!("{label} · #{}", id_tag(request_id)),
+                            &channel_db,
+                            &registry,
+                        );
                     }
                     continue;
                 }
@@ -1530,9 +1581,10 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
             // Send the approval prompt to the IM channel
             let payload = if supports_buttons {
                 ReplyPayload {
-                    text: Some(format_approval_text(
-                        &request.command,
-                        request.reason.as_ref(),
+                    text: Some(format!(
+                        "{}\n\n#{}",
+                        format_approval_text(&request.command, request.reason.as_ref()),
+                        id_tag(&request.request_id),
                     )),
                     buttons,
                     thread_id: conversation.thread_id.clone(),
@@ -1594,7 +1646,14 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                 .send_reply(&account_config, &conversation.chat_id, &payload)
                 .await
             {
-                Ok(result) if result.success => {}
+                Ok(result) if result.success => {
+                    prompts.record(
+                        &request.request_id,
+                        attach_identity,
+                        result.message_id,
+                        supports_buttons,
+                    );
+                }
                 Ok(result) => {
                     drop_pending_by_request_id(&request.request_id).await;
                     app_warn!(
@@ -1643,75 +1702,6 @@ struct ApprovalTimedOut {
     /// missing → assume default `Deny`.
     #[serde(default)]
     timeout_action: ha_core::config::ApprovalTimeoutAction,
-}
-
-/// Tell the IM user the approval prompt expired. Best-effort — if the
-/// channel is offline we just log; the tool-side timeout (deny / proceed
-/// per config) has already taken effect, and the IM-side `TEXT_PENDING`
-/// entry has already been cleared by the tools side calling
-/// [`drop_pending_by_request_id`].
-async fn handle_timeout_event(
-    payload: serde_json::Value,
-    channel_db: Arc<ChannelDB>,
-    registry: Arc<ChannelRegistry>,
-) {
-    let event: ApprovalTimedOut = match serde_json::from_value(payload) {
-        Ok(e) => e,
-        Err(err) => {
-            app_warn!(
-                "channel",
-                "approval",
-                "Failed to parse approval_timed_out payload: {}",
-                err
-            );
-            return;
-        }
-    };
-    let Some(session_id) = event.session_id else {
-        return;
-    };
-
-    let conversation = match channel_db.get_conversation_by_session(&session_id) {
-        Ok(Some(c)) => c,
-        Ok(None) => return, // not an IM session — desktop handles its own UI
-        Err(e) => {
-            app_warn!(
-                "channel",
-                "approval",
-                "Timeout lookup failed for session {}: {}",
-                session_id,
-                e
-            );
-            return;
-        }
-    };
-
-    let store = ha_core::config::cached_config();
-    let locale = ha_core::i18n::effective_ui_locale(&store);
-    let account_config = match store.channels.find_account(&conversation.account_id) {
-        Some(c) => c.clone(),
-        None => return,
-    };
-
-    let tag = id_tag(&event.request_id);
-    let timeout_secs = event.timeout_secs;
-    let body = approval_timeout_notice(locale, tag, timeout_secs, event.timeout_action);
-    let payload = ReplyPayload {
-        text: Some(body),
-        thread_id: conversation.thread_id.clone(),
-        ..ReplyPayload::text("")
-    };
-    if let Err(e) = registry
-        .send_reply(&account_config, &conversation.chat_id, &payload)
-        .await
-    {
-        app_warn!(
-            "channel",
-            "approval",
-            "Failed to send approval-timeout notice: {}",
-            e
-        );
-    }
 }
 
 fn approval_timeout_notice(

@@ -353,6 +353,8 @@
     "whatsappHint": "WhatsApp ブリッジサービスの実行が必要です。HTTP API URL を指定してください。",
     "autoTranscribeVoice": "音声メッセージを自動文字起こし",
     "autoTranscribeVoiceHint": "受信した音声 / オーディオを STT サブシステムで文字起こし。1 件ごとに STT API クォータを消費します。",
+    "taskManagers": "タスク管理者",
+    "taskManagersHint": "個別チャットで /tasks を送って送信者 ID を確認します。信頼できる人だけを追加してください。このチャットのタスクと結果の要約を閲覧でき、全配信先の時刻変更、一時停止、再開が可能です。空欄で無効になります。",
     "kbAccessOptIn": "ナレッジベースへのアクセス",
     "kbAccessOptInHint": "このチャネルから、紐付けたナレッジスペースの読み書きを許可します。既定はオフです。グループチャットでは、チャット内で /kb on を実行して個別に確認してください。",
     "removeWithCronTitle": "アカウントを削除しますか？",

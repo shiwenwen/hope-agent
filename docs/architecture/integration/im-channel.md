@@ -649,6 +649,8 @@ flowchart LR
 | 命令 | 行为 | IM 侧特性 |
 |---|---|---|
 | `/sessions` | session picker（过滤 cron / subagent / incognito） | 支持按钮的渠道弹 inline buttons |
+| `/model` · `/model page N` | 从生效模型所在页开始，每页 6 项 | 支持首尾跳转，文字短码与按钮按当前会话和模型精确匹配 |
+| `/tasks` | 工作机器人私聊中的定时任务管理 | 限微信、飞书、Telegram，按账号授权发送者 |
 | `/session [<id>\|exit]` | 无参显示 session info；`<id>` attach；`exit` detach | attach 会踢掉旧 chat 并发驱逐通知 |
 | `/projects` · `/project <name>` | 列项目 / 模糊匹配切项目 | IM 侧 `/project` 是 AssignProject，不建新 session |
 | `/handover <ch:acc:chat[:thread]>` | GUI 把当前 session 推到 IM chat | IM 侧禁用（等价操作是 `/session <id>`） |
@@ -677,6 +679,12 @@ flowchart LR
 文字审批、问答与待处理提示在账号和发送人准入之后处理。获准用户回复已发出的问题时无需重新提及机器人。飞书与 Telegram 的问答、审批按钮取平台回调中的实际操作者（`operator.open_id` 或 `CallbackQuery.from.id`），从已经核实的会话绑定读取聊天类型，沿用当前账号的 `check_access`。飞书按具体群、通配群的优先顺序检查群启用状态和允许的发送人。Telegram 保留话题级限制。缺少操作人、绑定或已停用的账号无法提交，未获准的点击不清除原问题或审批。
 
 飞书与 Telegram 的命令按钮按 `inbound_tx` 接收结果回执。进入分发队列并不保证命令执行成功。问答、审批回调沿用准确的会话绑定与来源检查，通过 `CallbackFeedback` 区分未完成和已提交。严格审批与无痕请求隐藏「总是允许」，按钮回调也会重新核对核心授权约束。已失效的点击只返回简短提示，不回显请求参数，不改写原消息。
+
+`worker/menu.rs` 只允许编辑本进程向同一账号、聊天、话题、会话和发送者发过的菜单，回调必须匹配原消息 ID 和该页提供的操作。视图缓存上限 512 条。飞书使用共享卡片 `update_multi=true` 与 `PATCH /im/v1/messages/{message_id}`，Telegram 使用 `editMessageText` 更新键盘。明确拒绝可退回新消息，限流、超时和结果不明不重复投递。微信直接呈现可复制指令。
+
+`worker/receipts.rs` 独立于待处理输入表，每类最多保留 1024 条成功投递的问答或审批消息标识。终态按请求与会话消费一次，原生按钮已回执时跳过。发送前核对原绑定行和账号启用状态，换绑后不追发。重启丢失内存回执不补发。回执不含答案、文件或命令正文。
+
+`worker/tasks/` 先检查私聊访问策略，再精确匹配账号 `settings.taskManagerIds`。所有者通过账号编辑器提交，未编辑时保留最新名单，发生并发修改时拒绝旧名单。仅处理当前私聊投递目标或当前会话的普通任务，排除无痕会话、托管循环和其他会话。确认前后复核绑定及任务版本。见 [定时任务](../infra/cron.md)。
 
 ### Attach catch-up：接管即刻看到上一轮
 

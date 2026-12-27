@@ -347,6 +347,9 @@ pub const SETTINGS_KEY_KB_ACCESS_OPT_IN: &str = "kbAccessOptIn";
 /// the account dialog).
 pub const SETTINGS_KEY_KB_ACCESS_CHATS: &str = "kbAccessChats";
 
+/// Owner-managed array of exact platform sender ids. No implicit managers.
+pub const SETTINGS_KEY_TASK_MANAGER_IDS: &str = "taskManagerIds";
+
 impl ChannelAccountConfig {
     pub fn discord_file_requests_enabled(&self) -> bool {
         self.settings

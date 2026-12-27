@@ -5786,10 +5786,11 @@ impl SessionDB {
             .conn
             .lock()
             .map_err(|e| anyhow::anyhow!("Lock error: {}", e))?;
-        conn.execute(
+        let changed = conn.execute(
             "UPDATE sessions SET provider_id = ?1, provider_name = ?2, model_id = ?3, runtime_defaults_initialized = 1 WHERE id = ?4",
             params![provider_id, provider_name, model_id, session_id],
         )?;
+        anyhow::ensure!(changed == 1, "Session no longer exists");
         Ok(())
     }
 

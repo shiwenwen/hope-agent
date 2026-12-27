@@ -781,11 +781,13 @@ async fn handle_inbound_message_inner(
     // the literal "/stop" as its answer and leave the turn running.
     let is_stop_command = !is_queued_replay && is_stop_command(msg.text.as_deref());
 
+    // Menu commands must never answer a pending free-text question.
+    // Read only the canonical text field (never a media caption or replay).
+    let is_menu = !is_queued_replay && super::menu::is_control(msg.text.as_deref());
+    let can_answer = !is_queued_replay && !is_stop_command && !is_menu;
+
     // Check if this message is a text-reply to a pending approval prompt
-    if !is_queued_replay
-        && !is_stop_command
-        && super::approval::try_handle_approval_reply(&msg).await
-    {
+    if can_answer && super::approval::try_handle_approval_reply(&msg).await {
         app_info!(
             "channel",
             "worker",
@@ -798,15 +800,12 @@ async fn handle_inbound_message_inner(
     // Not an approval reply, but a text-mode approval is still pending in
     // this chat — nudge the user once per minute so they don't accidentally
     // start a side conversation while the prompt is still open.
-    if !is_queued_replay && !is_stop_command {
+    if can_answer {
         super::approval::maybe_send_pending_hint(&msg, registry).await;
     }
 
     // Check if this message is a text-reply to a pending ask_user_question
-    if !is_queued_replay
-        && !is_stop_command
-        && super::ask_user::try_handle_ask_user_reply(&msg).await
-    {
+    if can_answer && super::ask_user::try_handle_ask_user_reply(&msg).await {
         app_info!(
             "channel",
             "worker",
@@ -984,11 +983,7 @@ async fn handle_inbound_message_inner(
     // stale by the time they are replayed.
     let carries_media =
         !msg.media.is_empty() || crate::channel::inbound_media_common::has_pending_refs(&msg);
-    if !is_queued_replay
-        && !is_stop_command
-        && carries_media
-        && super::ask_user::has_pending_file_request(&msg).await
-    {
+    if can_answer && carries_media && super::ask_user::has_pending_file_request(&msg).await {
         if let Err(error) = plugin.materialize_pending_media(&account, &mut msg).await {
             app_warn!(
                 "channel",
@@ -1060,22 +1055,52 @@ async fn handle_inbound_message_inner(
         // no-arg text response instead of the (un-tappable) `Select an
         // option for /xxx:` shortcut.
         let supports_buttons = plugin.supports_reply_buttons(&account.id, &msg.chat_id);
-        let slash_dispatch = dispatch_slash_for_channel(
-            channel_db,
-            &plugin,
-            &account,
-            &channel_id_str,
-            &msg.account_id,
-            &msg.chat_id,
-            msg.thread_id.as_deref(),
-            &msg.chat_type,
-            &session_id,
-            &agent_id,
-            &user_text,
-            &msg.sender_id,
-            msg.sender_tenant_id.as_deref(),
-            supports_buttons,
-        );
+        use super::menu::{self, Action};
+        let action = if is_menu {
+            menu::action(&msg, &session_id)
+        } else {
+            Action::Send
+        };
+        let slash_dispatch = async {
+            if matches!(action, Action::Expired) {
+                let reopen = if user_text.starts_with("/tasks") {
+                    "/tasks"
+                } else {
+                    "/model"
+                };
+                return Ok(menu::Menu::new(format!("{} {reopen}", menu::refresh()), false).reply());
+            }
+            if let Ok((name, args)) = ha_core::slash_defs::parser::parse(&user_text) {
+                if name == "tasks" {
+                    return Ok(super::tasks::handle(
+                        &msg,
+                        &plugin,
+                        &account,
+                        &session_id,
+                        &args,
+                        supports_buttons,
+                    )
+                    .await);
+                }
+            }
+            dispatch_slash_for_channel(
+                channel_db,
+                &plugin,
+                &account,
+                &channel_id_str,
+                &msg.account_id,
+                &msg.chat_id,
+                msg.thread_id.as_deref(),
+                &msg.chat_type,
+                &session_id,
+                &agent_id,
+                &user_text,
+                &msg.sender_id,
+                msg.sender_tenant_id.as_deref(),
+                supports_buttons,
+            )
+            .await
+        };
         tokio::pin!(slash_dispatch);
         let slash_outcome = tokio::select! {
             biased;
@@ -1099,7 +1124,8 @@ async fn handle_inbound_message_inner(
                     buttons.clear();
                 }
                 let effective_sid = new_session_id.as_deref().unwrap_or(&session_id);
-                if new_session_id.is_none() {
+                // Never write task summaries or one-use controls into history.
+                if new_session_id.is_none() && !menu::private_view(&user_text) {
                     let history_db = session_db.clone();
                     let history_sid = effective_sid.to_string();
                     let history_command = user_text.clone();
@@ -1146,7 +1172,53 @@ async fn handle_inbound_message_inner(
                     recipient_user_id: Some(&msg.sender_id),
                     recipient_tenant_id: msg.sender_tenant_id.as_deref(),
                 };
-                let delivery = send_text_chunks(&plugin, &slash_target, &content, None, &buttons);
+                if matches!(action, Action::Edit) {
+                    let edit = plugin.update_interaction(
+                        &account.id,
+                        &msg.chat_id,
+                        &msg.message_id,
+                        &content,
+                        &buttons,
+                    );
+                    let result = tokio::select! {
+                        biased;
+                        _ = wait_for_channel_cancel(cancel.as_ref()) => return Ok(()),
+                        result = tokio::time::timeout(CONTROL_DELIVERY_TIMEOUT, edit) => result,
+                    };
+                    match result {
+                        Ok(Ok(())) => {
+                            menu::remember(&msg, effective_sid, Some(&msg.message_id), &buttons);
+                            emit_channel_update(effective_sid);
+                            return Ok(());
+                        }
+                        Ok(Err(error)) if menu::safe_fallback(&error) => {}
+                        _ => {
+                            app_warn!(
+                                "channel",
+                                "worker",
+                                "Menu update unconfirmed; suppressed duplicate send"
+                            );
+                            return Ok(());
+                        }
+                    }
+                }
+                let delivery = async {
+                    let mut sent_id = None;
+                    let report = send_text_chunks_tracked(
+                        &plugin,
+                        &slash_target,
+                        &content,
+                        None,
+                        &buttons,
+                        None,
+                        &mut sent_id,
+                    )
+                    .await;
+                    if is_menu && report.is_success() {
+                        menu::remember(&msg, effective_sid, sent_id.as_deref(), &buttons);
+                    }
+                    report
+                };
                 tokio::pin!(delivery);
                 tokio::select! {
                     biased;
@@ -2370,6 +2442,30 @@ pub(crate) async fn send_text_chunks_with_guard(
     buttons: &[Vec<InlineButton>],
     provider_guard: Option<&ProviderMutationGuard>,
 ) -> DeliveryReport {
+    send_text_chunks_tracked(
+        plugin,
+        target,
+        response,
+        preview,
+        buttons,
+        provider_guard,
+        &mut None,
+    )
+    .await
+}
+
+/// Only the last chunk carries interaction controls. Its provider-issued
+/// message id is the sole target eligible for a later in-place update.
+pub(super) async fn send_text_chunks_tracked(
+    plugin: &Arc<dyn ChannelPlugin>,
+    target: &DeliveryTarget<'_>,
+    response: &str,
+    preview: Option<&PreviewHandle>,
+    buttons: &[Vec<InlineButton>],
+    provider_guard: Option<&ProviderMutationGuard>,
+    message_id: &mut Option<String>,
+) -> DeliveryReport {
+    *message_id = None;
     let mut report = DeliveryReport::default();
     if let Err(error) = plugin.validate_reply_buttons(buttons) {
         let error = ha_core::logging::redact_sensitive(&error.to_string());
@@ -2545,6 +2641,9 @@ pub(crate) async fn send_text_chunks_with_guard(
                     report.unsafe_to_continue = true;
                     break;
                 } else {
+                    if i == last_idx {
+                        *message_id = r.message_id;
+                    }
                     report.succeeded += 1;
                 }
             }

@@ -427,6 +427,9 @@ export default function CronJobDetail({
       getTransport().listen("chat:turn_queue_changed", refreshOwnSession),
       getTransport().listen("chat:turn_started", refreshOwnSession),
       getTransport().listen("cron:run_completed", refresh),
+      getTransport().listen("cron:jobs_changed", (payload) => {
+        if ((payload as { jobId?: string } | null)?.jobId === jobId) refresh()
+      }),
     ]
     return () => unlisten.forEach((stop) => stop())
     // eslint-disable-next-line react-hooks/exhaustive-deps

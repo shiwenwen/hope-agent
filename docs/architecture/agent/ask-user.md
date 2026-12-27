@@ -477,6 +477,8 @@ setPendingQuestionGroup((existing) => {
 
 IM 路径集中在 [`worker/ask_user.rs`](../../../crates/ha-channel/src/channel/worker/ask_user.rs)，镜像 `approval.rs` 的模式，二者共享统一 dispatcher。
 
+终态监听使用独立的投递回执。`ask_user:resolved` 的 `source=im_button` 仅标记实际提交成功的按钮来源，由原回调完成卡片更新。电脑、网页和文本答复走原消息终态同步。超时等候带 `usedDefaultValues` 的 `ask_user_timed_out` 事件，默认方案只供参考。投递回执不参与问答裁决。
+
 ### 按钮渠道 vs 文本兜底
 
 先用 target-aware `ChannelPlugin::supports_reply_buttons(account, chat)` 判断，再对完整 button payload 调 `validate_reply_buttons`。任一预检失败都在网络请求前回退到完整文本交互：

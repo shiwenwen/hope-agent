@@ -353,6 +353,8 @@
     "whatsappHint": "Requiere un servicio puente de WhatsApp en ejecución. Apunta a su URL de API HTTP.",
     "autoTranscribeVoice": "Transcribir mensajes de voz automáticamente",
     "autoTranscribeVoiceHint": "Transcribe el audio / voz entrante mediante el subsistema STT configurado. Cada mensaje consume cuota de la API STT.",
+    "taskManagers": "Gestores de tareas",
+    "taskManagersHint": "Envía /tasks en privado para ver tu ID. Añade solo personas de confianza. Podrán ver las tareas y los resúmenes de este chat, cambiar horarios, pausar o reanudar tareas para todos los destinatarios. Déjalo vacío para desactivar.",
     "kbAccessOptIn": "Acceso a la base de conocimiento",
     "kbAccessOptInHint": "Permite que este canal lea y escriba en los espacios de conocimiento adjuntos. Desactivado de forma predeterminada. En los chats de grupo, ejecuta además /kb on en el chat para confirmarlo.",
     "removeWithCronTitle": "¿Eliminar cuenta?",

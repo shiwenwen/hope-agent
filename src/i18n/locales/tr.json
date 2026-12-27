@@ -353,6 +353,8 @@
     "whatsappHint": "Çalışan bir WhatsApp bridge servisi gerektirir. HTTP API URL'sini gösterin.",
     "autoTranscribeVoice": "Sesli mesajları otomatik yazıya dök",
     "autoTranscribeVoiceHint": "Gelen ses / sesli mesajları yapılandırılmış STT alt sistemiyle yazıya döker. Her mesaj STT API kotanızdan tüketir.",
+    "taskManagers": "Görev yöneticileri",
+    "taskManagersHint": "Gönderen kimliğini görmek için özel sohbette /tasks gönderin. Yalnızca güvendiğiniz kişileri ekleyin. Bu sohbetin görevlerini ve özetlerini görebilir, tüm alıcılar için saatleri değiştirip görevleri duraklatabilir ve sürdürebilirler. Kapatmak için boş bırakın.",
     "kbAccessOptIn": "Bilgi tabanı erişimi",
     "kbAccessOptInHint": "Bu kanalın bağlı bilgi alanlarını okumasına ve yazmasına izin verir. Varsayılan olarak kapalıdır. Grup sohbetlerinde ayrıca sohbette /kb on komutunu çalıştırarak onaylayın.",
     "removeWithCronTitle": "Hesap silinsin mi?",

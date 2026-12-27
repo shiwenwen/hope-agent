@@ -280,6 +280,23 @@ pub async fn submit_ask_user_question_response(
     request_id: &str,
     answers: Vec<AskUserQuestionAnswer>,
 ) -> Result<()> {
+    submit_response(request_id, answers, "response").await
+}
+
+/// An IM button ACK updates the originating card itself. Identify only the
+/// successful submitter so a concurrent desktop answer still refreshes it.
+pub async fn submit_ask_user_button_response(
+    request_id: &str,
+    answers: Vec<AskUserQuestionAnswer>,
+) -> Result<()> {
+    submit_response(request_id, answers, "im_button").await
+}
+
+async fn submit_response(
+    request_id: &str,
+    answers: Vec<AskUserQuestionAnswer>,
+    source: &'static str,
+) -> Result<()> {
     let mut pending = get_pending_questions().lock().await;
     if let Some(entry) = pending.remove(request_id) {
         crate::personal_assistant::attention::signals::close_handoff_later(request_id);
@@ -299,7 +316,7 @@ pub async fn submit_ask_user_question_response(
         // A concurrent Stop can drop the receiver before IM cleanup. Dismiss
         // stale prompts on every surface without confirming a lost answer.
         if delivered {
-            emit_ask_user_resolved(request_id, &session_id, "answered", "response");
+            emit_ask_user_resolved(request_id, &session_id, "answered", source);
         } else {
             emit_ask_user_resolved(request_id, &session_id, "cancelled", "execution_cancelled");
         }
@@ -308,7 +325,7 @@ pub async fn submit_ask_user_question_response(
         Ok(())
     } else {
         drop(pending);
-        submit_owner_question_response(request_id, answers).await
+        submit_owner_question_response(request_id, answers, source).await
     }
 }
 
@@ -769,6 +786,7 @@ pub fn mark_group_answered(request_id: &str) -> Result<()> {
 async fn submit_owner_question_response(
     request_id: &str,
     answers: Vec<AskUserQuestionAnswer>,
+    source: &'static str,
 ) -> Result<()> {
     let terminal_gate = owner_terminal_gate(request_id);
     let terminal_guard = Arc::clone(&terminal_gate).lock_owned().await;
@@ -824,7 +842,7 @@ async fn submit_owner_question_response(
     forget_owner_terminal_gate(request_id);
     crate::channel_hooks::drop_ask_user_by_request_id(request_id).await;
     crate::hooks::fire_elicitation_result(&session_id, request_id, "answered");
-    emit_ask_user_resolved(request_id, &session_id, "answered", "response");
+    emit_ask_user_resolved(request_id, &session_id, "answered", source);
     crate::tools::approval::emit_pending_interactions_changed(Some(&session_id));
     Ok(())
 }

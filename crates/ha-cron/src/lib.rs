@@ -34,7 +34,7 @@ pub mod tools;
 
 /// 幂等装配：三处接线。
 ///
-/// 1. **`cron_hooks` 三槽原子注册**——kernel 反向需要的机器行为（托管
+/// 1. **`cron_hooks` 整组原子注册**——kernel 反向需要的机器行为（托管
 ///    `/loop` 起任务 / 取消在跑任务 / subagent 注入后按白名单回投）。
 /// 2. **`manage_cron` 分发条目**——schema 仍在 kernel 的
 ///    `definitions::core_tools`，此处只补 handler；漏 wire 由
@@ -72,6 +72,26 @@ pub fn wire() {
         }
         ha_core::cron_hooks::register_cron_hooks(ha_core::cron_hooks::CronHooks {
             start_scheduler,
+            preflight_remote_update: |db, sessions, job| {
+                Box::pin(async move {
+                    use cron::{CronManagedWorkspaceWritePolicy as Policy, CronPreflightRequest};
+                    let policy = if ha_core::config::cached_config()
+                        .filesystem
+                        .allow_remote_writes
+                    {
+                        Policy::Allowed
+                    } else {
+                        Policy::Denied
+                    };
+                    let request = CronPreflightRequest::Update {
+                        expected_revision: job.revision,
+                        job,
+                    };
+                    let report =
+                        cron::evaluate_cron_preflight(db, sessions, request, policy).await?;
+                    Ok(report.can_proceed)
+                })
+            },
             spawn_job_execution,
             cancel_running_job,
             deliver_injection_for_session: deliver_injection,

@@ -119,6 +119,8 @@
     },
     "channels": {
       "boundAgentHint": "このチャネルで新規作成されるセッションのデフォルト Agent。切り替えても既存セッションは移行されません — それらは /agent(デスクトップ)または /handover を使用してください。",
+      "taskManagers": "タスク管理者",
+      "taskManagersHint": "個別チャットで /tasks を送って送信者 ID を確認します。信頼できる人だけを追加してください。このチャットのタスクと結果の要約を閲覧でき、全配信先の時刻変更、一時停止、再開が可能です。空欄で無効になります。",
       "kbAccessOptIn": "ナレッジベースへのアクセス",
       "kbAccessOptInHint": "このチャネルから、紐付けたナレッジスペースの読み書きを許可します。既定はオフです。グループチャットでは、チャット内で /kb on を実行して個別に確認してください。"
     },
@@ -3116,6 +3118,8 @@
     },
     "channels": {
       "boundAgentHint": "이 채널의 새 세션 기본 Agent — 변경해도 기존 세션은 이동되지 않습니다. 이미 만든 세션은 /agent(데스크톱) 또는 /handover 를 사용하세요.",
+      "taskManagers": "작업 관리자",
+      "taskManagersHint": "개인 대화에서 /tasks를 보내 발신자 ID를 확인하세요. 신뢰하는 사용자만 추가하세요. 이 대화의 작업과 결과 요약을 보고 모든 수신자에게 적용되는 시간 변경, 일시 중지, 재개를 할 수 있습니다. 비우면 해제됩니다.",
       "kbAccessOptIn": "지식 베이스 접근",
       "kbAccessOptInHint": "이 채널이 연결된 지식 공간을 읽고 쓰도록 허용합니다. 기본값은 꺼짐입니다. 그룹 채팅에서는 채팅에서 /kb on 을 실행해 별도로 확인하세요."
     },
@@ -6130,6 +6134,8 @@
     },
     "channels": {
       "boundAgentHint": "本頻道新建工作階段的預設 Agent。切換不會遷移已有工作階段；已有工作階段可透過 /agent（桌面）或 /handover 調整。",
+      "taskManagers": "任務管理者",
+      "taskManagersHint": "在私聊傳送 /tasks 查看傳送者 ID。僅加入可信任的使用者，他們可檢視此聊天的任務與成果摘要，並調整時間、暫停或恢復任務，影響所有接收者。留空即關閉。",
       "kbAccessOptIn": "知識空間存取",
       "kbAccessOptInHint": "允許此頻道讀寫已掛載的知識空間。預設關閉。群組聊天還需在聊天中執行 /kb on 單獨確認。"
     },
@@ -9059,6 +9065,8 @@
     "channels": {
       "boundAgentHint": "Bu kanaldaki yeni oturumlar için varsayılan Agent — değiştirmek mevcut oturumları taşımaz. Onlar için /agent (masaüstü) veya /handover kullanın.",
       "groupSystemPromptPlaceholder": "Bu grup için ek bir sistem istemi ekleyin...",
+      "taskManagers": "Görev yöneticileri",
+      "taskManagersHint": "Gönderen kimliğini görmek için özel sohbette /tasks gönderin. Yalnızca güvendiğiniz kişileri ekleyin. Bu sohbetin görevlerini ve özetlerini görebilir, tüm alıcılar için saatleri değiştirip görevleri duraklatabilir ve sürdürebilirler. Kapatmak için boş bırakın.",
       "kbAccessOptIn": "Bilgi tabanı erişimi",
       "kbAccessOptInHint": "Bu kanalın bağlı bilgi alanlarını okumasına ve yazmasına izin verir. Varsayılan olarak kapalıdır. Grup sohbetlerinde ayrıca sohbette /kb on komutunu çalıştırarak onaylayın."
     },
@@ -12060,6 +12068,8 @@
     "channels": {
       "boundAgentHint": "Agent mặc định cho phiên mới trong kênh này — chuyển đổi không di chuyển phiên đã tạo. Dùng /agent (máy tính) hoặc /handover cho những phiên đó.",
       "groupSystemPromptPlaceholder": "Thêm lời nhắc hệ thống bổ sung cho nhóm này...",
+      "taskManagers": "Người quản lý tác vụ",
+      "taskManagersHint": "Gửi /tasks trong tin nhắn riêng để biết ID. Chỉ thêm người đáng tin cậy. Họ có thể xem tác vụ và tóm tắt kết quả của cuộc trò chuyện này, đổi giờ, tạm dừng và tiếp tục tác vụ cho mọi người nhận. Để trống để tắt.",
       "kbAccessOptIn": "Truy cập kho tri thức",
       "kbAccessOptInHint": "Cho phép kênh này đọc và ghi các không gian tri thức đã đính kèm. Mặc định tắt. Trong nhóm chat, hãy chạy /kb on trong cuộc trò chuyện để xác nhận riêng."
     },
@@ -15361,6 +15371,8 @@
     "channels": {
       "boundAgentHint": "Agente padrão para novas sessões neste canal — alterá-lo não migra sessões já existentes. Use /agent (desktop) ou /handover para essas.",
       "groupSystemPromptPlaceholder": "Adicione uma instrução do sistema adicional para este grupo...",
+      "taskManagers": "Gestores de tarefas",
+      "taskManagersHint": "Envie /tasks no privado para ver o ID. Adicione apenas pessoas de confiança. Elas poderão ver tarefas e resumos deste chat, alterar horários, pausar e retomar tarefas para todos os destinatários. Deixe vazio para desativar.",
       "kbAccessOptIn": "Acesso à base de conhecimento",
       "kbAccessOptInHint": "Permite que este canal leia e grave nos espaços de conhecimento anexados. Desativado por padrão. Em grupos, execute também /kb on no chat para confirmar.",
       "feishuDomainFeishu": "Feishu (China continental)"
@@ -18432,6 +18444,8 @@
     "channels": {
       "boundAgentHint": "Агент по умолчанию для новых сессий в этом канале — переключение не переносит уже созданные сессии. Для них используйте /agent (десктоп) или /handover.",
       "groupSystemPromptPlaceholder": "Добавьте дополнительный системный промпт для этой группы...",
+      "taskManagers": "Управляющие задачами",
+      "taskManagersHint": "Отправьте /tasks в личном чате, чтобы узнать ID. Добавляйте только доверенных пользователей. Они смогут видеть задачи и сводки чата, менять время, приостанавливать и возобновлять задачи для всех получателей. Оставьте пустым для отключения.",
       "kbAccessOptIn": "Доступ к базе знаний",
       "kbAccessOptInHint": "Разрешить этому каналу читать и записывать прикреплённые пространства знаний. По умолчанию выключено. В групповых чатах также выполните /kb on в чате для подтверждения."
     },
@@ -21452,6 +21466,8 @@
     "channels": {
       "boundAgentHint": "الوكيل الافتراضي للجلسات الجديدة في هذه القناة — تغييره لا يُنقل الجلسات الموجودة. استخدم /agent (سطح المكتب) أو /handover لتلك.",
       "groupSystemPromptPlaceholder": "أضف موجّه نظام إضافيًا لهذه المجموعة...",
+      "taskManagers": "مديرو المهام",
+      "taskManagersHint": "أرسل /tasks في محادثة خاصة لمعرفة المعرّف. أضف أشخاصًا موثوقين فقط. يمكنهم عرض مهام المحادثة وملخصاتها وتغيير الأوقات وإيقاف المهام مؤقتًا واستئنافها لجميع المستلمين. اتركه فارغًا للتعطيل.",
       "kbAccessOptIn": "الوصول إلى قاعدة المعرفة",
       "kbAccessOptInHint": "السماح لهذه القناة بقراءة مساحات المعرفة المرفقة والكتابة فيها. معطّل افتراضيًا. في المحادثات الجماعية، نفّذ أيضًا /kb on داخل المحادثة للتأكيد."
     },
@@ -24526,6 +24542,8 @@
     "channels": {
       "boundAgentHint": "Agente por defecto para nuevas sesiones en este canal — cambiarlo no migra las sesiones ya existentes. Usa /agent (escritorio) o /handover para esas.",
       "groupSystemPromptPlaceholder": "Añade una instrucción del sistema adicional para este grupo...",
+      "taskManagers": "Gestores de tareas",
+      "taskManagersHint": "Envía /tasks en privado para ver tu ID. Añade solo personas de confianza. Podrán ver las tareas y los resúmenes de este chat, cambiar horarios, pausar o reanudar tareas para todos los destinatarios. Déjalo vacío para desactivar.",
       "kbAccessOptIn": "Acceso a la base de conocimiento",
       "kbAccessOptInHint": "Permite que este canal lea y escriba en los espacios de conocimiento adjuntos. Desactivado de forma predeterminada. En los chats de grupo, ejecuta además /kb on en el chat para confirmarlo.",
       "feishuDomainFeishu": "Feishu (China continental)"
@@ -27594,6 +27612,8 @@
     "channels": {
       "boundAgentHint": "Agent lalai untuk sesi baru dalam saluran ini — menukarnya tidak memindahkan sesi sedia ada. Gunakan /agent (desktop) atau /handover untuk yang itu.",
       "groupSystemPromptPlaceholder": "Tambahkan gesaan sistem tambahan untuk kumpulan ini...",
+      "taskManagers": "Pengurus tugas",
+      "taskManagersHint": "Hantar /tasks dalam sembang peribadi untuk melihat ID pengirim. Tambah pengguna dipercayai sahaja. Mereka boleh melihat tugas dan ringkasan hasil sembang ini, menukar masa, menjeda dan menyambung tugas untuk semua penerima. Biarkan kosong untuk nyahaktifkan.",
       "kbAccessOptIn": "Akses pangkalan pengetahuan",
       "kbAccessOptInHint": "Benarkan saluran ini membaca dan menulis ruang pengetahuan yang dilampirkan. Dimatikan secara lalai. Dalam sembang kumpulan, jalankan juga /kb on dalam sembang untuk mengesahkannya.",
       "feishuDomainFeishu": "Feishu (Tanah Besar China)"
@@ -30607,6 +30627,8 @@
     },
     "channels": {
       "boundAgentHint": "本渠道新建会话的默认 Agent。切换不会迁移已有会话；已有会话可通过 /agent（桌面）或 /handover 调整。",
+      "taskManagers": "任务管理者",
+      "taskManagersHint": "在私聊发送 /tasks 查看发送者 ID。只添加可信用户，他们可查看本聊天的任务和成果摘要，并调整时间、暂停或恢复任务，影响所有接收方。留空则关闭。",
       "kbAccessOptIn": "知识空间访问",
       "kbAccessOptInHint": "允许该渠道读写已挂载的知识空间。默认关闭。群聊还需在聊天中执行 /kb on 单独确认。"
     },

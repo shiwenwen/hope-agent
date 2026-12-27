@@ -24,6 +24,32 @@ pub use db::{
     CronRunTerminal, CronScheduleDisposition, CronSettlementPolicy,
 };
 
+/// Only scheduling fields can change through a delegated IM control.
+#[derive(Clone, Debug)]
+pub enum ScheduleEdit {
+    Pause,
+    Resume,
+    Reschedule(CronSchedule),
+}
+
+/// Match positive delivery receipts without persisting a second copy of the
+/// account, chat, thread, or display label. The route must still be authorized
+/// on every read, even when the digest matches.
+pub fn delivery_route_key(target: &CronDeliveryTarget) -> String {
+    let mut hash = blake3::Hasher::new();
+    hash.update(&[u8::from(target.thread_id.is_some())]);
+    for part in [
+        &target.channel_id[..],
+        &target.account_id,
+        &target.chat_id,
+        target.thread_id.as_deref().unwrap_or(""),
+    ] {
+        hash.update(&(part.len() as u64).to_le_bytes());
+        hash.update(part.as_bytes());
+    }
+    hash.finalize().to_hex().to_string()
+}
+
 /// cron 执行期解析 agent id。**是 kernel 逻辑的薄包装**（只调
 /// `agent::resolver::resolve_default_agent_id_full`），故随台账留 kernel，
 /// 不进 `cron_hooks`。**只此一份**：`agent_lifecycle`（判定某 cron job 是否
@@ -48,7 +74,8 @@ pub fn resolve_agent_id_for_execution(
 // `CronDB` 推进 `next_run_at` 直接用它，且 `validate_schedule` 是合法性
 // **唯一裁决**（owner 与模型共用，AGENTS 红线）。
 pub use schedule::{
-    compute_next_run, validate_cron_expression, validate_schedule, validate_timezone,
+    compute_next_run, parse_flexible_timestamp, parse_timezone, validate_cron_expression,
+    validate_schedule, validate_timezone,
 };
 
 #[cfg(test)]

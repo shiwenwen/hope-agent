@@ -18,8 +18,9 @@ use ha_core::channel::db::{ChannelConversation, ChannelDB};
 use ha_core::channel::registry::ChannelRegistry;
 use ha_core::channel::types::{ChannelId, ChatType, InlineButton, ReplyPayload};
 
-use super::dispatcher::send_text_chunks;
+use super::dispatcher::send_text_chunks_tracked;
 use super::pipeline::DeliveryTarget;
+use super::receipts::{Prompts, Resolution};
 
 /// Callback data prefix for ask_user buttons across all channels.
 pub(crate) const ASK_USER_PREFIX: &str = "ask_user:";
@@ -609,6 +610,9 @@ fn format_prompt(group: &AskUserQuestionGroup) -> String {
 fn format_prompt_for_locale(group: &AskUserQuestionGroup, locale: &str) -> String {
     let mut out = String::new();
     out.push_str(question_from_ai_title(locale));
+    // Text-only channels may not support quoting an outgoing message.
+    // Keep the same short reference in the prompt and its terminal receipt.
+    out.push_str(&format!(" · #{}", id_tag(&group.request_id)));
     out.push('\n');
     if let Some(ctx) = &group.context {
         out.push('\n');
@@ -919,6 +923,7 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
     let mut rx = bus.subscribe();
 
     tokio::spawn(async move {
+        let mut prompts = Prompts::new();
         loop {
             let event = match rx.recv().await {
                 Ok(ev) => ev,
@@ -941,12 +946,51 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
                     .and_then(serde_json::Value::as_str)
                 {
                     drop_pending_by_request_id(request_id).await;
+                    let Some(session) = event.payload["sessionId"].as_str() else {
+                        continue;
+                    };
+                    let label = match event.payload["status"].as_str() {
+                        Some("answered") => ask_user_callback_answered(current_locale()),
+                        Some("cancelled") => super::receipts::cancelled(current_locale()),
+                        // Only the dedicated timeout event carries fallback semantics.
+                        _ => continue,
+                    };
+                    let resolution = if event.payload["source"] == "im_button" {
+                        Resolution::Button
+                    } else {
+                        Resolution::Other
+                    };
+                    prompts.finish(
+                        request_id,
+                        session,
+                        resolution,
+                        format!("{label} · #{}", id_tag(request_id)),
+                        &channel_db,
+                        &registry,
+                    );
                 }
                 continue;
             }
             if event.name == ask_user_mod::EVENT_ASK_USER_TIMED_OUT {
-                handle_timeout_event(event.payload.clone(), channel_db.clone(), registry.clone())
-                    .await;
+                if let Ok(timeout) =
+                    serde_json::from_value::<AskUserTimedOutPayload>(event.payload.clone())
+                {
+                    let body = ask_user_timeout_notice(
+                        current_locale(),
+                        &id_tag(&timeout.request_id),
+                        timeout.timeout_secs,
+                        timeout.used_default_values,
+                        "",
+                    );
+                    prompts.finish(
+                        &timeout.request_id,
+                        &timeout.session_id,
+                        Resolution::Timeout,
+                        body,
+                        &channel_db,
+                        &registry,
+                    );
+                }
                 continue;
             }
             if event.name != ask_user_mod::EVENT_ASK_USER_REQUEST {
@@ -1140,15 +1184,20 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
             // provider send: handover can still occur after this check and
             // before the provider accepts the request. Eviction cleanup and
             // the response-side identity guard close that residual window.
-            let report = send_text_chunks(
+            let mut message_id = None;
+            let report = send_text_chunks_tracked(
                 &plugin,
                 &target,
                 payload.text.as_deref().unwrap_or_default(),
                 None,
                 &payload.buttons,
+                None,
+                &mut message_id,
             )
             .await;
-            if !report.is_success() {
+            if report.is_success() {
+                prompts.record(&group.request_id, attach_identity, message_id, use_buttons);
+            } else {
                 // A partially/fully failed prompt must not consume the user's
                 // next ordinary chat message through an invisible stale route.
                 drop_pending_by_request_id(&group.request_id).await;
@@ -1161,77 +1210,6 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
             }
         }
     });
-}
-
-async fn handle_timeout_event(
-    payload: serde_json::Value,
-    channel_db: Arc<ChannelDB>,
-    registry: Arc<ChannelRegistry>,
-) {
-    let event: AskUserTimedOutPayload = match serde_json::from_value(payload) {
-        Ok(e) => e,
-        Err(err) => {
-            app_warn!(
-                "channel",
-                "ask_user",
-                "Failed to parse ask_user_timed_out payload: {}",
-                err
-            );
-            return;
-        }
-    };
-
-    let conversation = match channel_db.get_conversation_by_session(&event.session_id) {
-        Ok(Some(c)) => c,
-        Ok(None) => return,
-        Err(e) => {
-            app_warn!(
-                "channel",
-                "ask_user",
-                "Timeout lookup failed for session {}: {}",
-                event.session_id,
-                e
-            );
-            return;
-        }
-    };
-
-    let store = ha_core::config::cached_config();
-    let locale = ha_core::i18n::effective_ui_locale(&store);
-    let account_config = match store.channels.find_account(&conversation.account_id) {
-        Some(c) => c.clone(),
-        None => return,
-    };
-
-    let tag = id_tag(&event.request_id);
-    let question = event
-        .question_preview
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| format!("\n\n{}", ha_core::truncate_utf8(s.trim(), 500)));
-    let body = ask_user_timeout_notice(
-        locale,
-        &tag,
-        event.timeout_secs,
-        event.used_default_values,
-        question.as_deref().unwrap_or_default(),
-    );
-    let payload = ReplyPayload {
-        text: Some(body),
-        thread_id: conversation.thread_id.clone(),
-        ..ReplyPayload::text("")
-    };
-    if let Err(e) = registry
-        .send_reply(&account_config, &conversation.chat_id, &payload)
-        .await
-    {
-        app_warn!(
-            "channel",
-            "ask_user",
-            "Failed to send ask_user-timeout notice: {}",
-            e
-        );
-    }
 }
 
 fn ask_user_timeout_notice(
@@ -1285,27 +1263,12 @@ fn ask_user_timeout_notice(
 }
 
 fn id_tag(request_id: &str) -> String {
-    request_id.chars().take(8).collect()
-}
-
-fn ask_user_callback_cancelled(locale: &str) -> &'static str {
-    tr(
-        locale,
-        [
-            "❌ 已取消",
-            "❌ 已取消",
-            "❌ Cancelled",
-            "❌ キャンセルしました",
-            "❌ 취소됨",
-            "❌ Cancelado",
-            "❌ Cancelado",
-            "❌ Отменено",
-            "❌ تم الإلغاء",
-            "❌ İptal edildi",
-            "❌ Đã hủy",
-            "❌ Dibatalkan",
-        ],
-    )
+    request_id
+        .strip_prefix("auq_")
+        .unwrap_or(request_id)
+        .chars()
+        .take(8)
+        .collect()
 }
 
 fn ask_user_callback_selected(locale: &str) -> &'static str {
@@ -2478,14 +2441,13 @@ async fn handle_ask_user_callback_with_source(
     let detail = pending.receipt(!cancelled);
     let label = if cancelled {
         anyhow::ensure!(
-            ask_user_mod::cancel_pending_ask_user_question_with_source(&request_id, "cancelled")
+            ask_user_mod::cancel_pending_ask_user_question_with_source(&request_id, "im_button")
                 .await,
             "Question is no longer active"
         );
-        ask_user_callback_cancelled(locale)
+        super::receipts::cancelled(locale)
     } else {
-        ask_user_mod::submit_ask_user_question_response(&request_id, pending.into_answers())
-            .await?;
+        ask_user_mod::submit_ask_user_button_response(&request_id, pending.into_answers()).await?;
         ask_user_callback_answered(locale)
     };
     Ok(CallbackFeedback::Resolved { label, detail })
@@ -2531,8 +2493,8 @@ mod tests {
     use super::{
         apply_callback_selection, apply_text_custom_input, ask_user_callback_answered,
         ask_user_callback_selected, build_buttons_for_locale, buttons_fit_callback_limit,
-        format_prompt_for_locale, parse_ask_user_callback, parse_file_callback_id, parse_marker,
-        text_reply_hint_for_locale, validate_done_question, AskUserCallbackAction,
+        format_prompt_for_locale, id_tag, parse_ask_user_callback, parse_file_callback_id,
+        parse_marker, text_reply_hint_for_locale, validate_done_question, AskUserCallbackAction,
         CallbackFeedback, InteractiveAttachIdentity, InteractiveCallbackSource, OptionLookup,
         PendingAskUser, PendingAskUserState, QuestionLookup, ASK_USER_CALLBACK_MAX_BYTES,
     };
@@ -2703,6 +2665,12 @@ mod tests {
         .unwrap();
         assert!(pending.is_complete());
         assert!(validate_done_question(&pending, &QuestionLookup::Index(1)).is_err());
+    }
+
+    #[test]
+    fn text_receipt_reference_uses_the_unique_part_of_the_request() {
+        assert_eq!(id_tag("auq_32c040d2a5d041f1a005"), "32c040d2");
+        assert_eq!(id_tag("old-id"), "old-id");
     }
 
     #[test]

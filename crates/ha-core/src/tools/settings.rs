@@ -277,7 +277,7 @@ fn side_effect_note(category: &str) -> Option<&'static str> {
              deployments. Has no effect on the Tauri desktop shell."
         ),
         "channels" => Some(
-            "Read-only via this tool. IM Channel accounts carry bot tokens (Telegram / WeChat / WeCom / Feishu / QQ / Discord) and must be edited in Settings → Channels so the registry can drop and re-establish listeners under user supervision. The response from get_settings redacts credentials."
+            "Read-only via this tool. IM Channel accounts carry bot tokens (Telegram / WeChat / WeCom / Feishu / QQ / Discord) and must be edited in Settings → Channels so the registry can drop and re-establish listeners under user supervision. The response from get_settings redacts credentials and settings, including owner-only taskManagerIds."
         ),
         "smart_mode" => Some(
             "Affects every Smart-mode session: changing strategy / judgeModel / fallback alters which tool calls are auto-approved. JudgeModel-based strategies issue an extra side_query per approvable call (5s hard timeout, 60s TTL cache)."
@@ -2123,7 +2123,7 @@ mod tests {
                     "label": "primary",
                     "enabled": true,
                     "credentials": { "token": "secret-bot-token-do-not-leak" },
-                    "settings": { "transport": "polling", "secretChat": "leak-me" },
+                    "settings": { "transport": "polling", "secretChat": "leak-me", "taskManagerIds": ["private-manager"] },
                     "autoApproveTools": false
                 },
                 {
@@ -2140,6 +2140,7 @@ mod tests {
         });
 
         let redacted = redact_channels_value(original);
+        assert!(!redacted.to_string().contains("private-manager"));
         let arr = redacted["accounts"].as_array().unwrap();
         for acc in arr {
             assert_eq!(acc["credentials"], json!("[REDACTED]"));

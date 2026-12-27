@@ -327,6 +327,7 @@ impl CronDB {
             ("execution_started_at", "TEXT"),
             ("target_message_id", "INTEGER"),
             ("immediate", "INTEGER NOT NULL DEFAULT 0"),
+            ("delivered_routes_json", "TEXT"),
         ] {
             if conn
                 .prepare(&format!("SELECT {column} FROM cron_run_logs LIMIT 0"))
@@ -1055,6 +1056,10 @@ impl CronDB {
             .conn
             .lock()
             .map_err(|e| anyhow::anyhow!("CronDB lock poisoned: {e}"))?;
+        Self::get_job_on(&conn, id)
+    }
+
+    fn get_job_on(conn: &Connection, id: &str) -> Result<Option<CronJob>> {
         let mut stmt = conn.prepare(
             "SELECT id, name, description, schedule_json, payload_json, status, next_run_at, last_run_at, running_at, consecutive_failures, max_failures, created_at, updated_at, notify_on_complete, delivery_targets_json, project_id, prefix_delivery_with_name, job_timeout_secs, permission_mode_override, sandbox_mode_override, revision, workspace_policy_json
              FROM cron_jobs WHERE id=?1 AND deleted_at IS NULL"
@@ -1253,6 +1258,72 @@ impl CronDB {
             )?;
         }
         Ok(())
+    }
+
+    /// Apply one confirmed, schedule-only owner edit. Check both the owner
+    /// revision and the scheduler-owned state under the same SQLite writer
+    /// lock. Never reserialize a stale payload, target list or workspace.
+    pub fn edit_schedule_cas(
+        &self,
+        expected: &CronJob,
+        edit: &super::ScheduleEdit,
+    ) -> Result<bool> {
+        use super::ScheduleEdit;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| anyhow::anyhow!("CronDB lock poisoned"))?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let Some(current) = Self::get_job_on(&tx, &expected.id)? else {
+            return Ok(false);
+        };
+        if current.revision != expected.revision
+            || current.status != expected.status
+            || !matches!(
+                current.status,
+                CronJobStatus::Active | CronJobStatus::Paused
+            )
+            || matches!(current.payload, CronPayload::SessionLoop { .. })
+            || current.running_at != expected.running_at
+            || current.next_run_at != expected.next_run_at
+            || serde_json::to_value(&current.delivery_targets)?
+                != serde_json::to_value(&expected.delivery_targets)?
+            || serde_json::to_value(&current.payload)? != serde_json::to_value(&expected.payload)?
+            || serde_json::to_value(&current.schedule)? != serde_json::to_value(&expected.schedule)?
+        {
+            return Ok(false);
+        }
+        let now = Utc::now();
+        let now_str = now.to_rfc3339();
+        let active = current.status == CronJobStatus::Active;
+        let updated = match edit {
+            ScheduleEdit::Pause if active => tx.execute(
+                "UPDATE cron_jobs SET status='paused', updated_at=?1, revision=revision+1 WHERE id=?2",
+                params![now_str, current.id],
+            )?,
+            ScheduleEdit::Resume if !active => {
+                validate_schedule(&current.schedule)?;
+                let Some(next) = compute_next_run(&current.schedule, &now) else { return Ok(false); };
+                tx.execute("UPDATE cron_jobs SET status='active', next_run_at=?1, consecutive_failures=0,
+                    updated_at=?2, revision=revision+1 WHERE id=?3",
+                    params![next.to_rfc3339(), now_str, current.id])?
+            }
+            ScheduleEdit::Reschedule(schedule) if current.running_at.is_none() => {
+                validate_schedule(schedule)?;
+                let mut schedule = schedule.clone();
+                normalize_every_schedule_start_at(&mut schedule, &now);
+                let Some(next) = compute_next_run(&schedule, &now) else { return Ok(false); };
+                if serde_json::to_value(&schedule)? == serde_json::to_value(&current.schedule)? {
+                    return Ok(false);
+                }
+                tx.execute("UPDATE cron_jobs SET schedule_json=?1, next_run_at=?2, updated_at=?3,
+                    revision=revision+1 WHERE id=?4",
+                    params![serde_json::to_string(&schedule)?, active.then(|| next.to_rfc3339()), now_str, current.id])?
+            }
+            _ => return Ok(false),
+        };
+        tx.commit()?;
+        Ok(updated == 1)
     }
 
     /// Runtime Loop disposition: pause without manufacturing an owner edit
@@ -2059,17 +2130,38 @@ impl CronDB {
         &self,
         run_log_id: i64,
         delivery_status: Option<&str>,
+        delivered_routes: &[String],
     ) -> Result<()> {
         let conn = self
             .conn
             .lock()
-            .map_err(|e| anyhow::anyhow!("CronDB lock poisoned: {e}"))?;
+            .map_err(|_| anyhow::anyhow!("CronDB lock poisoned"))?;
         conn.execute(
-            "UPDATE cron_run_logs SET delivery_status=?1
+            "UPDATE cron_run_logs SET delivery_status=?1, delivered_routes_json=?3
               WHERE id=?2 AND finished_at IS NOT NULL",
-            params![delivery_status, run_log_id],
+            params![
+                delivery_status,
+                run_log_id,
+                serde_json::to_string(delivered_routes)?
+            ],
         )?;
         Ok(())
+    }
+
+    /// Legacy aggregate delivery_status cannot establish which chat actually
+    /// received this run. Missing, empty and malformed receipts fail closed.
+    pub fn delivered_to(&self, run_log_id: i64, target: &CronDeliveryTarget) -> Result<bool> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| anyhow::anyhow!("CronDB lock poisoned"))?;
+        let routes = conn.query_row(
+            "SELECT delivered_routes_json FROM cron_run_logs WHERE id=?1 AND finished_at IS NOT NULL",
+            params![run_log_id], |row| row.get::<_, Option<String>>(0),
+        ).optional()?.flatten();
+        Ok(routes
+            .and_then(|data| serde_json::from_str::<Vec<String>>(&data).ok())
+            .is_some_and(|keys| keys.contains(&super::delivery_route_key(target))))
     }
 
     /// Persist the exact workspace custody/audit state for one occurrence.

@@ -133,8 +133,15 @@ pub(super) async fn dispatch_slash_for_channel(
         }
     }
 
+    // Resolve menu commands against the same enabled model snapshot and
+    // effective session pin as the ordinary no-argument picker.
+    let dispatch_args = if name == "model" && super::model_picker::is_navigation(&args) {
+        ""
+    } else {
+        &args
+    };
     let result = require_channel_slash_result(
-        ha_core::slash_hooks::dispatch(Some(session_id), agent_id, &name, &args).await,
+        ha_core::slash_hooks::dispatch(Some(session_id), agent_id, &name, dispatch_args).await,
     )?;
 
     use ha_core::slash_defs::types::CommandAction;
@@ -295,18 +302,7 @@ pub(super) async fn dispatch_slash_for_channel(
             provider_id,
             model_id,
         }) => {
-            if let Err(e) = set_session_model_core(session_id, &provider_id, &model_id).await {
-                app_warn!("channel", "worker", "Failed to switch model: {}", e);
-            } else if let Some(bus) = ha_core::get_event_bus() {
-                bus.emit(
-                    "session:model_updated",
-                    serde_json::json!({
-                        "sessionId": session_id,
-                        "providerId": provider_id,
-                        "modelId": model_id,
-                    }),
-                );
-            }
+            pin_session_model(session_id, &provider_id, &model_id).await?;
             Ok(ChannelSlashOutcome::Reply {
                 content: result.content,
                 new_session_id: None,
@@ -493,34 +489,26 @@ pub(super) async fn dispatch_slash_for_channel(
             })
         }
 
-        // ── ShowModelPicker: inline-button picker for channels that
-        //    support it; on others (WeChat / iMessage / IRC / Signal /
-        //    WhatsApp) render the list as text + usage hint so the user
-        //    can pick by typing `/model <name>`.
         Some(CommandAction::ShowModelPicker {
             models,
             active_provider_id,
             active_model_id,
         }) => {
-            if supports_buttons {
-                let buttons =
-                    build_model_buttons_from_items(&models, &active_provider_id, &active_model_id);
-                Ok(ChannelSlashOutcome::Reply {
-                    content: "Select a model:".into(),
-                    new_session_id: None,
-                    buttons,
-                })
+            // /models remains a read-only alias. Its buttons use /model.
+            let picker_args = if name == "models" && !args.starts_with("page ") {
+                ""
             } else {
-                Ok(ChannelSlashOutcome::Reply {
-                    content: render_model_picker_text(
-                        &models,
-                        &active_provider_id,
-                        &active_model_id,
-                    ),
-                    new_session_id: None,
-                    buttons: vec![],
-                })
-            }
+                args.as_str()
+            };
+            super::model_picker::handle(
+                session_id,
+                &models,
+                active_provider_id.as_deref(),
+                active_model_id.as_deref(),
+                picker_args,
+                supports_buttons,
+            )
+            .await
         }
 
         // ── Session picker (`/sessions`) — buttons on supporting channels,
@@ -703,6 +691,25 @@ pub(super) async fn dispatch_slash_for_channel(
         }
 
         // ── DisplayOnly and any unhandled actions — just return text ──
+        _ if name == "help"
+            && args.is_empty()
+            && matches!(
+                account.channel_id,
+                ha_core::channel::types::ChannelId::WeChat
+                    | ha_core::channel::types::ChannelId::Telegram
+                    | ha_core::channel::types::ChannelId::Feishu
+            ) =>
+        {
+            Ok(ChannelSlashOutcome::Reply {
+                content: format!(
+                    "{}\n/tasks — {}\n/model page 2",
+                    result.content,
+                    super::tasks::heading()
+                ),
+                new_session_id: None,
+                buttons: vec![],
+            })
+        }
         _ => Ok(ChannelSlashOutcome::Reply {
             content: result.content,
             new_session_id: None,
@@ -732,34 +739,34 @@ fn kb_write_denied_for_sender(arg: &str, admin_ids: &[String], sender_id: &str) 
 /// `session_pinned_model` branch in commands::chat / routes::chat. **Does not**
 /// touch `config.active_model` — per-session selection no longer leaks into
 /// the application-wide default.
-async fn set_session_model_core(
+pub(super) async fn pin_session_model(
     session_id: &str,
     provider_id: &str,
     model_id: &str,
-) -> Result<(), String> {
-    let provider = {
-        let store = ha_core::config::cached_config();
-        let found = store
-            .providers
-            .iter()
-            .find(|p| p.id == provider_id)
-            .cloned()
-            .ok_or_else(|| format!("Provider not found: {}", provider_id))?;
-        if !found.models.iter().any(|m| m.id == model_id) {
-            return Err(format!("Model not found: {}", model_id));
-        }
-        found
-    };
-
-    let session_db = ha_core::require_session_db().map_err(|e| e.to_string())?;
-    session_db
-        .update_session_model(
-            session_id,
-            Some(provider_id),
-            Some(provider.name.as_str()),
-            Some(model_id),
-        )
-        .map_err(|e| e.to_string())
+) -> anyhow::Result<()> {
+    let provider_name = ha_core::config::cached_config()
+        .providers
+        .iter()
+        .find(|p| p.enabled && p.id == provider_id && p.models.iter().any(|m| m.id == model_id))
+        .map(|p| p.name.clone())
+        .ok_or_else(|| anyhow::anyhow!("Model unavailable. /model"))?;
+    let (sid, pid, mid) = (
+        session_id.to_owned(),
+        provider_id.to_owned(),
+        model_id.to_owned(),
+    );
+    ha_core::require_session_db()?
+        .run(move |db| db.update_session_model(&sid, Some(&pid), Some(&provider_name), Some(&mid)))
+        .await?;
+    if let Some(bus) = ha_core::get_event_bus() {
+        bus.emit(
+            "session:model_updated",
+            serde_json::json!({
+                "sessionId": session_id, "providerId": provider_id, "modelId": model_id,
+            }),
+        );
+    }
+    Ok(())
 }
 
 /// Set reasoning effort. Equivalent to the old `commands::auth::set_reasoning_effort_core`.
@@ -847,57 +854,6 @@ async fn compact_context_now_core(
     Ok(result.compact_result)
 }
 
-fn is_model_active(
-    item: &ha_core::slash_defs::types::ModelPickerItem,
-    active_provider_id: &Option<String>,
-    active_model_id: &Option<String>,
-) -> bool {
-    active_provider_id
-        .as_ref()
-        .zip(active_model_id.as_ref())
-        .map(|(pid, mid)| pid == &item.provider_id && mid == &item.model_id)
-        .unwrap_or(false)
-}
-
-/// Build inline keyboard buttons from model picker items.
-/// Each model gets a button with callback_data `slash:model <model_name>`.
-/// Telegram limits callback_data to 64 bytes, so we use model_name
-/// (the display name the fuzzy matcher accepts) rather than model_id.
-pub(super) fn build_model_buttons_from_items(
-    models: &[ha_core::slash_defs::types::ModelPickerItem],
-    active_provider_id: &Option<String>,
-    active_model_id: &Option<String>,
-) -> Vec<Vec<ha_core::channel::types::InlineButton>> {
-    let mut rows: Vec<Vec<ha_core::channel::types::InlineButton>> = Vec::new();
-    let mut row: Vec<ha_core::channel::types::InlineButton> = Vec::new();
-
-    for m in models.iter().take(20) {
-        let label = if is_model_active(m, active_provider_id, active_model_id) {
-            format!("✓ {}", m.model_name)
-        } else {
-            m.model_name.clone()
-        };
-        let cb = format!("slash:model {}", m.model_name);
-        let cb = if cb.len() > 64 {
-            format!("slash:model {}", &m.model_id)
-        } else {
-            cb
-        };
-        row.push(ha_core::channel::types::InlineButton {
-            text: label,
-            callback_data: Some(cb),
-            url: None,
-        });
-        if row.len() >= 2 {
-            rows.push(std::mem::take(&mut row));
-        }
-    }
-    if !row.is_empty() {
-        rows.push(row);
-    }
-    rows
-}
-
 /// Build a vertical inline-button list for a slash picker. Each row is
 /// `slash:<command> <id>`; if the resulting callback_data exceeds the
 /// 64-byte limit (Telegram), the truncated `id_short` is used instead.
@@ -922,35 +878,6 @@ fn build_picker_buttons(
             }]
         })
         .collect()
-}
-
-/// Text fallback for `ShowModelPicker` on channels without inline buttons.
-/// Lists up to 20 models with the active one marked, then a one-line
-/// instruction so the user can pick by typing `/model <name>`. Same 20-cap
-/// + same model_name preference as `build_model_buttons_from_items` so
-/// the button and text paths look identical.
-pub(super) fn render_model_picker_text(
-    models: &[ha_core::slash_defs::types::ModelPickerItem],
-    active_provider_id: &Option<String>,
-    active_model_id: &Option<String>,
-) -> String {
-    let mut lines = Vec::with_capacity(models.len().min(20) + 2);
-    lines.push("**Available models** (use `/model <name>` to switch):".to_string());
-    for m in models.iter().take(20) {
-        let prefix = if is_model_active(m, active_provider_id, active_model_id) {
-            "✓"
-        } else {
-            "-"
-        };
-        lines.push(format!(
-            "{} `{}` ({})",
-            prefix, m.model_name, m.provider_name
-        ));
-    }
-    if models.len() > 20 {
-        lines.push(format!("… +{} more", models.len() - 20));
-    }
-    lines.join("\n")
 }
 
 /// Body row caps for `ShowSessionPicker` on IM channels. Picker rows can

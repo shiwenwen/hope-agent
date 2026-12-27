@@ -62,10 +62,16 @@ fn build_button_card_v2(
 ) -> serde_json::Value {
     let mut body_elements: Vec<serde_json::Value> = Vec::new();
     if let Some(t) = text.filter(|s| !s.is_empty()) {
-        body_elements.push(serde_json::json!({
-            "tag": "markdown",
-            "content": t,
-        }));
+        let plain = buttons.iter().flatten().all(|b| {
+            b.callback_id().starts_with("slash:model #")
+                || b.callback_id().starts_with("slash:model page ")
+                || b.callback_id().starts_with("slash:tasks")
+        });
+        body_elements.push(if plain {
+            serde_json::json!({"tag":"div", "text":{"tag":"plain_text","content":t}})
+        } else {
+            serde_json::json!({"tag":"markdown", "content":t})
+        });
     }
     // Keep the caller's rows distinct (#785). On narrow screens Feishu
     // stacks the columns within each row so long options have room.
@@ -98,7 +104,7 @@ fn build_button_card_v2(
 
     serde_json::json!({
         "schema": "2.0",
-        "config": {"streaming_mode": false},
+        "config": {"streaming_mode": false, "update_multi": true},
         "body": {"elements": body_elements},
     })
 }
@@ -348,6 +354,26 @@ impl ChannelPlugin for FeishuPlugin {
     async fn send_typing(&self, _account_id: &str, _chat_id: &str) -> Result<()> {
         // Feishu does not support typing indicators
         Ok(())
+    }
+
+    async fn update_interaction(
+        &self,
+        account_id: &str,
+        _chat_id: &str,
+        message_id: &str,
+        text: &str,
+        buttons: &[Vec<InlineButton>],
+    ) -> Result<(), ReplyStreamError> {
+        validate_feishu_buttons(buttons)?;
+        let card = build_button_card_v2(Some(text), buttons);
+        validate_feishu_card_payload(&card)?;
+        let api = self.get_account(account_id).await.map_err(|_| {
+            ReplyStreamError::new(
+                ReplyStreamErrorKind::Transient,
+                "Feishu account unavailable",
+            )
+        })?;
+        api.update_interactive_card(message_id, &card).await
     }
 
     fn validate_reply_buttons(
@@ -600,6 +626,7 @@ mod tests {
 
         assert_eq!(card["schema"], "2.0");
         assert_eq!(card["config"]["streaming_mode"], false);
+        assert_eq!(card["config"]["update_multi"], true);
 
         let elements = card["body"]["elements"].as_array().unwrap();
         assert_eq!(elements.len(), 2, "expected markdown + column_set");
