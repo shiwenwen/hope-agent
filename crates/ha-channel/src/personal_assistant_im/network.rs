@@ -64,9 +64,9 @@ pub(super) async fn socket(value: &str, suffix: &str) -> Result<crate::channel::
         &[],
     )
     .await?;
-    Ok(tokio::time::timeout(
+    tokio::time::timeout(
         Duration::from_secs(15),
         crate::channel::ws::WsConnection::connect_pinned(value, &addresses),
     )
-    .await??)
+    .await?
 }
