@@ -84,6 +84,7 @@ An Agent can also explicitly request one PDF, TXT, or MD file in IM (one file, u
 
 - Channels that support buttons (Telegram / Feishu / Discord / Slack / QQ / LINE / Google Chat) use **native button** approvals; other channels use **text-reply** approvals, except the first WeCom version, which uses the app UI.
 - Feishu keeps the order of buttons in question, approval, and picker cards. On narrow screens, options within a row stack vertically too.
+- WeChat, Feishu and Telegram check the sender against the account’s current access rules. Only authorized group members can answer questions or act on approvals. You can reply to a pending question without mentioning the bot again.
 - When you answer a question or decide on an approval using buttons in Feishu or Telegram, the result replaces the buttons in the original message. For multiple selections, tap an option again to deselect it. Tap **Done** to submit.
 - **Auto-approve tools** (an account-level toggle, off by default): once enabled, tool approvals are skipped. If a skipped call would have hit the strictest approval, an audit warning is logged.
 

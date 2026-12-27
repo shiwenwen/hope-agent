@@ -567,6 +567,22 @@ fn log_read_receipt(ev: &ReadReceiptEvent) {
     );
 }
 
+/// A callback must meet the same live account and sender policy as a message.
+pub(super) fn allows_inbound(
+    plugin: &dyn ChannelPlugin,
+    account: &ChannelAccountConfig,
+    msg: &MsgContext,
+) -> bool {
+    account.enabled
+        && account.channel_id == msg.channel_id
+        && account.id == msg.account_id
+        && (!matches!(
+            msg.channel_id,
+            ChannelId::Feishu | ChannelId::Telegram | ChannelId::WeChat
+        ) || !msg.sender_id.trim().is_empty())
+        && plugin.check_access(account, msg)
+}
+
 /// Process a single inbound message from a channel.
 async fn handle_inbound_message(
     registry: &ChannelRegistry,
@@ -698,48 +714,8 @@ async fn handle_inbound_message_inner(
         msg.text.as_ref().map_or(0, String::len)
     );
 
-    // `/stop` is control-plane input, never an approval answer or a custom
-    // ask_user response. In particular, a free-form question used to consume
-    // the literal "/stop" as its answer and leave the turn running.
-    let is_stop_command = !is_queued_replay && is_stop_command(msg.text.as_deref());
-
-    // 0. Check if this message is a text-reply to a pending approval prompt
-    if !is_queued_replay
-        && !is_stop_command
-        && super::approval::try_handle_approval_reply(&msg).await
-    {
-        app_info!(
-            "channel",
-            "worker",
-            "[{}] Message consumed as approval reply from {}",
-            channel_id_str,
-            sender_label
-        );
-        return Ok(());
-    }
-    // 0a. Not an approval reply, but a text-mode approval is still pending in
-    // this chat — nudge the user once per minute so they don't accidentally
-    // start a side conversation while the prompt is still open.
-    if !is_queued_replay && !is_stop_command {
-        super::approval::maybe_send_pending_hint(&msg, registry).await;
-    }
-
-    // 0b. Check if this message is a text-reply to a pending ask_user_question
-    if !is_queued_replay
-        && !is_stop_command
-        && super::ask_user::try_handle_ask_user_reply(&msg).await
-    {
-        app_info!(
-            "channel",
-            "worker",
-            "[{}] Message consumed as ask_user reply from {}",
-            channel_id_str,
-            sender_label
-        );
-        return Ok(());
-    }
-
-    // 1. Load config and find account
+    // Check access before consuming a pending answer or approval, including
+    // the pending-message hint. Explicit replies still need no extra @mention.
     let store = ha_core::config::cached_config();
     app_debug!(
         "channel",
@@ -766,7 +742,6 @@ async fn handle_inbound_message_inner(
         }
     };
 
-    // 2. Check access control
     let plugin = match registry.get_plugin(&msg.channel_id) {
         Some(plugin) => plugin.clone(),
         None if queued_record.is_some() => {
@@ -782,7 +757,7 @@ async fn handle_inbound_message_inner(
         }
     };
 
-    if !plugin.check_access(&account, &msg) {
+    if !allows_inbound(plugin.as_ref(), &account, &msg) {
         app_warn!(
             "channel",
             "worker",
@@ -798,6 +773,47 @@ async fn handle_inbound_message_inner(
             )
             .await?;
         }
+        return Ok(());
+    }
+
+    // `/stop` is control-plane input, never an approval answer or a custom
+    // ask_user response. In particular, a free-form question used to consume
+    // the literal "/stop" as its answer and leave the turn running.
+    let is_stop_command = !is_queued_replay && is_stop_command(msg.text.as_deref());
+
+    // Check if this message is a text-reply to a pending approval prompt
+    if !is_queued_replay
+        && !is_stop_command
+        && super::approval::try_handle_approval_reply(&msg).await
+    {
+        app_info!(
+            "channel",
+            "worker",
+            "[{}] Message consumed as approval reply from {}",
+            channel_id_str,
+            sender_label
+        );
+        return Ok(());
+    }
+    // Not an approval reply, but a text-mode approval is still pending in
+    // this chat — nudge the user once per minute so they don't accidentally
+    // start a side conversation while the prompt is still open.
+    if !is_queued_replay && !is_stop_command {
+        super::approval::maybe_send_pending_hint(&msg, registry).await;
+    }
+
+    // Check if this message is a text-reply to a pending ask_user_question
+    if !is_queued_replay
+        && !is_stop_command
+        && super::ask_user::try_handle_ask_user_reply(&msg).await
+    {
+        app_info!(
+            "channel",
+            "worker",
+            "[{}] Message consumed as ask_user reply from {}",
+            channel_id_str,
+            sender_label
+        );
         return Ok(());
     }
 

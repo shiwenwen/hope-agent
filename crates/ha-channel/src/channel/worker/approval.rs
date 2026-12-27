@@ -1915,12 +1915,7 @@ pub async fn try_handle_approval_reply(msg: &ha_core::channel::types::MsgContext
         }
     }
 
-    let reply_source = super::ask_user::InteractiveCallbackSource::new(
-        msg.channel_id.clone(),
-        msg.account_id.clone(),
-        msg.chat_id.clone(),
-        msg.thread_id.as_deref(),
-    );
+    let reply_source = super::ask_user::InteractiveCallbackSource::from_message(msg);
     if let Err(error) =
         attach_identity.validate_source_live(Some(&reply_source), "approval_text_consume")
     {

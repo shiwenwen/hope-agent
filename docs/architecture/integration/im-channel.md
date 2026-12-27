@@ -674,6 +674,8 @@ flowchart LR
 
 `approval:` / `ask_user:` 前缀的 callback 不走这条路，而是进 worker 内部的审批 / ask_user 状态机（[`ask_user.rs::try_dispatch_interactive_callback`](../../../crates/ha-channel/src/channel/worker/ask_user.rs)）。
 
+文字审批、问答与待处理提示在账号和发送人准入之后处理。获准用户回复已发出的问题时无需重新提及机器人。飞书与 Telegram 的问答、审批按钮取平台回调中的实际操作者（`operator.open_id` 或 `CallbackQuery.from.id`），从已经核实的会话绑定读取聊天类型，沿用当前账号的 `check_access`。飞书按具体群、通配群的优先顺序检查群启用状态和允许的发送人。Telegram 保留话题级限制。缺少操作人、绑定或已停用的账号无法提交，未获准的点击不清除原问题或审批。
+
 飞书与 Telegram 的命令按钮按 `inbound_tx` 接收结果回执。进入分发队列并不保证命令执行成功。问答、审批回调沿用准确的会话绑定与来源检查，通过 `CallbackFeedback` 区分未完成和已提交。严格审批与无痕请求隐藏「总是允许」，按钮回调也会重新核对核心授权约束。已失效的点击只返回简短提示，不回显请求参数，不改写原消息。
 
 ### Attach catch-up：接管即刻看到上一轮

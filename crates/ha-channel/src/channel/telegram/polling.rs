@@ -177,6 +177,7 @@ async fn convert_update(
                                 msg.chat.id.0.to_string(),
                                 msg.thread_id.map(|tid| tid.to_string()).as_deref(),
                             )
+                            .with_sender(cb.from.id.0.to_string())
                         });
                     let result =
                         handle_interactive_callback(data, source, "telegram::polling").await;

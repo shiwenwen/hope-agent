@@ -946,7 +946,8 @@ async fn handle_card_action(
     }
 
     let chat_id = event_str_at(event_data, "/context/open_chat_id");
-    let source = InteractiveCallbackSource::new(ChannelId::Feishu, account_id, chat_id, None);
+    let source = InteractiveCallbackSource::new(ChannelId::Feishu, account_id, chat_id, None)
+        .with_sender(event_str_at(event_data, "/operator/open_id"));
     let result = handle_interactive_callback(value, Some(source), "feishu:gateway").await;
     Some(card_action_response(result))
 }

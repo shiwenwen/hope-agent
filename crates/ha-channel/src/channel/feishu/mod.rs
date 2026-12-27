@@ -506,6 +506,22 @@ impl ChannelPlugin for FeishuPlugin {
                     return false;
                 }
 
+                // Apply the same exact-group / wildcard policy to messages
+                // and button operators. Admins cannot re-enable a disabled group.
+                if let Some(group) = security
+                    .groups
+                    .get(&msg.chat_id)
+                    .or_else(|| security.groups.get("*"))
+                {
+                    if group.enabled == Some(false)
+                        || (!group.allow_from.is_empty()
+                            && !group.allow_from.contains(&msg.sender_id)
+                            && !security.admin_ids.contains(&msg.sender_id))
+                    {
+                        return false;
+                    }
+                }
+
                 // Account-level user allowlist
                 if !security.user_allowlist.is_empty()
                     && !security.user_allowlist.contains(&msg.sender_id)

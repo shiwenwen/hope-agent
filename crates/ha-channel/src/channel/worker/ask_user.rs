@@ -35,6 +35,7 @@ pub struct InteractiveCallbackSource {
     pub account_id: String,
     pub chat_id: String,
     pub thread_id: Option<String>,
+    sender_id: Option<String>,
 }
 
 impl InteractiveCallbackSource {
@@ -48,11 +49,85 @@ impl InteractiveCallbackSource {
             channel_id,
             account_id: account_id.into(),
             chat_id: chat_id.into(),
+            sender_id: None,
             thread_id: thread_id
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string),
         }
+    }
+
+    pub(crate) fn with_sender(mut self, sender_id: impl Into<String>) -> Self {
+        self.sender_id = Some(sender_id.into());
+        self
+    }
+
+    pub(super) fn from_message(msg: &ha_core::channel::types::MsgContext) -> Self {
+        Self::new(
+            msg.channel_id.clone(),
+            &msg.account_id,
+            &msg.chat_id,
+            msg.thread_id.as_deref(),
+        )
+        .with_sender(&msg.sender_id)
+    }
+
+    /// Use the verified attach's chat type, but the current actor. The sender
+    /// recorded on the conversation can be a different group participant.
+    fn validate_sender(&self, chat_type: &str) -> anyhow::Result<()> {
+        if !matches!(self.channel_id, ChannelId::Feishu | ChannelId::Telegram) {
+            return Ok(());
+        }
+        let config = ha_core::config::cached_config();
+        let account = config
+            .channels
+            .find_account(&self.account_id)
+            .ok_or_else(|| anyhow::anyhow!("IM account is unavailable"))?;
+        let registry = ha_core::globals::get_channel_registry()
+            .ok_or_else(|| anyhow::anyhow!("Channel registry is unavailable"))?;
+        let plugin = registry
+            .get_plugin(&self.channel_id)
+            .ok_or_else(|| anyhow::anyhow!("Channel plugin is unavailable"))?;
+        let msg = self.sender_context(chat_type)?;
+        anyhow::ensure!(
+            super::dispatcher::allows_inbound(plugin.as_ref(), account, &msg),
+            "IM actor cannot interact with this conversation"
+        );
+        Ok(())
+    }
+
+    fn sender_context(
+        &self,
+        chat_type: &str,
+    ) -> anyhow::Result<ha_core::channel::types::MsgContext> {
+        let sender_id = self
+            .sender_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| anyhow::anyhow!("Missing IM actor"))?;
+        anyhow::ensure!(
+            matches!(chat_type, "dm" | "group" | "forum" | "channel"),
+            "Unknown IM chat type"
+        );
+        Ok(ha_core::channel::types::MsgContext {
+            channel_id: self.channel_id.clone(),
+            account_id: self.account_id.clone(),
+            sender_id: sender_id.to_owned(),
+            sender_name: None,
+            sender_username: None,
+            sender_tenant_id: None,
+            chat_id: self.chat_id.clone(),
+            chat_type: ChatType::from_lowercase(chat_type),
+            chat_title: None,
+            thread_id: self.thread_id.clone(),
+            message_id: String::new(),
+            text: None,
+            media: Vec::new(),
+            reply_to_message_id: None,
+            timestamp: chrono::Utc::now(),
+            was_mentioned: true,
+            raw: serde_json::Value::Null,
+        })
     }
 }
 
@@ -113,11 +188,11 @@ impl InteractiveAttachIdentity {
             && self.thread_id.as_deref() == normalized_thread(conversation.thread_id.as_deref())
     }
 
-    fn validate_source(
+    fn validate_source<'a>(
         &self,
-        callback_source: Option<&InteractiveCallbackSource>,
+        callback_source: Option<&'a InteractiveCallbackSource>,
         source: &'static str,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<&'a InteractiveCallbackSource> {
         let callback_source = callback_source.ok_or_else(|| {
             anyhow::anyhow!(
                 "Interactive callback from {source} is missing source context for session {}",
@@ -145,14 +220,14 @@ impl InteractiveAttachIdentity {
                 source_thread,
             ));
         }
-        Ok(())
+        Ok(callback_source)
     }
 
     pub(crate) fn validate_live_with_db(
         &self,
         channel_db: &ChannelDB,
         source: &'static str,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<ChannelConversation> {
         let Some(conversation) = channel_db.get_conversation_by_session(&self.session_id)? else {
             return Err(anyhow::anyhow!(
                 "No channel conversation attached to session {} while validating {}",
@@ -168,7 +243,7 @@ impl InteractiveAttachIdentity {
                 source
             ));
         }
-        Ok(())
+        Ok(conversation)
     }
 
     pub(crate) fn validate_source_live(
@@ -176,11 +251,12 @@ impl InteractiveAttachIdentity {
         callback_source: Option<&InteractiveCallbackSource>,
         source: &'static str,
     ) -> anyhow::Result<()> {
-        self.validate_source(callback_source, source)?;
+        let callback_source = self.validate_source(callback_source, source)?;
         let channel_db = ha_core::globals::get_channel_db().ok_or_else(|| {
             anyhow::anyhow!("ChannelDB not initialized for IM callback validation")
         })?;
-        self.validate_live_with_db(&channel_db, source)
+        let conversation = self.validate_live_with_db(channel_db, source)?;
+        callback_source.validate_sender(&conversation.chat_type)
     }
 }
 
@@ -1542,12 +1618,7 @@ pub async fn try_handle_ask_user_file_reply(
         return true;
     }
 
-    let reply_source = InteractiveCallbackSource::new(
-        msg.channel_id.clone(),
-        msg.account_id.clone(),
-        msg.chat_id.clone(),
-        msg.thread_id.as_deref(),
-    );
+    let reply_source = InteractiveCallbackSource::from_message(msg);
     if let Err(error) =
         attach_identity.validate_source_live(Some(&reply_source), "file_reply_preflight")
     {
@@ -1738,12 +1809,7 @@ pub async fn try_handle_ask_user_reply(msg: &ha_core::channel::types::MsgContext
     // The session may have been handed over after this prompt was rendered.
     // Revalidate the live session→chat binding exactly like button callbacks;
     // consume mismatched control text so it cannot leak into a different turn.
-    let reply_source = InteractiveCallbackSource::new(
-        msg.channel_id.clone(),
-        msg.account_id.clone(),
-        msg.chat_id.clone(),
-        msg.thread_id.as_deref(),
-    );
+    let reply_source = InteractiveCallbackSource::from_message(msg);
     if let Err(error) = attach_identity.validate_source_live(Some(&reply_source), "text_reply") {
         let mut state = get_pending_state().lock().await;
         if state
@@ -2816,6 +2882,83 @@ mod tests {
             .validate_source(None, "test")
             .expect_err("missing callback source must fail closed");
         assert!(error.to_string().contains("missing source context"));
+    }
+
+    #[test]
+    fn interactive_senders_use_the_current_account_group_and_topic_policy() {
+        use crate::channel::worker::dispatcher::allows_inbound;
+        use crate::channel::{
+            feishu::FeishuPlugin, telegram::TelegramPlugin, wechat::WeChatPlugin,
+        };
+        use ha_core::channel::traits::ChannelPlugin;
+        use ha_core::channel::types::ChannelAccountConfig;
+
+        let cases: [(&dyn ChannelPlugin, ChannelId, &str); 3] = [
+            (&FeishuPlugin::new(), ChannelId::Feishu, "group"),
+            (&TelegramPlugin::new(), ChannelId::Telegram, "forum"),
+            (&WeChatPlugin::new(), ChannelId::WeChat, "dm"),
+        ];
+        for (plugin, channel, chat_type) in cases {
+            let topic = (channel == ChannelId::Telegram).then_some("42");
+            let source = InteractiveCallbackSource::new(channel.clone(), "account", "chat", topic);
+            let mut account: ChannelAccountConfig = serde_json::from_value(serde_json::json!({
+                "channelId":channel, "id":"account","label":"Test",
+                "security":{
+                    "dmPolicy":"allowlist","adminIds":["admin"],
+                    "userAllowlist":["member","second"],
+                    "groups":{"chat":{"allowFrom":["member"],"topics":{"42":{"allowFrom":["member"]}}}}
+                }
+            })).unwrap();
+            let actor = |name: &str| {
+                source
+                    .clone()
+                    .with_sender(name)
+                    .sender_context(chat_type)
+                    .unwrap()
+            };
+            assert!(source.sender_context(chat_type).is_err());
+            assert!(source
+                .clone()
+                .with_sender(" ")
+                .sender_context(chat_type)
+                .is_err());
+            assert!(source
+                .clone()
+                .with_sender("member")
+                .sender_context("unknown")
+                .is_err());
+            assert!(!allows_inbound(plugin, &account, &actor("outside")));
+            assert!(allows_inbound(plugin, &account, &actor("member")));
+            assert!(allows_inbound(plugin, &account, &actor("admin")));
+            if channel != ChannelId::WeChat {
+                assert!(!allows_inbound(plugin, &account, &actor("second")));
+                account
+                    .security
+                    .groups
+                    .get_mut("chat")
+                    .unwrap()
+                    .allow_from
+                    .clear();
+                assert_eq!(
+                    allows_inbound(plugin, &account, &actor("second")),
+                    topic.is_none()
+                );
+                account.security.groups.get_mut("chat").unwrap().enabled = Some(false);
+                assert!(!allows_inbound(plugin, &account, &actor("admin")));
+                account.security.groups.clear();
+            }
+            let msg = actor("member");
+            let reply = InteractiveCallbackSource::from_message(&msg)
+                .sender_context(chat_type)
+                .unwrap();
+            assert_eq!(reply.sender_id, "member");
+            assert_eq!(reply.thread_id.as_deref(), topic);
+            account.enabled = false;
+            assert!(!allows_inbound(plugin, &account, &msg));
+            account.enabled = true;
+            account.id = "new-account".into();
+            assert!(!allows_inbound(plugin, &account, &msg));
+        }
     }
 
     #[test]
