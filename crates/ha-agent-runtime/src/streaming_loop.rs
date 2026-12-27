@@ -5258,6 +5258,8 @@ mod tests {
         assert!(!queued_message_for_provider(Channel, Some(&origin), reply).contains("quotedText"));
         origin["channelId"] = serde_json::json!("wechat");
         for invalid in [
+            serde_json::json!("启用提示\n/ha_activate test-only"),
+            serde_json::json!("/ha_pair test-only"),
             serde_json::json!("  "),
             serde_json::json!({"raw":"ignored"}),
         ] {

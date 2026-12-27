@@ -196,16 +196,12 @@ async fn convert_message(
     bot_username: &str,
 ) -> Option<MsgContext> {
     let caption = msg.caption();
-    // A private-assistant pairing secret mistakenly sent to a work bot is
-    // discarded before ordinary history, slash commands or model processing.
-    let pairing_prefix = ha_core::personal_assistant_im::PAIR_COMMAND.trim_end();
-    if [msg.text(), caption].into_iter().flatten().any(|text| {
-        text.trim_start().starts_with(pairing_prefix)
-            || text.match_indices(pairing_prefix).any(|(offset, _)| {
-                text[offset + pairing_prefix.len()..]
-                    .starts_with(|ch: char| ch.is_whitespace() || ch == '@')
-            })
-    }) {
+    // Check before the caption becomes part of a deferred-media payload.
+    if [msg.text(), caption]
+        .into_iter()
+        .flatten()
+        .any(ha_core::personal_assistant_im::contains_setup_material)
+    {
         return None;
     }
     // Broadcast channel post 通常没有 msg.from（频道身份发的，无个人 sender），
@@ -600,6 +596,21 @@ mod tests {
         assert!(crate::channel::inbound_media_common::has_pending_refs(
             &inbound
         ));
+    }
+
+    #[tokio::test]
+    async fn private_setup_pasted_into_media_cannot_enter_a_work_turn() {
+        for caption in [
+            "说明\n/ha_activate test-only",
+            "ha_private_activate:fixture",
+            "@hope_bot /ha_pair@my_bot test-only",
+        ] {
+            assert!(
+                convert_message(&photo_message(caption), "telegram-account", 100, "hope_bot")
+                    .await
+                    .is_none()
+            );
+        }
     }
 
     #[tokio::test]

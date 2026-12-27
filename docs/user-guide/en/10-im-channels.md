@@ -72,6 +72,8 @@ In the account editor you can configure:
 
 Channels that support media can send and receive images, video, audio, and files. Inbound media first passes a permission check, and only then is it actually downloaded and stored locally. Voice messages can enable ["automatic transcription"](02-models-and-providers.md#211-speech-to-text-stt) (off by default; consumes speech-recognition quota).
 
+Send pairing and activation commands only to your personal assistant’s dedicated chat. Work bots ignore messages containing these commands. If a WeChat quote contains a setup command, Hope skips the quote and keeps your new request.
+
 When you reply with a quote in WeChat, Hope uses your new reply and can refer to the quoted text even when you follow up while Hope is using a tool. Add a message or a new attachment to continue the conversation.
 
 When you send a photo, video, or file to a Telegram work bot, you can include instructions in the caption. Hope processes the caption with the attachment. In groups and topics that require a mention, you can @mention the bot directly in the caption. Messages with newer formatting, such as formatted dates, also reach the bot.

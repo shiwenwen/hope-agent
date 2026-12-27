@@ -131,7 +131,9 @@ pub(super) fn decode(update: &Update, bot_id: i64) -> TelegramInput {
             result.chat_id = message.chat.id.0;
             result.kind = match text.strip_prefix(PAIR_COMMAND) {
                 Some(code) => TelegramInputKind::PairCode(code.trim().to_owned()),
-                None if text.starts_with("/ha_pair") => TelegramInputKind::Ignore,
+                None if ha_core::personal_assistant_im::contains_setup_material(text) => {
+                    TelegramInputKind::Ignore
+                }
                 None => match message.reply_to_message() {
                     Some(parent) => TelegramInputKind::Reply {
                         message_id: i64::from(message.id.0),
@@ -227,6 +229,27 @@ mod tests {
             let update = wire_update(raw);
             assert!(matches!(
                 decode(&update, 99).kind,
+                TelegramInputKind::Ignore
+            ));
+        }
+    }
+
+    #[test]
+    fn private_setup_pastes_are_not_ordinary_telegram_replies() {
+        let mut payload = private_update();
+        payload["message"]["text"] = json!("/ha_pair test-only");
+        assert!(matches!(
+            decode(&wire_update(payload.clone()), 99).kind,
+            TelegramInputKind::PairCode(_)
+        ));
+        for text in [
+            "note\n/ha_pair test-only",
+            "/ha_activate test-only",
+            "ha_private_activate:fixture",
+        ] {
+            payload["message"]["text"] = json!(text);
+            assert!(matches!(
+                decode(&wire_update(payload.clone()), 99).kind,
                 TelegramInputKind::Ignore
             ));
         }

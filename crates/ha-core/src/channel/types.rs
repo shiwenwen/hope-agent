@@ -429,7 +429,8 @@ impl std::error::Error for CardStreamError {}
 /// into an active turn. The current user message is handled independently.
 pub fn bounded_quoted_text(text: &str) -> Option<&str> {
     let text = text.trim();
-    (!text.is_empty()).then(|| crate::truncate_utf8(text, 2 * 1024))
+    (!text.is_empty() && !crate::personal_assistant_im::contains_setup_material(text))
+        .then(|| crate::truncate_utf8(text, 2 * 1024))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

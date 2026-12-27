@@ -646,6 +646,22 @@ async fn handle_inbound_message_inner(
     mut msg: MsgContext,
     queued_record: Option<ha_core::session::QueuedTurnMessageRecord>,
 ) -> anyhow::Result<()> {
+    // A copied pairing/activation bubble must not become a log preview,
+    // approval, free-form answer, slash command or model input on a work bot.
+    if msg
+        .text
+        .as_deref()
+        .is_some_and(ha_core::personal_assistant_im::contains_setup_material)
+    {
+        if let Some(record) = queued_record {
+            discard_unroutable_channel_queue_record(
+                record,
+                "A private assistant setup command was discarded from the work chat queue.",
+            )
+            .await?;
+        }
+        return Ok(());
+    }
     let is_queued_replay = queued_record.is_some();
     let session_db =
         ha_core::get_session_db().ok_or_else(|| anyhow::anyhow!("SessionDB not initialized"))?;
@@ -675,11 +691,11 @@ async fn handle_inbound_message_inner(
     app_info!(
         "channel",
         "worker",
-        "[{}] Message from {} in {}: {}",
+        "[{}] Message from {} in {} ({} text bytes)",
         channel_id_str,
         sender_label,
         msg.chat_id,
-        ha_core::truncate_utf8(msg.text.as_deref().unwrap_or("(media)"), 100)
+        msg.text.as_ref().map_or(0, String::len)
     );
 
     // `/stop` is control-plane input, never an approval answer or a custom
@@ -3505,6 +3521,55 @@ mod tests {
                 .unwrap_or_else(|| ha_core::failover::classify_error(&raw)),
             ha_core::failover::FailoverReason::DispatchUnknown
         );
+    }
+
+    #[tokio::test]
+    async fn work_bots_drop_private_setup_before_accessing_the_session_or_tools() {
+        let temp = tempfile::tempdir().unwrap();
+        let db =
+            Arc::new(ha_core::session::SessionDB::open(&temp.path().join("sessions.db")).unwrap());
+        let channels = ChannelDB::new(db);
+        let (registry, _rx) = ChannelRegistry::new(1);
+        // No runtime, account, conversation or channel schema is initialized.
+        for channel_id in [
+            ChannelId::WeChat,
+            ChannelId::Feishu,
+            ChannelId::QqBot,
+            ChannelId::Telegram,
+        ] {
+            for text in [
+                "/ha_pair test-only",
+                "说明\n/ha_activate test-only",
+                "@bot /ha_pair@bot test-only",
+                "ha_private_activate:fixture",
+            ] {
+                let msg = MsgContext {
+                    channel_id: channel_id.clone(),
+                    account_id: "test".into(),
+                    sender_id: "sender".into(),
+                    sender_name: None,
+                    sender_username: None,
+                    sender_tenant_id: None,
+                    chat_id: "chat".into(),
+                    chat_type: ChatType::Dm,
+                    chat_title: None,
+                    thread_id: None,
+                    message_id: "id".into(),
+                    text: Some(text.into()),
+                    media: Vec::new(),
+                    reply_to_message_id: None,
+                    timestamp: chrono::Utc::now(),
+                    was_mentioned: false,
+                    raw: serde_json::Value::Null,
+                };
+                handle_inbound_message(&registry, &channels, msg)
+                    .await
+                    .unwrap();
+            }
+        }
+        assert!(!ha_core::personal_assistant_im::contains_setup_material(
+            "请引用上一条，整理 6 条建议"
+        ));
     }
 
     #[test]

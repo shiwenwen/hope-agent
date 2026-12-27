@@ -249,15 +249,15 @@ pub(super) fn normalize(
         .unwrap_or(text);
     let kind = if let Some(code) = text.strip_prefix(PAIR_COMMAND) {
         TelegramInputKind::PairCode(code.to_owned())
-    } else if let Some(code) = activation.strip_prefix("/ha_activate ") {
+    } else if let Some(code) = activation.strip_prefix(DIRECT_ACTIVATE_COMMAND) {
         if input.parent_id.is_some() {
             TelegramInputKind::Ignore
         } else {
             TelegramInputKind::Activate(code.to_owned())
         }
     } else if input.sent_at < state.activated_at
-        || text.contains("/ha_pair")
-        || text.contains("/ha_activate")
+        || text.contains(PAIR_COMMAND.trim_end())
+        || text.contains(DIRECT_ACTIVATE_COMMAND.trim_end())
         || text.contains(ACTIVATE_PREFIX)
     {
         TelegramInputKind::Ignore

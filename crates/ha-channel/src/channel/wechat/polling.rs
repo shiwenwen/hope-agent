@@ -296,6 +296,24 @@ mod tests {
     }
 
     #[test]
+    fn private_setup_in_a_quote_is_omitted_without_losing_the_new_reply() {
+        for text in [
+            "/ha_pair test-only",
+            "说明\n/ha_activate test-only",
+            "ha_private_activate:fixture",
+        ] {
+            let message = inbound(json!([{
+                "type":1, "text_item":{"text":"这条提醒是什么意思？"},
+                "ref_msg":{"message_item":{"type":1, "text_item":{"text":text}}}
+            }]))
+            .unwrap();
+            assert_eq!(message.text.as_deref(), Some("这条提醒是什么意思？"));
+            assert!(crate::channel::wechat::inbound_quote(&message).is_none());
+            assert!(message.raw.get(QUOTED_TEXT_KEY).is_none());
+        }
+    }
+
+    #[test]
     fn quoted_reply_keeps_the_users_new_text_and_the_original_as_context() {
         let message = inbound(json!([
             {"type": 1, "ref_msg": {"message_item": {

@@ -89,7 +89,11 @@ impl ChannelQueuedOrigin {
 
     pub(super) fn into_message(self) -> anyhow::Result<MsgContext> {
         let channel_id = ChannelId::from_storage_str(&self.channel_id)?;
-        let raw = match self.quoted_text {
+        let raw = match self
+            .quoted_text
+            .as_deref()
+            .and_then(ha_core::channel::types::bounded_quoted_text)
+        {
             Some(text) if channel_id == ChannelId::WeChat => {
                 serde_json::json!({(QUOTED_TEXT_KEY): text})
             }
@@ -338,6 +342,13 @@ mod tests {
         let restored_quote = inbound_quote(&restored).unwrap();
         assert!(restored_quote.len() <= 2 * 1024);
         assert!(quote.starts_with(restored_quote));
+    }
+
+    #[test]
+    fn private_setup_from_an_older_wechat_queue_row_is_not_restored() {
+        let mut origin = wechat_origin();
+        origin.quoted_text = Some("说明\n/ha_activate test-only".into());
+        assert!(origin.into_message().unwrap().raw.is_null());
     }
 
     #[test]
