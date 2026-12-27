@@ -116,8 +116,14 @@ fn event(p: ImPlatform, n: i64, text: &str) -> Value {
         Whatsapp => {
             json!({"id":id,"senderId":user,"chatId":user,"text":text,"timestamp":ts,"fromMe":false})
         }
-        Imessage => json!({"id":n,"guid":id,"sender":user,"service":"iMessage","is_group":false,
-          "is_from_me":false,"created_at":time,"text":text}),
+        // imsg watch.subscribe carries chat_id and message identity. The
+        // service belongs to chats.get, not to this message.
+        Imessage => json!({
+            "id": n, "guid": id, "sender": user, "chat_id": 42,
+            "chat_guid": format!("iMessage;-;{user}"), "chat_identifier": user,
+            "participants": [user], "is_group": false, "is_from_me": false,
+            "attachments": [], "created_at": time, "text": text
+        }),
         Irc => json!(format!(
             "@time={time};msgid={id};account=alice :alice!a@host PRIVMSG bot :{text}"
         )),
@@ -125,7 +131,13 @@ fn event(p: ImPlatform, n: i64, text: &str) -> Value {
     }
 }
 
-fn parse(p: ImPlatform, v: Value) -> Option<DirectInput> {
+fn imsg_chat() -> Value {
+    let user = fixture(ImPlatform::Imessage).1;
+    json!({"id":42, "service":"iMessage", "guid": format!("iMessage;-;{user}"),
+        "identifier":user, "is_group": false, "participants":[user]})
+}
+
+async fn parse(p: ImPlatform, v: Value) -> Option<DirectInput> {
     use ImPlatform::*;
     let bot = fixture(p).0;
     match p {
@@ -136,14 +148,72 @@ fn parse(p: ImPlatform, v: Value) -> Option<DirectInput> {
         Googlechat => callbacks::google_input(&v),
         Whatsapp => bridge::whatsapp_input(serde_json::from_value(v).ok()?, bot),
         Signal => bridge::signal_input(&v, bot, ACI),
-        Imessage => live::imessage_input(&IMessageClient::parse_notification(&v, "im")?),
+        Imessage => {
+            let msg = IMessageClient::parse_notification(&v, "im")?;
+            live::imessage_input(&msg, |method, params| {
+                assert_eq!(method, "chats.get");
+                assert_eq!(params, json!({"chat_id":42}));
+                std::future::ready(Ok::<_, ()>(imsg_chat()))
+            })
+            .await
+        }
         Irc => private_irc::incoming(&parse_irc_line(v.as_str()?)?, "bot"),
         _ => unreachable!(),
     }
 }
 
-#[test]
-fn reject_group_bot_forwarded_and_mismatched_native_events() {
+#[tokio::test]
+async fn imsg_private_watch_has_no_message_service_field() {
+    let message = event(ImPlatform::Imessage, 12, "/ha_pair synthetic");
+    assert!(message.get("service").is_none());
+    assert!(parse(ImPlatform::Imessage, message).await.is_some());
+}
+
+#[tokio::test]
+async fn imsg_requires_exact_chat_metadata_before_admitting_a_watch_event() {
+    let event = event(ImPlatform::Imessage, 1, "Make a checklist");
+    let wrapped = json!({"subscription": 1, "message": event});
+    let msg = IMessageClient::parse_notification(&wrapped, "im").unwrap();
+    for (field, invalid) in [
+        ("service", json!("SMS")),
+        ("service", Value::Null),
+        ("id", json!(43)),
+        ("is_group", json!(true)),
+        ("guid", json!("iMessage;-;someone-else")),
+        ("identifier", json!("someone-else")),
+        ("participants", json!(["someone-else"])),
+        (
+            "participants",
+            json!(["alice@example.org", "eve@example.org"]),
+        ),
+        ("participants", Value::Null),
+    ] {
+        let mut chat = imsg_chat();
+        chat[field] = invalid;
+        let parsed = live::imessage_input(&msg, |_, _| std::future::ready(Ok::<_, ()>(chat))).await;
+        assert!(parsed.is_none(), "{field}");
+    }
+    assert!(
+        live::imessage_input(&msg, |_, _| std::future::ready(Err(())))
+            .await
+            .is_none()
+    );
+    let mut sms = wrapped.clone();
+    sms["message"]["service"] = json!("SMS");
+    assert!(parse(ImPlatform::Imessage, sms).await.is_none());
+    let mut missing = wrapped.clone();
+    missing["message"]
+        .as_object_mut()
+        .unwrap()
+        .remove("chat_id");
+    assert!(parse(ImPlatform::Imessage, missing).await.is_none());
+    let parsed = parse(ImPlatform::Imessage, wrapped).await.unwrap();
+    assert_eq!(parsed.peer.user, "alice@example.org");
+    assert_eq!(parsed.text, "Make a checklist");
+}
+
+#[tokio::test]
+async fn reject_group_bot_forwarded_and_mismatched_native_events() {
     use ImPlatform::*;
     for (platform, path, value) in [
         (Wecom, "/body/chattype", json!("group")),
@@ -162,13 +232,13 @@ fn reject_group_bot_forwarded_and_mismatched_native_events() {
         (Signal, "/account", json!("+12025550145")),
         (Signal, "/envelope/sourceUuid", json!(ACI)),
         (Imessage, "/is_group", json!(true)),
-        (Imessage, "/service", json!("SMS")),
+        (Imessage, "/chat_id", json!(0)),
         (Imessage, "/is_from_me", json!(true)),
     ] {
         let mut msg = event(platform, 7, "test");
-        assert!(parse(platform, msg.clone()).is_some(), "{platform:?}");
+        assert!(parse(platform, msg.clone()).await.is_some(), "{platform:?}");
         *msg.pointer_mut(path).unwrap() = value;
-        assert!(parse(platform, msg).is_none(), "{platform:?} {path}");
+        assert!(parse(platform, msg).await.is_none(), "{platform:?} {path}");
     }
     // Never treat the caption of an unsupported message as a complete instruction.
     for (platform, path, extra) in [
@@ -184,17 +254,17 @@ fn reject_group_bot_forwarded_and_mismatched_native_events() {
     ] {
         let mut msg = event(platform, 7, "test");
         msg.pointer_mut(path).unwrap()[extra] = json!([{"id":"other"}]);
-        assert!(parse(platform, msg).is_none(), "{platform:?} {extra}");
+        assert!(parse(platform, msg).await.is_none(), "{platform:?} {extra}");
     }
     let mut msg = event(Signal, 7, "test");
     msg["envelope"]["dataMessage"]["groupInfo"] = json!({"groupId":"a"});
-    assert!(parse(Signal, msg).is_none());
+    assert!(parse(Signal, msg).await.is_none());
     let mut msg = event(Discord, 7, "test");
     msg["guild_id"] = json!("123");
-    assert!(parse(Discord, msg).is_none());
+    assert!(parse(Discord, msg).await.is_none());
     let mut msg = event(Slack, 7, "test");
     msg["payload"]["event"]["subtype"] = json!("message_changed");
-    assert!(parse(Slack, msg).is_none());
+    assert!(parse(Slack, msg).await.is_none());
     for change in ["account=mallory", "foo=alice"] {
         assert!(parse(
             Irc,
@@ -203,6 +273,7 @@ fn reject_group_bot_forwarded_and_mismatched_native_events() {
                 .unwrap()
                 .replace("account=alice", change))
         )
+        .await
         .is_none());
     }
     assert!(parse(
@@ -212,6 +283,7 @@ fn reject_group_bot_forwarded_and_mismatched_native_events() {
             .unwrap()
             .replace("PRIVMSG bot", "PRIVMSG #team"))
     )
+    .await
     .is_none());
 }
 
@@ -386,7 +458,9 @@ async fn ingest(inbox: &PrivateInbox, v: Value) {
             assert_eq!(handler(req).await.status, status);
         }
     } else {
-        let input = parse(p, v).unwrap_or_else(|| panic!("parse failed for {p:?}"));
+        let input = parse(p, v)
+            .await
+            .unwrap_or_else(|| panic!("parse failed for {p:?}"));
         inbox.consume(input).await.unwrap();
     }
 }
@@ -546,7 +620,7 @@ async fn round_trip(p: ImPlatform, root: &std::path::Path) {
     db.revoke_assistant_im_pairing().unwrap();
     assert!(
         inbox
-            .consume(parse(p, event(p, 4, "do not accept")).unwrap())
+            .consume(parse(p, event(p, 4, "do not accept")).await.unwrap())
             .await
             .is_err()
             || db.assistant_im_pending_commands().unwrap().is_empty()

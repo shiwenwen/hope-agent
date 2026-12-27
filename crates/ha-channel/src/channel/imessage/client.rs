@@ -133,6 +133,9 @@ type RpcResult = std::result::Result<Value, IMessageRpcError>;
 
 #[derive(Clone)]
 struct RpcHandle {
+    // Keep this choice across recovery and resubscription. The assistant
+    // needs metadata to reject mixed messages, never attachment contents.
+    watch_attachments: bool,
     stdin_tx: mpsc::Sender<String>,
     pending: Arc<Mutex<HashMap<String, oneshot::Sender<RpcResult>>>>,
     next_id: Arc<Mutex<u64>>,
@@ -295,6 +298,7 @@ impl IMessageClient {
                 stdin_tx,
                 pending,
                 next_id: Arc::new(Mutex::new(1)),
+                watch_attachments: false,
             },
             cancel,
             process,
@@ -671,6 +675,12 @@ impl IMessageClient {
         self.rpc_call("chats.list", params).await
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn with_attachment_metadata(mut self) -> Self {
+        self.rpc.watch_attachments = true;
+        self
+    }
+
     /// Subscribe to new message notifications.
     pub async fn watch_subscribe(&self) -> RpcResult {
         let cursor = self.runtime.lock().await.last_rowid;
@@ -954,9 +964,12 @@ async fn negotiate_status(rpc: &RpcHandle) -> RpcResultStatus {
 type RpcResultStatus = std::result::Result<IMessageStatus, IMessageRpcError>;
 
 async fn watch_subscribe(rpc: &RpcHandle, since_rowid: Option<i64>) -> RpcResult {
-    let params = since_rowid
+    let mut params = since_rowid
         .map(|cursor| serde_json::json!({ "since_rowid": cursor }))
         .unwrap_or_else(|| serde_json::json!({}));
+    if rpc.watch_attachments {
+        params["attachments"] = Value::Bool(true);
+    }
     rpc.call("watch.subscribe", params).await
 }
 
@@ -1440,6 +1453,7 @@ mod tests {
             stdin_tx,
             pending: pending.clone(),
             next_id: Arc::new(Mutex::new(1)),
+            watch_attachments: true,
         };
         let response_pending = pending.clone();
         let responder = tokio::spawn(async move {
@@ -1447,6 +1461,7 @@ mod tests {
                 let line = stdin_rx.recv().await.expect("watch.subscribe request");
                 let request: Value = serde_json::from_str(&line).expect("valid JSON-RPC request");
                 assert_eq!(request["method"].as_str(), Some("watch.subscribe"));
+                assert_eq!(request["params"]["attachments"], true);
                 let id = request["id"].as_str().expect("string request id");
                 let sender = response_pending
                     .lock()
@@ -1494,6 +1509,7 @@ mod tests {
             stdin_tx,
             pending: pending.clone(),
             next_id: Arc::new(Mutex::new(1)),
+            watch_attachments: false,
         };
         let response_pending = pending.clone();
         let responder = tokio::spawn(async move {
@@ -1533,6 +1549,7 @@ mod tests {
                     _ => {
                         assert_eq!(request["method"].as_str(), Some("watch.subscribe"));
                         assert_eq!(request["params"]["since_rowid"].as_i64(), Some(20));
+                        assert!(request["params"].get("attachments").is_none());
                         sender
                             .send(Ok(serde_json::json!({})))
                             .expect("RPC caller remains active");

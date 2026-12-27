@@ -13025,7 +13025,7 @@
         "slack": "Aktifkan Socket Mode dan langgan message.im. Token aplikasi memerlukan connections:write dan bot memerlukan im:history serta chat:write.",
         "whatsapp": "Gunakan jambatan WhatsApp khusus yang telah dilog masuk melalui HTTPS atau http://127.0.0.1:port. Peringatan tertakluk pada tempoh penghantaran platform.",
         "signal": "Jalankan daemon HTTP signal-cli berbilang akaun secara setempat. Masukkan nombor telefon dengan kod negara dan port pada 127.0.0.1.",
-        "imessage": "Memerlukan Mac dengan imsg yang telah dipasang dan dibenarkan. Hope menggunakan akaun Mesej Mac ini untuk sembang peribadi iMessage sahaja. Pasangkan daripada akaun lain.",
+        "imessage": "Memerlukan Mac dengan imsg 0.16.0+ yang telah dipasang dan dibenarkan. Hope menggunakan akaun Mesej Mac ini untuk sembang peribadi iMessage sahaja. Pasangkan daripada akaun lain.",
         "line": "Aktifkan LINE Messaging API dan mesej tolak. Tambahkan bot sebagai rakan dan tetapkan webhook HTTPS selepas menyambung.",
         "googlechat": "Gunakan aplikasi Chat dan akaun perkhidmatan daripada projek Google Cloud yang sama. Tetapkan nombor projek sebagai khalayak pengesahan dan konfigurasikan titik akhir HTTPS selepas menyambung.",
         "irc": "Gunakan pelayan IRCv3 yang menguatkuasakan pemilikan nama panggilan. Memerlukan TLS pada 6697, SASL PLAIN, tag akaun, masa pelayan, ID mesej dan gema. Kedua-dua nama panggilan mesti sepadan dengan akaun."

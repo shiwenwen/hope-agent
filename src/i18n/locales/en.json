@@ -13025,7 +13025,7 @@
         "slack": "Enable Socket Mode and subscribe to message.im. The app token needs connections:write. The bot needs im:history and chat:write.",
         "whatsapp": "Use a signed-in, dedicated WhatsApp bridge over HTTPS or http://127.0.0.1:port. Platform messaging windows apply to reminders.",
         "signal": "Run a multi-account signal-cli HTTP daemon locally. Enter the phone number with country code and the port on 127.0.0.1.",
-        "imessage": "Requires a Mac with imsg installed and authorized. Hope uses this Mac’s Messages account for iMessage DMs only. Pair from another account.",
+        "imessage": "Requires a Mac with imsg 0.16.0+ installed and authorized. Hope uses this Mac’s Messages account for iMessage DMs only. Pair from another account.",
         "line": "Enable the LINE Messaging API and push messages. Add the bot as a friend and configure its HTTPS webhook after connecting.",
         "googlechat": "Use a Chat app and service account in the same Google Cloud project. Set the authentication audience to the project number and configure the HTTPS endpoint after connecting.",
         "irc": "Use an IRCv3 server that enforces nickname ownership. Requires TLS on 6697, SASL PLAIN, account tags, server time, message IDs and echo. Both nicks must match the accounts."

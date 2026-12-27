@@ -13025,7 +13025,7 @@
         "slack": "啟用 Socket Mode 並訂閱 message.im。應用程式權杖需有 connections:write，機器人需有 im:history 和 chat:write。",
         "whatsapp": "使用已登入的獨立 WhatsApp 橋接服務，填入 HTTPS 位址或含連接埠的本機位址（如 http://127.0.0.1:3000）。提醒受平台傳送時限約束。",
         "signal": "在本機執行 signal-cli 多帳號 HTTP 背景服務。填入含國碼的電話號碼與 127.0.0.1 的連接埠。",
-        "imessage": "僅限已安裝並授權 imsg 的 Mac。使用這台 Mac 的「訊息」帳號，僅收發 iMessage 私訊。請以另一帳號配對。",
+        "imessage": "僅限已安裝並授權 imsg 0.16.0+ 的 Mac。使用這台 Mac 的「訊息」帳號，僅收發 iMessage 私訊。請以另一帳號配對。",
         "line": "啟用 LINE Messaging API 與推播。請加入機器人為好友，連線後設定 HTTPS 回呼。",
         "googlechat": "使用同一 Google Cloud 專案的 Chat 應用程式與服務帳戶。將驗證對象設為專案編號，連線後設定 HTTPS 回呼。",
         "irc": "限強制保留帳號暱稱的 IRCv3 伺服器。需支援 TLS 6697、SASL PLAIN、帳號標籤、伺服器時間、訊息 ID 和回顯。雙方暱稱須與帳號相符。"

@@ -13025,7 +13025,7 @@
         "slack": "Activa Socket Mode y suscríbete a message.im. El token de aplicación necesita connections:write y el bot necesita im:history y chat:write.",
         "whatsapp": "Usa un puente de WhatsApp exclusivo con sesión iniciada por HTTPS o http://127.0.0.1:puerto. Los recordatorios están sujetos al plazo de envío de la plataforma.",
         "signal": "Ejecuta el servicio HTTP multicuenta de signal-cli en este equipo. Introduce el número con prefijo internacional y el puerto de 127.0.0.1.",
-        "imessage": "Se requiere un Mac con imsg instalado y autorizado. Hope usa la cuenta de Mensajes de este Mac solo para chats individuales de iMessage. Vincula desde otra cuenta.",
+        "imessage": "Se requiere un Mac con imsg 0.16.0+ instalado y autorizado. Hope usa la cuenta de Mensajes de este Mac solo para chats individuales de iMessage. Vincula desde otra cuenta.",
         "line": "Activa LINE Messaging API y los mensajes push. Añade el bot como amigo y configura el webhook HTTPS al conectar.",
         "googlechat": "Usa una aplicación de Chat y una cuenta de servicio del mismo proyecto de Google Cloud. Define el número de proyecto como audiencia de autenticación y configura el destino HTTPS al conectar.",
         "irc": "Usa un servidor IRCv3 que reserve los apodos a sus titulares. Se requieren TLS en 6697, SASL PLAIN, etiquetas de cuenta, hora del servidor, ID de mensaje y eco. Ambos apodos deben coincidir con sus cuentas."

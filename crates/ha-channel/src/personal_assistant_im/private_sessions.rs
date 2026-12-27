@@ -151,6 +151,10 @@ async fn wecom_sends_only_to_bound_dm_and_waits_for_its_own_ack() {
             let msg = socket.next().await.unwrap().unwrap();
             let frame_out: Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
             assert_eq!(frame_out["cmd"], "aibot_send_msg");
+            assert_eq!(
+                frame_out["body"]["chat_type"], 1,
+                "must address a direct user"
+            );
             assert_eq!(frame_out["body"]["chatid"], "alice");
             assert_eq!(frame_out["body"]["markdown"]["content"], "enable");
             socket

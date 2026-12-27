@@ -224,7 +224,8 @@ pub(super) async fn wecom_session(
                 let frame = json!({
                     "cmd": "aibot_send_msg", "headers": {"req_id": id},
                     "body": {
-                        "chatid": job.recipient()?, "msgtype": "markdown",
+                        // Disambiguate user IDs from group IDs on push.
+                        "chatid": job.recipient()?, "chat_type": 1, "msgtype": "markdown",
                         "markdown": {"content": body}
                     }
                 });
@@ -269,11 +270,20 @@ pub(super) async fn wecom_session(
 }
 
 #[cfg(any(target_os = "macos", test))]
-pub(super) fn imessage_input(msg: &MsgContext) -> Option<DirectInput> {
+pub(super) async fn imessage_input<F, E>(
+    msg: &MsgContext,
+    rpc: impl FnOnce(&'static str, Value) -> F,
+) -> Option<DirectInput>
+where
+    F: std::future::Future<Output = std::result::Result<Value, E>>,
+{
     let raw = &msg.raw;
     if raw["is_group"] != false
         || raw["is_from_me"] != false
-        || raw["service"] != "iMessage"
+        || raw.get("service").is_some_and(|s| s != "iMessage")
+        || !raw["poll"].is_null()
+        || !raw["edited_at"].is_null()
+        || !raw["unsent_at"].is_null()
         || super::inbound::nonempty(&raw["attachments"])
         || !raw["associated_message_guid"].is_null()
         || raw["sender"] != msg.sender_id
@@ -282,14 +292,35 @@ pub(super) fn imessage_input(msg: &MsgContext) -> Option<DirectInput> {
     {
         return None;
     }
-    input(
+    let row = raw["chat_id"].as_i64().filter(|id| *id > 0)?;
+    let event = input(
         ImPlatform::Imessage,
         direct(&msg.sender_id),
         field(raw, "guid")?,
         timestamp(field(raw, "created_at")?)?,
         msg.text.as_deref()?,
-        msg.reply_to_message_id.as_deref(),
-    )
+        field(raw, "reply_to_guid").or(msg.reply_to_message_id.as_deref()),
+    )?;
+
+    // imsg watch.subscribe emits a Message, not a Chat. Only look up the
+    // exact row from this notification. Never enumerate chats or history.
+    let chat = rpc("chats.get", json!({"chat_id": row})).await.ok()?;
+    let participants = chat["participants"].as_array()?;
+    if chat["id"] != row
+        || chat["service"] != "iMessage"
+        || chat["is_group"] != false
+        || participants.len() != 1
+        || participants[0] != msg.sender_id
+        || raw
+            .get("chat_guid")
+            .is_some_and(|v| !v.is_string() || v != &chat["guid"])
+        || raw
+            .get("chat_identifier")
+            .is_some_and(|v| !v.is_string() || v != &chat["identifier"])
+    {
+        return None;
+    }
+    Some(event)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -344,10 +375,10 @@ async fn start_imessage(id: String) -> Result<Messages> {
             .ok_or_else(|| anyhow::anyhow!(AssistantImError::Unavailable))
     })
     .await?;
-    let api = std::sync::Arc::new(IMessageClient::start(
-        path.to_str().ok_or(AssistantImError::Unavailable)?,
-        None,
-    )?);
+    let api = std::sync::Arc::new(
+        IMessageClient::start(path.to_str().ok_or(AssistantImError::Unavailable)?, None)?
+            .with_attachment_metadata(),
+    );
     let (tx, events) = mpsc::channel(64);
     let active = Messages {
         api,
@@ -370,7 +401,8 @@ async fn start_imessage(id: String) -> Result<Messages> {
             .version
             .as_deref()
             .and_then(imsg_version_below_security_floor)
-            == Some(false),
+            == Some(false)
+            && status.methods.iter().any(|method| method == "chats.get"),
         AssistantImError::Unavailable
     );
     Ok(active)
@@ -392,10 +424,12 @@ async fn imessage_session(inbox: &PrivateInbox) -> Result<()> {
         tokio::select! {
             event = active.events.recv() => match event {
                 Some(InboundEvent::Message(msg)) => {
-                    if msg.account_id == inbox.lease.connection_id {
-                        if let Some(update) = imessage_input(&msg) {
-                            inbox.consume(update).await?;
-                        }
+                    if msg.account_id != inbox.lease.connection_id {
+                        continue;
+                    }
+                    let rpc = |method, params| active.api.rpc_call(method, params);
+                    if let Some(update) = imessage_input(&msg, rpc).await {
+                        inbox.consume(update).await?;
                     }
                 }
                 Some(_) => {}

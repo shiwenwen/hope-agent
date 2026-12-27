@@ -88,12 +88,12 @@ Home 交办新事项时，`sessions_create` 和 `sessions_send` 可附上本次�
 | 飞书或 Lark | 自建应用的 App ID 和 App Secret，验证应用机器人与长连接入口 | 长连接只处理匹配应用的 `im.message.receive_v1` 文本。绑定租户、发送人的 `open_id` 与 `p2p` 的 `chat_id`，发往同一私聊 |
 | 微信 | 主人扫码确认后显式保存。五分钟内有效的登录句柄只在后端内存中关联 iLink 机器人和用户 | 长轮询只处理扫码用户的私聊。凭据目录内独立保存同步游标和按配对代际、用户校验的上下文令牌，重启可用。上下文失效需用户再发消息 |
 | QQ | App ID、Client Secret 与官方机器人网关 | 只接收 `C2C_MESSAGE_CREATE`。绑定 `user_openid`。启用和即时回复引用有效期内的来源 `msg_id`。引用提醒续办、追问编号和选定事项后的答复分别关联触发本次回复的消息 ID。主动提醒独立提交，不借用无关消息 |
-| 企业微信 | 专用智能机器人 Bot ID 和 Secret，复用固定地址的长连接鉴权 | 仅接收带时间和消息 ID 的单聊文本。通过同一连接的 `aibot_send_msg` 发给已配对的 `userid`，要求匹配请求号的成功应答 |
+| 企业微信 | 专用智能机器人 Bot ID 和 Secret，复用固定地址的长连接鉴权 | 仅接收带时间和消息 ID 的单聊文本。通过同一连接的 `aibot_send_msg` 发送，`chat_type` 固定为单聊（1），`chatid` 固定为已配对的 `userid`，要求匹配请求号的成功应答 |
 | Discord | 校验 Bot Token 和 Gateway 的机器人身份，只订阅私信 | 收发前查频道，要求类型为一对一私信且唯一收件人匹配。发送禁用提及和链接预览 |
 | Slack | 绑定 Socket Mode 应用 ID 与 `auth.test` 返回的工作区、机器人用户 | 检查工作区授权和 `message.im` 的用户、私聊频道与时间，入库后确认信封。按原频道发送，不展开链接 |
 | WhatsApp | 已登录的独立桥接服务。HTTPS 或明确指定的本机 `127.0.0.1` 非特权端口。要求访问令牌、健康检查和已验证的账号号码 | 轮询最近五分钟，去重后处理本人单聊。发送前再核账号，要求桥接服务返回消息 ID |
 | Signal | 本机已运行的多账号 signal-cli HTTP 守护进程。用 `listAccounts` 核对 E.164 号码与 ACI | 只接收指定账号有明确来源 UUID 的 SSE 私聊，丢弃阅后即焚消息。复核账号后通过 JSON-RPC 发给已绑定 UUID |
-| iMessage | 仅 macOS，以本机「信息」账号独占此用途。通过现有 `imsg` 的协议协商和版本检查 | 接收明确标记为一对一、非本人发出的 iMessage，指定 `imessage` 服务发送，禁止降级为短信 |
+| iMessage | 仅 macOS，以本机「信息」账号独占此用途。要求已授权的 imsg 0.16.0 或更高版本，协商协议 v1，确认 `chats.get` 当前可用 | 对一对一、非本人发出的文本按通知的 `chat_id` 调用 [`chats.get`](https://github.com/openclaw/imsg/blob/v0.19.0/docs/rpc.md#chatsget)，校验会话标识、iMessage 服务和唯一对方，拒绝短信、群聊及查询失败。不枚举会话或读取历史。订阅保留附件元数据以排除混合消息，不读取附件内容。指定 `imessage` 服务发送，禁止降级为短信 |
 | LINE | 根据 Channel Access Token 核对机器人 ID，按 Channel Secret 验证原始回调字节 | 只接受目标匹配的活跃用户私聊，使用 Push API 按用户 ID 发送并核对消息回执 |
 | Google Chat | 服务账号限定为同项目邮箱和 Google 令牌地址。验证回调的签名、签发者和项目编号受众 | 只接受同一用户、空间和消息所属路径一致的私聊。发送前再次核对私聊空间 |
 | IRC | TLS 6697 和 SASL PLAIN，只适用于服务器强制保留账号昵称的网络 | 私聊发送人必须与服务端账号标签一致。每次发送先经 WHOIS 核验登录账号，仅凭本账号发给目标的匹配回显和消息 ID 记录接收 |

@@ -367,7 +367,7 @@ Open **Assistant settings → IM connection**. Connect one dedicated account and
 | Slack | Enable Socket Mode and subscribe to `message.im`. Enter an app token with `connections:write` and a bot token with `im:history` and `chat:write`. |
 | WhatsApp | Enter the URL and token of a dedicated, signed-in bridge. Use HTTPS or `http://127.0.0.1:port`. The bridge must report its phone number and message receipts. Platform messaging windows apply to reminders. |
 | Signal | Use an existing multi-account signal-cli HTTP daemon on the device running Hope. Enter the phone number with country code and the local port. |
-| iMessage | Requires a Mac with imsg 0.15.8 or later installed and authorized. Hope uses this Mac’s Messages account. Pair from another account in a private iMessage chat. Only iMessage is supported. |
+| iMessage | Requires a Mac with imsg 0.16.0 or later installed and authorized. Hope uses this Mac’s Messages account. Pair from another account in a private iMessage chat. Only iMessage is supported. |
 | LINE | Enable the Messaging API and push messages. Enter the Channel Access Token and Channel Secret. Add the bot as a friend and configure the HTTPS webhook after connecting. |
 | Google Chat | Use a Chat app and service account from the same Google Cloud project. Enter the project number and service account JSON. Set the authentication audience to the project number and configure the HTTPS endpoint after connecting. |
 | IRC | Use an IRCv3 network with strict nickname ownership. Enter the hostname, nickname and SASL password. It must support TLS on port 6697, SASL PLAIN, account tags, server time, message IDs, WHOIS account information and message echo. Each nickname must match its account. |

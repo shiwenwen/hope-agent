@@ -1981,7 +1981,7 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | `slack` | `botToken`、`appToken` |
 | `whatsapp` | `baseUrl`、`token` |
 | `signal` | `account`、`port`（本机 1024 至 65535 的整数） |
-| `imessage` | 无。只使用本机已安装并获授权的 imsg |
+| `imessage` | 无。只使用本机已安装并获授权的 imsg 0.16.0 或更高版本，要求 `chats.get` 可用 |
 | `line` | `channelAccessToken`、`channelSecret` |
 | `googlechat` | `credentialsJson`（字符串）、`projectNumber`（数字字符串） |
 | `irc` | `server`（主机名）、`nick`、`password`（SASL 密码） |
