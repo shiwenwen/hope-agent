@@ -13012,10 +13012,23 @@
       "enableHint": "如要接收主動提醒，請關閉上方的暫停開關，選擇「{{route}}」作為提醒管道，並為指定工作開啟完成通知。",
       "qrFailed": "無法取得微信登入狀態，請重新掃碼。",
       "verifyFailed": "連線驗證失敗。請檢查憑證、機器人權限及網路後重試。",
+      "bridgeToken": "橋接服務權杖",
+      "saslPassword": "SASL 密碼",
+      "webhook": "請將公開 HTTPS 回呼轉送至執行 Hope 裝置上的這個本機位址。更換連線後請更新轉送位址。",
       "setup": {
         "feishu": "請使用飛書自建應用。啟用機器人，以長連線訂閱接收訊息事件，開通私人訊息收發權限並發佈。",
         "wechat": "掃碼後請確認機器人身分。",
-        "qqbot": "請使用支援私人對話的 QQ 官方機器人。"
+        "qqbot": "請使用支援私人對話的 QQ 官方機器人。",
+        "lark": "在 Lark 自建應用程式啟用機器人，透過長連線訂閱收訊事件，開通私訊收發權限後發佈。",
+        "wecom": "請使用支援長連線及主動傳送的企業微信智慧機器人。每個機器人僅供一個連線使用。",
+        "discord": "請使用允許私訊的專用 Discord 機器人，在一對一私訊中傳送配對指令。",
+        "slack": "啟用 Socket Mode 並訂閱 message.im。應用程式權杖需有 connections:write，機器人需有 im:history 和 chat:write。",
+        "whatsapp": "使用已登入的獨立 WhatsApp 橋接服務，填入 HTTPS 位址或含連接埠的本機位址（如 http://127.0.0.1:3000）。提醒受平台傳送時限約束。",
+        "signal": "在本機執行 signal-cli 多帳號 HTTP 背景服務。填入含國碼的電話號碼與 127.0.0.1 的連接埠。",
+        "imessage": "僅限已安裝並授權 imsg 的 Mac。使用這台 Mac 的「訊息」帳號，僅收發 iMessage 私訊。請以另一帳號配對。",
+        "line": "啟用 LINE Messaging API 與推播。請加入機器人為好友，連線後設定 HTTPS 回呼。",
+        "googlechat": "使用同一 Google Cloud 專案的 Chat 應用程式與服務帳戶。將驗證對象設為專案編號，連線後設定 HTTPS 回呼。",
+        "irc": "限強制保留帳號暱稱的 IRCv3 伺服器。需支援 TLS 6697、SASL PLAIN、帳號標籤、伺服器時間、訊息 ID 和回顯。雙方暱稱須與帳號相符。"
       },
       "limits": {
         "wechat": "提醒使用最近一次對話的上下文，失效時請再傳一則訊息。",

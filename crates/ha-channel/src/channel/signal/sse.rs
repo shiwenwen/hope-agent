@@ -4,7 +4,7 @@ use anyhow::{ensure, Result};
 const MAX_BUFFERED_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, PartialEq)]
-pub(super) struct SseEvent {
+pub(crate) struct SseEvent {
     pub event: String,
     pub data: String,
 }
@@ -12,7 +12,7 @@ pub(super) struct SseEvent {
 /// Decode complete UTF-8 lines, never individual HTTP chunks. One decoder per
 /// connection: EOF drops unfinished events. No replay cursor is stored.
 #[derive(Default)]
-pub(super) struct SseDecoder {
+pub(crate) struct SseDecoder {
     line: Vec<u8>,
     event: String,
     data: String,

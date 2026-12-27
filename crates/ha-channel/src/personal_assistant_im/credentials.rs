@@ -16,7 +16,8 @@ pub(super) struct DirectSecret {
 
 impl DirectSecret {
     pub fn validate(&self) -> Result<()> {
-        if !self.platform.valid_subject(&self.subject)
+        if super::private::uses_login(self.platform)
+            || !self.platform.valid_subject(&self.subject)
             || self.token.is_empty()
             || self.token.len() > 4096
             || !self.token.bytes().all(|b| b.is_ascii_graphic())
@@ -26,7 +27,7 @@ impl DirectSecret {
                 .wechat_owner
                 .as_ref()
                 .is_some_and(|id| !ImPlatform::Wechat.valid_subject(id))
-            || (self.platform == ImPlatform::Feishu
+            || (matches!(self.platform, ImPlatform::Feishu | ImPlatform::Lark)
                 && self.subject != self.subject.to_ascii_lowercase())
         {
             return Err(AssistantImError::InvalidInput.into());
@@ -38,6 +39,33 @@ impl DirectSecret {
 fn direct_path(dir: &Path, reference: &str, suffix: &str) -> Result<PathBuf> {
     let id = uuid::Uuid::parse_str(reference).map_err(|_| AssistantImError::InvalidInput)?;
     Ok(dir.join(format!("personal-assistant-im-{id}.{suffix}")))
+}
+
+pub(super) fn publish_private(secret: &super::private::PrivateSecret) -> Result<String> {
+    let reference = uuid::Uuid::new_v4().to_string();
+    let file = direct_path(&ha_core::paths::credentials_dir()?, &reference, "json")?;
+    let bytes = serde_json::to_vec(secret)?;
+    if bytes.len() > 32768 {
+        return Err(AssistantImError::InvalidInput.into());
+    }
+    ha_core::platform::write_secure_file(&file, &bytes)?;
+    Ok(reference)
+}
+
+pub(super) fn read_private(lease: &PollLease) -> Result<super::private::PrivateSecret> {
+    let file = direct_path(
+        &ha_core::paths::credentials_dir()?,
+        &lease.credential_ref,
+        "json",
+    )?;
+    if std::fs::metadata(&file)?.len() > 32768 {
+        return Err(AssistantImError::Unavailable.into());
+    }
+    let secret: super::private::PrivateSecret = serde_json::from_slice(&std::fs::read(file)?)?;
+    if secret.login.platform() != lease.platform || secret.subject != lease.subject {
+        return Err(AssistantImError::StaleGeneration.into());
+    }
+    Ok(secret)
 }
 
 pub(super) fn publish_direct(secret: &DirectSecret) -> Result<String> {

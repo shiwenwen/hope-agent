@@ -707,7 +707,7 @@ impl IMessageClient {
     ///
     /// The notification `params` should contain a `message` object with the
     /// `IMessagePayload` fields.
-    fn parse_notification(params: &Value, account_id: &str) -> Option<MsgContext> {
+    pub(crate) fn parse_notification(params: &Value, account_id: &str) -> Option<MsgContext> {
         if inbound_kind(params) != IMessageInboundKind::Inserted {
             return None;
         }

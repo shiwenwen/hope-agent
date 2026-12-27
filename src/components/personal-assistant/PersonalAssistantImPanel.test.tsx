@@ -110,7 +110,127 @@ const button = (name: string) => screen.getByRole("button", { name })
 // Use real panel, public form controls, and owner-state hook. The transport is
 // synthetic. No platform requests or real credentials are used.
 describe("assistant IM owner settings", () => {
+  const logins = [
+    [
+      "wecom",
+      [
+        ["botId", en.channels.wecomBotId, "bot-1"],
+        ["secret", en.channels.wecomSecret, "redacted", true],
+      ],
+    ],
+    ["discord", [["token", en.channels.botToken, "redacted", true]]],
+    [
+      "slack",
+      [
+        ["botToken", en.channels.slackBotToken, "xoxb-synthetic", true],
+        ["appToken", en.channels.slackAppToken, "xapp-1-A1-test", true],
+      ],
+    ],
+    [
+      "whatsapp",
+      [
+        ["baseUrl", en.channels.whatsappBaseUrl, "http://127.0.0.1:3000"],
+        ["token", en.personalAssistant.im.bridgeToken, "redacted", true],
+      ],
+    ],
+    [
+      "signal",
+      [
+        ["account", en.channels.signalAccount, "+12025550111"],
+        ["port", en.channels.ircPort, "8080"],
+      ],
+    ],
+    ["imessage", []],
+    [
+      "line",
+      [
+        ["channelAccessToken", en.channels.lineAccessToken, "redacted", true],
+        ["channelSecret", en.channels.lineChannelSecret, "secret", true],
+      ],
+    ],
+    [
+      "googlechat",
+      [
+        ["projectNumber", en.channels.gchatProjectNumber, "123"],
+        ["credentialsJson", en.channels.gchatCredentials, '{"project_id":"synthetic"}', true],
+      ],
+    ],
+    [
+      "irc",
+      [
+        ["server", en.channels.ircServer, "chat.example.org"],
+        ["nick", en.channels.ircNick, "bot"],
+        ["password", en.personalAssistant.im.saslPassword, "redacted", true],
+      ],
+    ],
+  ] as const
+
+  it.each(logins)(
+    "configures %s separately and shows the correct pairing or callback target",
+    async (platform, inputs) => {
+      snapshot.connection = null
+      operation = (command) => {
+        if (command === "personal_assistant_im_configure") {
+          snapshot.connection = { ...connection, platform, botUsername: "dedicated" }
+          return snapshot.connection
+        }
+      }
+      render(<PersonalAssistantImPanel sessions={[]} />)
+      fireEvent.change(await screen.findByLabelText(en.personalAssistant.im.token), {
+        target: { value: "other-secret" },
+      })
+      expect(screen.getAllByRole("radio")).toHaveLength(14)
+      fireEvent.click(screen.getByRole("radio", { name: en.channels[`pluginName_${platform}`] }))
+      expect(screen.getByText(en.personalAssistant.im.setup[platform])).toBeTruthy()
+      expect(screen.queryByDisplayValue("other-secret")).toBeNull()
+      const credentials: Record<string, string | number> = { kind: platform }
+      for (const item of inputs) {
+        const [key, label, value] = item
+        const secret = item.length === 4
+        const input = screen.getByLabelText(label) as HTMLInputElement
+        expect(input.type).toBe(secret ? "password" : "text")
+        expect(button(en.personalAssistant.im.connect)).toHaveProperty("disabled", true)
+        fireEvent.change(input, { target: { value } })
+        credentials[key] = key === "port" ? Number(value) : value
+      }
+      fireEvent.click(button(en.personalAssistant.im.connect))
+      await screen.findByText(en.personalAssistant.im.state.unpaired)
+      expect(fixture.call).toHaveBeenCalledWith("personal_assistant_im_configure", {
+        platform,
+        credentials,
+      })
+      expect(screen.queryByDisplayValue("redacted")).toBeNull()
+      if (platform === "line" || platform === "googlechat") {
+        expect(
+          screen.getByText(`http://127.0.0.1:1456/webhook/pa/${platform}-dedicated-connection`),
+        ).toBeTruthy()
+      } else {
+        expect(screen.queryByText(en.personalAssistant.im.webhook)).toBeNull()
+      }
+    },
+  )
+
+  it("keeps secrets isolated when changing channels and rejects non-local Signal port formats", async () => {
+    snapshot.connection = null
+    render(<PersonalAssistantImPanel sessions={[]} />)
+    fireEvent.click(await screen.findByRole("radio", { name: en.channels.pluginName_discord }))
+    fireEvent.change(screen.getByLabelText(en.channels.botToken), {
+      target: { value: "one-secret" },
+    })
+    fireEvent.click(screen.getByRole("radio", { name: en.channels.pluginName_whatsapp }))
+    expect(screen.getByLabelText(en.personalAssistant.im.bridgeToken)).toHaveProperty("value", "")
+    fireEvent.click(screen.getByRole("radio", { name: en.channels.pluginName_signal }))
+    fireEvent.change(screen.getByLabelText(en.channels.signalAccount), {
+      target: { value: "+12025550111" },
+    })
+    for (const value of ["80", "65536", "example.org:8080", "1e4"]) {
+      fireEvent.change(screen.getByLabelText(en.channels.ircPort), { target: { value } })
+      expect(button(en.personalAssistant.im.connect)).toHaveProperty("disabled", true)
+    }
+  })
+
   it.each([
+    ["lark", "Lark", en.channels.appSecret, "cli_lark"],
     ["feishu", en.personalAssistant.im.feishu, en.channels.appSecret, "cli_synthetic"],
     ["qqbot", "QQ", en.channels.clientSecret, "123456"],
   ] as const)(

@@ -19,7 +19,8 @@ use ha_core::personal_assistant_im::{
 use std::sync::Arc;
 
 pub(super) enum DirectClient {
-    Feishu(FeishuApi),
+    Feishu(FeishuApi, &'static str),
+    Private(Box<super::private::PrivateClient>),
     Qqbot(Box<QqBotApi>),
     Wechat(WeChatApi, String),
 }
@@ -37,12 +38,16 @@ impl DirectClient {
     pub(super) async fn create(secret: &DirectSecret) -> Result<Self> {
         secret.validate()?;
         Ok(match secret.platform {
-            ImPlatform::Telegram => return Err(AssistantImError::InvalidInput.into()),
-            ImPlatform::Feishu => {
-                let http = network::client(&["https://open.feishu.cn"]).await?;
+            ImPlatform::Feishu | ImPlatform::Lark => {
+                let (domain, origin, suffix) = if secret.platform == ImPlatform::Lark {
+                    ("lark", "https://open.larksuite.com", ".larksuite.com")
+                } else {
+                    ("feishu", "https://open.feishu.cn", ".feishu.cn")
+                };
+                let http = network::client(&[origin]).await?;
                 let auth =
-                    FeishuAuth::with_client(&secret.subject, &secret.token, "feishu", http.clone());
-                Self::Feishu(FeishuApi::with_client(Arc::new(auth), http))
+                    FeishuAuth::with_client(&secret.subject, &secret.token, domain, http.clone());
+                Self::Feishu(FeishuApi::with_client(Arc::new(auth), http), suffix)
             }
             ImPlatform::Qqbot => {
                 let http = network::client(&["https://bots.qq.com", QQBOT_API_BASE_URL]).await?;
@@ -70,32 +75,35 @@ impl DirectClient {
                     owner,
                 )
             }
+            _ => return Err(AssistantImError::InvalidInput.into()),
         })
     }
 
     pub(super) async fn verify(secret: &DirectSecret) -> Result<()> {
         match Self::create(secret).await? {
-            Self::Feishu(api) => {
+            Self::Feishu(api, suffix) => {
                 if api.get_bot_info().await?.open_id.is_empty() {
                     return Err(AssistantImError::Unavailable.into());
                 }
-                network::gateway_url(&api.get_ws_endpoint().await?.url, ".feishu.cn")?;
+                network::gateway_url(&api.get_ws_endpoint().await?.url, suffix)?;
             }
             Self::Qqbot(api) => {
                 let info = api.get_gateway_bot_info().await?;
                 network::gateway_url(&info.url, ".qq.com")?;
                 qq_shards(&info)?;
             }
-            Self::Wechat(..) => return Err(AssistantImError::InvalidInput.into()),
+            Self::Private(_) | Self::Wechat(..) => {
+                return Err(AssistantImError::InvalidInput.into())
+            }
         }
         Ok(())
     }
 
     pub(super) async fn receive(&self, inbox: &PrivateInbox) -> Result<()> {
         match self {
-            Self::Feishu(api) => {
+            Self::Feishu(api, suffix) => {
                 let endpoint = api.get_ws_endpoint().await?;
-                let mut socket = network::socket(&endpoint.url, ".feishu.cn").await?;
+                let mut socket = network::socket(&endpoint.url, suffix).await?;
                 ws_event::receive_private(&mut socket, &endpoint, inbox).await
             }
             Self::Qqbot(api) => {
@@ -114,6 +122,7 @@ impl DirectClient {
                 .await?;
                 Ok(())
             }
+            Self::Private(api) => api.receive(inbox).await,
             Self::Wechat(api, owner) => inbox.poll_wechat(api, owner).await,
         }
     }
@@ -121,10 +130,12 @@ impl DirectClient {
     /// A single mutation, no split messages, retries or fallback recipient.
     pub(super) async fn send(
         &self,
+        db: &Arc<super::SessionDB>,
         lease: &PollLease,
         text: &str,
         activation: Option<&str>,
         reply_id: Option<&str>,
+        source: &ha_core::personal_assistant_im::DirectMessageSource,
     ) -> Result<String> {
         let peer = lease
             .peer
@@ -137,7 +148,8 @@ impl DirectClient {
                 .strip_prefix(ACTIVATE_PREFIX)
                 .filter(|v| !v.is_empty() && v.len() <= 64)
                 .ok_or(AssistantImError::InvalidInput)?;
-            body = format!("{DIRECT_ACTIVATION_HINT}\n{DIRECT_ACTIVATE_COMMAND}{code}");
+            let prefix = super::private::prefix(lease.platform);
+            body = format!("{DIRECT_ACTIVATION_HINT}\n{prefix}{DIRECT_ACTIVATE_COMMAND}{code}");
             &body
         } else {
             text
@@ -146,7 +158,10 @@ impl DirectClient {
             return Err(AssistantImError::InvalidInput.into());
         }
         match self {
-            Self::Feishu(api) if lease.platform == ImPlatform::Feishu => {
+            Self::Private(api) => api.send(db, lease, text, source).await,
+            Self::Feishu(api, _)
+                if matches!(lease.platform, ImPlatform::Feishu | ImPlatform::Lark) =>
+            {
                 api.send_message(&peer.chat, text, None).await
             }
             Self::Qqbot(api) if lease.platform == ImPlatform::Qqbot => {

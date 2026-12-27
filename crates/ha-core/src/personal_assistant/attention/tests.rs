@@ -5,7 +5,7 @@ use crate::personal_assistant::tests::{
     admit as admit_item, input as item_input, seed_source, seed_target,
 };
 use crate::personal_assistant_im::{
-    IngressOutcome, PollLease, QqReplySource, SessionGrant, TelegramInput, TelegramInputKind,
+    DirectMessageSource, IngressOutcome, PollLease, SessionGrant, TelegramInput, TelegramInputKind,
 };
 use crate::session::CreateStreamRun;
 use chrono::Timelike;
@@ -279,7 +279,7 @@ fn connected_direct(
     subject: &str,
     at: i64,
 ) -> PollLease {
-    use crate::personal_assistant_im::{DirectInput, DirectPeer, ImPlatform, ACTIVATE_PREFIX};
+    use crate::personal_assistant_im::{direct_fixtures::peer, DirectInput, ACTIVATE_PREFIX};
     db.save_assistant_direct_connection(
         platform,
         subject,
@@ -290,16 +290,11 @@ fn connected_direct(
     .unwrap();
     let pairing = db.begin_assistant_im_pairing(at).unwrap();
     let expected = db.assistant_im_poll_lease(at).unwrap().unwrap();
-    let feishu = platform == ImPlatform::Feishu;
     let send = |id: &str, text: String| {
         db.receive_assistant_direct_update(
             &expected,
             DirectInput {
-                peer: DirectPeer {
-                    user: "ou_owner".into(),
-                    chat: if feishu { "oc_chat" } else { "ou_owner" }.into(),
-                    tenant: feishu.then(|| "tenant".to_owned()),
-                },
+                peer: peer(platform),
                 message_id: id.into(),
                 parent_id: None,
                 sent_at: at,
@@ -348,11 +343,7 @@ fn connected_direct(
 fn personal_assistant_im_direct_work_notifies_once_and_never_moves_to_another_pairing() {
     use crate::personal_assistant_im::{CommandTerminal, DirectInput, ImPlatform};
     use crate::session::{ChatTurnStatus, NewMessage};
-    for (platform, subject) in [
-        (ImPlatform::Feishu, "cli_test"),
-        (ImPlatform::Wechat, "bound@im.bot"),
-        (ImPlatform::Qqbot, "123456"),
-    ] {
+    for (platform, subject) in crate::personal_assistant_im::direct_fixtures::PLATFORMS {
         for phase in ["no_change", "switch_before_report", "switch_before_send"] {
             isolated(|db, _| {
                 configure(&db, super::super::policy::AssistantNoticeRoute::Im);
@@ -517,7 +508,7 @@ fn personal_assistant_im_direct_work_notifies_once_and_never_moves_to_another_pa
                         assert_eq!(
                             db.assistant_qq_reply_id(
                                 &lease,
-                                QqReplySource::Dialog(reply.clone()),
+                                DirectMessageSource::Dialog(reply.clone()),
                                 time
                             )
                             .unwrap()
@@ -527,7 +518,7 @@ fn personal_assistant_im_direct_work_notifies_once_and_never_moves_to_another_pa
                         assert!(db
                             .assistant_qq_reply_id(
                                 &lease,
-                                QqReplySource::Dialog(reply.clone()),
+                                DirectMessageSource::Dialog(reply.clone()),
                                 time + 3600
                             )
                             .unwrap()
@@ -1138,8 +1129,12 @@ fn personal_assistant_im_qq_clarification_and_answer_reference_separate_inbound_
         let lease = connected_direct(&db, ImPlatform::Qqbot, "123456", now());
         let (source, notice) = two_source_notice(&db, root, &lease);
         let reply_id = |notice: &claims::Claimed| {
-            db.assistant_qq_reply_id(&lease, QqReplySource::Attention(notice.id.clone()), now())
-                .unwrap()
+            db.assistant_qq_reply_id(
+                &lease,
+                DirectMessageSource::Attention(notice.id.clone()),
+                now(),
+            )
+            .unwrap()
         };
         let finish = |notice: &claims::Claimed, native: &str| {
             let handle = db
@@ -1194,7 +1189,7 @@ fn personal_assistant_im_qq_clarification_and_answer_reference_separate_inbound_
         assert!(db
             .assistant_qq_reply_id(
                 &lease,
-                QqReplySource::Attention(result.id.clone()),
+                DirectMessageSource::Attention(result.id.clone()),
                 now() + 3600
             )
             .unwrap()

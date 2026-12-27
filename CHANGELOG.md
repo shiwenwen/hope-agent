@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 个人助手可从企业微信、Discord、Slack、WhatsApp、Signal、iMessage、LINE、Google Chat、IRC 和国际版 Lark 私聊交办工作，并在平台允许时接收主动提醒。 (#993)
 - 个人助手可通过飞书、微信、QQ 或 Telegram 私聊交办工作，在平台允许时接收主动提醒，切换机器人后重新配对和授权。 (#989)
 - 个人助手发来的聊天消息按条计入侧栏头像角标，看到最新消息后自动扣除，待处理事项会保留。 (#986)
 - 个人助手优先显示待处理事项，你可以直接回答问题，也可以让 Hope 现在复查或改到指定时间。 (#985)

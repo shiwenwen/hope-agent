@@ -13012,10 +13012,23 @@
       "enableHint": "要接收主动提醒，请关闭上方的暂停开关，选择「{{route}}」作为提醒渠道，并为目标工作开启完成提醒。",
       "qrFailed": "无法读取微信登录状态，请重新扫码。",
       "verifyFailed": "连接未通过验证。请检查凭据、机器人权限和网络后重试。",
+      "bridgeToken": "桥接服务令牌",
+      "saslPassword": "SASL 密码",
+      "webhook": "请将公网 HTTPS 回调转发到 Hope 所在设备的这个本地地址。更换连接后请更新转发地址。",
       "setup": {
         "feishu": "用飞书自建应用启用机器人，通过长连接订阅接收消息事件，开通私聊收发权限并发布。",
         "wechat": "扫码后请确认机器人身份。",
-        "qqbot": "请使用支持单聊的 QQ 官方机器人。"
+        "qqbot": "请使用支持单聊的 QQ 官方机器人。",
+        "lark": "在 Lark 自建应用中启用机器人，订阅长连接收消息事件，开通私聊收发权限后发布。",
+        "wecom": "使用支持长连接和主动发送的企业微信智能机器人。每个机器人只供一个连接使用。",
+        "discord": "使用专用 Discord 机器人并允许私信。请从一对一私信发送配对命令。",
+        "slack": "启用 Socket Mode，订阅 message.im。应用令牌需有 connections:write，机器人需有 im:history 和 chat:write。",
+        "whatsapp": "使用已登录的独立 WhatsApp 桥接服务，填写 HTTPS 地址或带端口的本机地址（如 http://127.0.0.1:3000）。提醒受平台发送窗口限制。",
+        "signal": "先在本机运行 signal-cli 的多账号 HTTP 守护进程，填写含国家码的号码和 127.0.0.1 上的端口。",
+        "imessage": "仅限已安装并授权 imsg 的 Mac。将使用这台 Mac 的「信息」账号，只收发 iMessage 私聊。请用另一个账号配对。",
+        "line": "启用 LINE Messaging API 和推送，连接后配置 HTTPS 回调。请先添加机器人为好友。",
+        "googlechat": "使用同一 Google Cloud 项目的 Chat 应用和服务账号。将身份验证受众设为项目编号，连接后配置 HTTPS 回调。",
+        "irc": "仅用于强制保留账号昵称的 IRCv3 服务器。需启用 TLS 6697、SASL PLAIN、账号标签、服务器时间、消息 ID 和回显。双方昵称须与账号一致。"
       },
       "limits": {
         "wechat": "提醒使用最近一次私聊的上下文，失效时请再发一条消息。",

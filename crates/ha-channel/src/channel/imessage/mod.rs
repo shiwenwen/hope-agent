@@ -110,6 +110,7 @@ impl ChannelPlugin for IMessagePlugin {
         inbound_tx: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let imsg_path = Self::extract_imsg_path(&account.credentials);
         let db_path = Self::extract_db_path(&account.credentials);
 
@@ -551,7 +552,7 @@ fn safe_version_token(value: &str) -> Option<String> {
 /// A missing or nonstandard version is unknown, never treated as patched.
 /// Pre-release builds above the floor also remain unknown without a reviewed tag.
 #[cfg(target_os = "macos")]
-fn imsg_version_below_security_floor(value: &str) -> Option<bool> {
+pub(crate) fn imsg_version_below_security_floor(value: &str) -> Option<bool> {
     let token = safe_version_token(value)?;
     let version = token.strip_prefix('v').unwrap_or(&token);
     let version = version.split_once('+').map_or(version, |(core, _)| core);

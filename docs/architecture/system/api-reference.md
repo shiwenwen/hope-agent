@@ -1962,7 +1962,7 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | Tauri 命令 | HTTP 端点 | 作用 |
 | --- | --- | --- |
 | `personal_assistant_im_status` | `GET /api/personal-assistant/im/status` | 连接、逐会话授权及投递回执，不含凭据 |
-| `personal_assistant_im_configure` | `POST /api/personal-assistant/im/connection` | Telegram 兼容 `{token}`。飞书与 QQ 传 `{platform:"feishu" 或 "qqbot",appId,token}`，其中 `token` 为对应的应用密钥。微信传 `{platform:"wechat",loginId}`。成功替换连接后须重新配对并授权 |
+| `personal_assistant_im_configure` | `POST /api/personal-assistant/im/connection` | Telegram 兼容 `{token}`。飞书、Lark 与 QQ 传 `{platform,appId,token}`（`feishu`、`lark`、`qqbot`），其中 `token` 为对应的应用密钥。微信传 `{platform:"wechat",loginId}`。成功替换连接后须重新配对并授权 |
 | `personal_assistant_im_wechat_login` | `POST /api/personal-assistant/im/wechat/login` | 传 `{}` 开始，传 `{loginId}` 查询。返回 `{loginId,qrUrl,state,subject}`，状态依次为 `waiting`、可选的 `scanned`、`ready`。仅开始时返回供本地生成二维码的内容，密钥留在后端。最后显式调用配置命令保存 |
 | `personal_assistant_im_remove_connection` | `DELETE /api/personal-assistant/im/connection` | 撤销连接、授权及待处理内容，清理凭据 |
 | `personal_assistant_im_begin_pairing` | `POST /api/personal-assistant/im/pairing/code` | 取得一次性配对码及有效期 |
@@ -1972,7 +1972,23 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | `personal_assistant_im_revoke_grant` | `DELETE /api/personal-assistant/im/grants/{sessionId}` | 撤销一个会话的全部 IM 权限 |
 | `personal_assistant_im_set_notifications_paused` | `POST /api/personal-assistant/im/notifications` | `{paused}`；暂停或恢复主动通知 |
 
-连接中的 `platform` 为 `telegram`、`feishu`、`wechat` 或 `qqbot`。非 Telegram 连接的 `botUsername` 是应用或机器人原生 ID，`peer` 为 `null` 或真实身份 `{user,chat,tenant}`。界面展示这些字符串，确认时原样回传数值 `userId`、`chatId` 及 `generation`。非 Telegram 的内部整数不作平台回执展示，`messageId` 返回 `null`。
+其他连接使用相同的主人命令，提交 `{platform,credentials:{kind,...}}`。下表列出各自的 `credentials` 字段。`kind` 必须与 `platform` 一致。不得混入顶层 `token`、`appId`、`loginId` 或未定义字段。
+
+| 平台与 kind | 除 kind 外的必填字段 |
+| --- | --- |
+| `wecom` | `botId`、`secret` |
+| `discord` | `token` |
+| `slack` | `botToken`、`appToken` |
+| `whatsapp` | `baseUrl`、`token` |
+| `signal` | `account`、`port`（本机 1024 至 65535 的整数） |
+| `imessage` | 无。只使用本机已安装并获授权的 imsg |
+| `line` | `channelAccessToken`、`channelSecret` |
+| `googlechat` | `credentialsJson`（字符串）、`projectNumber`（数字字符串） |
+| `irc` | `server`（主机名）、`nick`、`password`（SASL 密码） |
+
+LINE 和 Google Chat 使用独立于主人 API 的平台回调 `POST http://127.0.0.1:1456/webhook/pa/{platform}-{connectionId}`。分别验证 LINE 签名与 Google Chat 身份令牌。外部 HTTPS 转发只需暴露此路径，不能转发主人凭据。
+
+非 Telegram 连接的 `botUsername` 是应用、机器人或本地账号的公开标识，`peer` 为 `null` 或真实身份 `{user,chat,tenant}`。界面展示这些字符串，确认时原样回传数值 `userId`、`chatId` 及 `generation`。非 Telegram 的内部整数不作平台回执展示，`messageId` 返回 `null`。
 
 状态响应的 `notificationPolicy` 返回 `{timezone, quietStartHour:22, quietEndHour:8, dailyLimit:2}`；`timezone` 为主人资料中的有效 IANA 时区，缺失时为 `null`。待发回执的 `deferredReason` 为 `null`、`timezone_required`、`quiet_hours` 或 `daily_limit`。这些是只读策略与状态，不提供模型可写的配置入口。
 

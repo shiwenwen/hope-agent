@@ -62,8 +62,13 @@ struct TokenResponse {
 }
 
 impl GoogleChatAuth {
+    pub(crate) fn with_client(mut self, http_client: reqwest::Client) -> Self {
+        self.http_client = http_client;
+        self
+    }
+
     #[cfg(test)]
-    pub(super) fn for_test() -> Self {
+    pub(crate) fn for_test() -> Self {
         Self {
             credentials: ServiceAccountCredentials {
                 client_email: "synthetic@example.invalid".to_string(),
