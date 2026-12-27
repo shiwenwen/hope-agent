@@ -17,6 +17,7 @@ pub async fn personal_assistant_im_configure(
     platform: Option<ImPlatform>,
     app_id: Option<String>,
     login_id: Option<String>,
+    credentials: Option<service::PrivateLogin>,
     state: tauri::State<'_, crate::AppState>,
 ) -> Result<ConnectionView, CmdError> {
     service::configure(
@@ -25,6 +26,7 @@ pub async fn personal_assistant_im_configure(
         token,
         app_id,
         login_id,
+        credentials,
     )
     .await
     .map_err(Into::into)

@@ -442,6 +442,16 @@
       "frameAlt": "Tarayıcı kare görüntüsü"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Arka plan · Yalnızca bu pencere",
+        "stop": "Görevi durdur",
+        "expand": "Pencere önizlemesini büyüt",
+        "unavailable": "Önizleme kullanılamıyor. Ekran kaydı iznini ve pencerenin durumunu kontrol edin.",
+        "paused": "Önizleme duraklatıldı. Sürdürmek için pencereyi yeniden inceleyin.",
+        "expired": "Önizlemenin süresi doldu. Yenilemek için pencereyi yeniden inceleyin.",
+        "waiting": "Pencere görüntüsü bekleniyor. Ekranı elle de yakalayabilirsiniz.",
+        "submitted": "Gönderildi"
+      },
       "floatWindow": "Yüzen pencere",
       "dockPanel": "Panele geri tuttur",
       "resizeWindow": "Pencereyi yeniden boyutlandır",
@@ -13016,10 +13026,23 @@
       "enableHint": "Duraklatmayı kapatın, bildirim kanalı olarak “{{route}}” seçin ve ilgili iş için tamamlanma bildirimlerine izin verin.",
       "qrFailed": "WeChat oturumu doğrulanamadı. Yeni bir kod tarayın.",
       "verifyFailed": "Doğrulama başarısız. Kimlik bilgilerini, bot izinlerini ve ağı kontrol edin.",
+      "bridgeToken": "Köprü belirteci",
+      "saslPassword": "SASL parolası",
+      "webhook": "Herkese açık HTTPS web kancasını Hope’un çalıştığı cihazdaki bu yerel adrese yönlendirin. Bağlantıyı değiştirdiğinizde hedefi güncelleyin.",
       "setup": {
         "feishu": "Özel Feishu uygulamasında botu etkinleştirin. Kalıcı bağlantıyla gelen mesajlara abone olun, özel mesaj gönderme ve alma izni verip uygulamayı yayımlayın.",
         "wechat": "Taramadan sonra bot kimliğini kontrol edin.",
-        "qqbot": "Özel sohbeti açık resmî QQ botu kullanın."
+        "qqbot": "Özel sohbeti açık resmî QQ botu kullanın.",
+        "lark": "Özel Lark uygulamasında botu etkinleştirin. Kalıcı bağlantıyla gelen mesajlara abone olun, özel mesaj gönderip almaya izin verin ve uygulamayı yayımlayın.",
+        "wecom": "Kalıcı bağlantı ve proaktif gönderim destekleyen ayrı bir WeCom yapay zekâ botu kullanın. Her bot tek bir bağlantı kabul eder.",
+        "discord": "Özel mesajlara izin veren ayrı bir Discord botu kullanın. Eşleştirme komutunu bire bir sohbette gönderin.",
+        "slack": "Socket Mode’u açın ve message.im olayına abone olun. Uygulama belirtecinde connections:write, botta im:history ve chat:write izinleri gerekir.",
+        "whatsapp": "Oturum açılmış özel WhatsApp köprüsünü HTTPS veya http://127.0.0.1:port üzerinden kullanın. Hatırlatıcılarda platformun gönderim süresi geçerlidir.",
+        "signal": "Çok hesaplı signal-cli HTTP hizmetini yerel olarak çalıştırın. Ülke koduyla birlikte telefon numarasını ve 127.0.0.1 bağlantı noktasını girin.",
+        "imessage": "imsg 0.16.0+ yüklü ve yetkilendirilmiş bir Mac gerekir. Hope bu Mac’in Mesajlar hesabını yalnızca bire bir iMessage sohbetlerinde kullanır. Başka hesaptan eşleştirin.",
+        "line": "LINE Messaging API’yi ve anlık mesaj göndermeyi açın. Botu arkadaş olarak ekleyin ve bağlandıktan sonra HTTPS web kancasını yapılandırın.",
+        "googlechat": "Aynı Google Cloud projesindeki Chat uygulamasını ve hizmet hesabını kullanın. Kimlik doğrulama hedefini proje numarası olarak belirleyin ve bağlandıktan sonra HTTPS uç noktasını ayarlayın.",
+        "irc": "Takma ad sahipliğini zorunlu tutan bir IRCv3 sunucusu kullanın. 6697 üzerinden TLS, SASL PLAIN, hesap etiketi, sunucu saati, mesaj kimlikleri ve yankı gerekir. Her iki takma ad da hesap adıyla eşleşmelidir."
       },
       "limits": {
         "wechat": "Hatırlatmalar son sohbetin bağlamını kullanır. Süresi biterse yeni bir mesaj gönderin.",

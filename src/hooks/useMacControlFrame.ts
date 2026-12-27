@@ -20,6 +20,7 @@ export interface MacControlBounds {
 export interface MacControlFramePayload {
   sessionId?: string | null
   snapshotId: string
+  backgroundState?: "live" | "unavailable" | "paused" | "expired" | null
   mediaId?: string | null
   path?: string | null
   jpegBase64: string
@@ -55,23 +56,82 @@ export interface MacControlDisplaysResponse {
 
 export const MAC_CONTROL_FRAME_EVENT = "mac_control:frame"
 
-type MacControlFrameOwner = Pick<MacControlFramePayload, "sessionId" | "mediaId" | "path" | "actionId">
+type MacControlFrameOwner = Pick<
+  MacControlFramePayload,
+  "sessionId" | "mediaId" | "path" | "actionId" | "backgroundState"
+>
 
 export function isMacControlToolFrameForSession(
   frame: MacControlFrameOwner,
   sessionId: string | null,
 ): boolean {
-  return !!sessionId && frame.sessionId === sessionId && !!(frame.mediaId || frame.path || frame.actionId)
+  return (
+    !!sessionId && frame.sessionId === sessionId &&
+    !!(frame.backgroundState || frame.mediaId || frame.path || frame.actionId)
+  )
+}
+
+function isWindowPreview(frame: MacControlFramePayload): boolean {
+  return !!frame.backgroundState && frame.target === "window" && !!frame.snapshotId &&
+    !frame.path && !frame.mediaId && frame.displayId == null && !frame.frontmostApp &&
+    (frame.backgroundState === "live" ? !!frame.jpegBase64 : !frame.jpegBase64)
+}
+
+function emptyPreview(
+  current: MacControlFramePayload,
+  backgroundState: "unavailable" | "expired" | "paused",
+): MacControlFramePayload {
+  return {
+    sessionId: current.sessionId,
+    snapshotId: current.snapshotId,
+    backgroundState,
+    target: "window",
+    widthPx: 0,
+    heightPx: 0,
+    capturedAt: Date.now(),
+    jpegBase64: "",
+  }
 }
 
 const store = createFrameStore<MacControlFramePayload>({
   name: "mac-control",
   eventName: MAC_CONTROL_FRAME_EVENT,
-  // Ownerless panel polls are global display captures, not tool activity.
-  acceptEvent: (frame, { sessionId }) => frame.sessionId
-    ? frame.sessionId === sessionId
-    : !(frame.mediaId || frame.path || frame.actionId),
-  capture: async ({ displayId }) => {
+  clearOnDetach: true,
+  // Only the caller of a manual display capture consumes its response. A
+  // delayed global broadcast must never start a mirror in another session.
+  acceptEvent: (frame, { sessionId }, current) => {
+    if (!sessionId || frame.sessionId !== sessionId) return false
+    if (frame.backgroundState) {
+      // A delayed second listener must not revive a stopped or expired preview.
+      if (current?.backgroundState && current.backgroundState !== "live" &&
+        current.snapshotId === frame.snapshotId && frame.backgroundState === "live") return false
+      return isWindowPreview(frame)
+    }
+    return !current?.backgroundState
+  },
+  supersedesCapture: () => true,
+  // A tool snapshot (including one taken before a background inspect) never
+  // authorizes polling the whole desktop. Display mirroring is opt-in.
+  canPoll: (frame) => !!frame && (frame.backgroundState === "live" || !frame.sessionId),
+  capture: async ({ displayId, sessionId }, current) => {
+    if (current?.backgroundState) {
+      if (current.backgroundState !== "live" || !sessionId || current.sessionId !== sessionId) {
+        return { frame: current, error: null }
+      }
+      try {
+        const frame = await getTransport().call<MacControlFramePayload | null>(
+          "mac_control_preview_window",
+          { sessionId, previewId: current.snapshotId },
+        )
+        if (frame && frame.sessionId === sessionId && frame.snapshotId === current.snapshotId &&
+          isWindowPreview(frame)) {
+          return { frame, error: null }
+        }
+        return { frame: emptyPreview(current, "expired"), error: null }
+      } catch {
+        return { frame: emptyPreview(current, "unavailable"), error: null }
+      }
+    }
     const response = await getTransport().call<MacControlFrameResponse>(
       "mac_control_capture_frame",
       displayId != null ? { displayId } : undefined,
@@ -79,6 +139,20 @@ const store = createFrameStore<MacControlFramePayload>({
     return { frame: response.frame ?? null, error: response.error ?? null }
   },
 })
+
+/** The first event opens the panel before its transport subscription exists. */
+export function primeMacControlFrame(frame: MacControlFramePayload, sessionId: string | null) {
+  if (!isMacControlToolFrameForSession(frame, sessionId)) return
+  store.setSessionId(sessionId)
+  store.receive(frame)
+}
+
+export function pauseMacControlPreview(sessionId: string) {
+  const { frame } = store.getSnapshot()
+  if (frame?.sessionId === sessionId && frame.backgroundState === "live") {
+    store.receive(emptyPreview(frame, "paused"))
+  }
+}
 
 export function useMacControlFrame(opts: {
   sessionId?: string | null
@@ -95,7 +169,7 @@ export function useMacControlFrame(opts: {
   }, [pollKey, pollActive])
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   return {
-    frame: snapshot.frame,
+    frame: snapshot.frame?.sessionId && snapshot.frame.sessionId !== sessionId ? null : snapshot.frame,
     error: snapshot.error,
     refresh: store.refresh,
     setDisplayId: store.setDisplayId,

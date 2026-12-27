@@ -88,6 +88,10 @@ fn event_json_for_http(event: &AppEvent) -> Option<String> {
     // Only chat/channel stream deltas carry nested `payload.event` strings
     // with `media_items` that need server-local paths stripped.
     let name = event.name.as_str();
+    // Neither the scoped window pixels nor the refresh ID are remote events.
+    if name == ha_mac::EVENT_MAC_CONTROL_FRAME && event.payload.get("backgroundState").is_some() {
+        return None;
+    }
     if name == EVENT_CHAT_STREAM_DELTA || name == EVENT_CHANNEL_STREAM_DELTA {
         let mut event_val = serde_json::to_value(event).ok()?;
         ha_core::agent::rewrite_envelope_event_for_http(&mut event_val);
@@ -247,6 +251,19 @@ async fn handle_events_socket(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn background_window_frame_and_preview_id_stay_off_the_websocket() {
+        let mut event = AppEvent {
+            name: ha_mac::EVENT_MAC_CONTROL_FRAME.into(),
+            payload: serde_json::json!({"backgroundState":"live","snapshotId":"local","jpegBase64":"window"}),
+        };
+        assert!(event_json_for_http(&event).is_none());
+        event.payload = serde_json::json!({"backgroundState":"paused","snapshotId":"local"});
+        assert!(event_json_for_http(&event).is_none());
+        event.payload = serde_json::json!({"snapshotId":"regular"});
+        assert!(event_json_for_http(&event).is_some());
+    }
 
     #[tokio::test]
     async fn dedicated_connection_activity_requires_owner_before_home_exists() {

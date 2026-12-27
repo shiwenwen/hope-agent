@@ -3813,6 +3813,10 @@ fn build_router_with_cors(
             "/mac-control/capture-frame",
             post(routes::mac_control::capture_frame),
         )
+        .route(
+            "/mac-control/preview-window",
+            post(routes::mac_control::preview_window),
+        )
         .route("/mac-control/displays", get(routes::mac_control::displays))
         // Local LLM assistant
         .route("/local-llm/hardware", get(routes::local_llm::get_hardware))

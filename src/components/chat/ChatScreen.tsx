@@ -22,7 +22,11 @@ import {
 } from "@/components/personal-assistant/usePersonalAssistant"
 import { getTransport, getTransportRevision, useTransport } from "@/lib/transport-provider"
 import { parsePayload, TRANSPORT_EVENT_RESYNC_REQUIRED } from "@/lib/transport"
-import { isMacControlToolFrameForSession } from "@/hooks/useMacControlFrame"
+import {
+  isMacControlToolFrameForSession,
+  primeMacControlFrame,
+  type MacControlFramePayload,
+} from "@/hooks/useMacControlFrame"
 import { save } from "@tauri-apps/plugin-dialog"
 import { useTranslation } from "react-i18next"
 import { logger } from "@/lib/logger"
@@ -100,7 +104,7 @@ import type { AgentConfig } from "@/components/settings/types"
 import ApprovalDialog from "@/components/chat/ApprovalDialog"
 import ChatSidebar from "@/components/chat/ChatSidebar"
 import ChatInput from "@/components/chat/ChatInput"
-import SideChatPanel, { type SideChatSeed } from "@/components/chat/SideChatPanel"
+import SideChatPanel, { type ChatStopControl, type SideChatSeed } from "@/components/chat/SideChatPanel"
 import {
   resolveSideChatQuoteOwner,
   resolveSideChatSurfaceSessionId,
@@ -419,13 +423,6 @@ const RESPONSIVE_PANEL_HYSTERESIS = 120
  *  so the draft's open tabs follow it. */
 const DRAFT_WORKBENCH_KEY = "__draft__"
 const EMPTY_WORKBENCH_ORDER: string[] = []
-
-interface MacControlFrameOpenHint {
-  sessionId?: string | null
-  mediaId?: string | null
-  path?: string | null
-  actionId?: string | null
-}
 
 interface RestorableWorkbenchSessionState {
   workspace: boolean
@@ -2470,6 +2467,19 @@ export default function ChatScreen({
     onSandboxModeSynced: handleSandboxModeSynced,
     parentInjectionDeltasViaChatStream: true,
   })
+
+  const [sideStopControl, setSideStopControl] = useState<ChatStopControl | null>(null)
+  const macStopControl = activeConversationSurfaceSessionId === session.currentSessionId
+    ? session.loading && session.currentSessionId
+      ? {
+          sessionId: session.currentSessionId,
+          pending: stream.stopPendingSessions.has(session.currentSessionId),
+          stop: () => {
+            if (session.currentSessionIdRef.current === session.currentSessionId) void stream.handleStop()
+          },
+        }
+      : null
+    : sideStopControl
 
   const stageExternalFileQuote = stream.setPendingQuotes
   const restoreForkInput = stream.setInput
@@ -4526,9 +4536,10 @@ export default function ChatScreen({
   useEffect(() => {
     const unlisten = getTransport().listen("mac_control:frame", (raw) => {
       if (macControlPanelDismissedRef.current) return
-      const payload = parsePayload<MacControlFrameOpenHint>(raw)
+      const payload = parsePayload<MacControlFramePayload>(raw)
       if (!payload || !isMacControlToolFrameForSession(payload, activeConversationSurfaceSessionId))
         return
+      primeMacControlFrame(payload, activeConversationSurfaceSessionId)
       setShowMacControlPanel(true)
     })
     return () => {
@@ -5972,6 +5983,7 @@ export default function ChatScreen({
                   onCodexReauth={onCodexReauth}
                   onDeleted={handleSideChatDeleted}
                   onFileQuoteHandlerChange={handleSideChatFileQuoteHandlerChange}
+                  onStopControlChange={setSideStopControl}
                   onOpenDiff={handleSideChatOpenDiff}
                   onOpenSubagentRun={handleOpenSubagentRun}
                   onViewChildSession={(sid) => openSubagentPanel({ childSessionId: sid })}
@@ -6135,6 +6147,8 @@ export default function ChatScreen({
               open panel and must not re-open after a session switch. */}
               {rightPanelVisibility["mac-control"] && (
                 <MacControlPanel
+                  stopControl={macStopControl}
+                  visible={isViewVisible}
                   sessionId={activeConversationSurfaceSessionId}
                   collapsed={rightPanelCollapsed || renderedExclusiveRightPanel !== "mac-control"}
                   animateOnMount={animateRightPanelOnMount}
@@ -6309,6 +6323,8 @@ export default function ChatScreen({
 
             {/* In-app floating control-panel windows stay alive when the workbench is collapsed. */}
             <FloatingPanelLayer
+              macStopControl={macStopControl}
+              visible={isViewVisible}
               floatingPanels={floatingPanelList}
               zIndexOf={floatingPanelZIndex}
               onDock={(panel: FloatablePanel) => {

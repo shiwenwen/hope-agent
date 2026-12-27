@@ -12,12 +12,13 @@ use ha_core::personal_assistant_im::{
 use serde_json::Value;
 use std::sync::Arc;
 
+#[derive(Clone)]
 pub(crate) struct PrivateInbox {
     pub(super) db: Arc<SessionDB>,
     pub(super) lease: PollLease,
 }
 
-fn nonempty(value: &Value) -> bool {
+pub(super) fn nonempty(value: &Value) -> bool {
     !matches!(value, Value::Null)
         && value.as_str() != Some("")
         && !value.as_array().is_some_and(Vec::is_empty)
@@ -148,7 +149,7 @@ impl PrivateInbox {
     // rotates the generation, but reconnecting would lose the first code.
     // Snapshot each new frame against this exact immutable credential. The
     // write transaction checks the generation again before admitting it.
-    async fn consume(&self, input: DirectInput) -> Result<IngressOutcome> {
+    pub(super) async fn consume(&self, input: DirectInput) -> Result<IngressOutcome> {
         let socket = self.lease.clone();
         self.db
             .run(move |db| {
@@ -163,7 +164,7 @@ impl PrivateInbox {
 
     pub(crate) async fn dispatch(&self, data: &Value) -> Result<()> {
         let input = match self.lease.platform {
-            ImPlatform::Feishu => feishu(data, &self.lease.subject),
+            ImPlatform::Feishu | ImPlatform::Lark => feishu(data, &self.lease.subject),
             ImPlatform::Qqbot => qq(data),
             _ => return Err(AssistantImError::InvalidInput.into()),
         };

@@ -55,6 +55,10 @@ impl GoogleChatJwtVerifier {
             .timeout(Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
+        Self::with_client(http_client)
+    }
+
+    pub(crate) fn with_client(http_client: reqwest::Client) -> Self {
         Self {
             http_client,
             cache: Arc::new(Mutex::new(KeyCache::default())),

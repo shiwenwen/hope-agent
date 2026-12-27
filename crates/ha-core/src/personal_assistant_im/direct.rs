@@ -12,8 +12,18 @@ pub enum ImPlatform {
     #[default]
     Telegram,
     Feishu,
+    Lark,
     Wechat,
     Qqbot,
+    Wecom,
+    Discord,
+    Slack,
+    Whatsapp,
+    Signal,
+    Imessage,
+    Line,
+    Googlechat,
+    Irc,
 }
 
 impl ImPlatform {
@@ -21,8 +31,18 @@ impl ImPlatform {
         match self {
             Self::Telegram => "Telegram",
             Self::Feishu => "飞书",
+            Self::Lark => "Lark",
             Self::Wechat => "微信",
             Self::Qqbot => "QQ",
+            Self::Wecom => "企业微信",
+            Self::Discord => "Discord",
+            Self::Slack => "Slack",
+            Self::Whatsapp => "WhatsApp",
+            Self::Signal => "Signal",
+            Self::Imessage => "iMessage",
+            Self::Line => "LINE",
+            Self::Googlechat => "Google Chat",
+            Self::Irc => "IRC",
         }
     }
 
@@ -30,24 +50,107 @@ impl ImPlatform {
         match self {
             Self::Telegram => "telegram",
             Self::Feishu => "feishu",
+            Self::Lark => "lark",
             Self::Wechat => "wechat",
             Self::Qqbot => "qqbot",
+            Self::Wecom => "wecom",
+            Self::Discord => "discord",
+            Self::Slack => "slack",
+            Self::Whatsapp => "whatsapp",
+            Self::Signal => "signal",
+            Self::Imessage => "imessage",
+            Self::Line => "line",
+            Self::Googlechat => "googlechat",
+            Self::Irc => "irc",
+        }
+    }
+
+    // Feishu and Lark can be selected with either the domain or its alias.
+    // Never let an alias acquire the same bot for a different purpose.
+    fn purpose_key(self) -> &'static str {
+        if self == Self::Lark {
+            Self::Feishu.key()
+        } else {
+            self.key()
         }
     }
 
     pub fn valid_subject(self, id: &str) -> bool {
         match self {
             Self::Telegram => false,
-            Self::Feishu => id.starts_with("cli_") && safe_id(id),
-            Self::Wechat => safe_id(id),
-            Self::Qqbot => {
-                !id.is_empty()
-                    && id.len() <= 32
-                    && !id.starts_with('0')
-                    && id.bytes().all(|b| b.is_ascii_digit())
-            }
+            Self::Feishu | Self::Lark => id.starts_with("cli_") && safe_id(id),
+            Self::Wechat | Self::Wecom => safe_id(id),
+            Self::Qqbot | Self::Discord => decimal_id(id),
+            Self::Slack => slack_id(id, &['A']),
+            Self::Whatsapp | Self::Signal => phone(id),
+            Self::Imessage => id == "macos",
+            Self::Line => line_user(id),
+            Self::Googlechat => safe_id(id) && !id.contains('@'),
+            Self::Irc => id.split_once('@').is_some_and(|(nick, host)| {
+                irc_name(nick)
+                    && safe_id(host)
+                    && !host.contains('@')
+                    && id == id.to_ascii_lowercase()
+            }),
         }
     }
+}
+
+fn decimal_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && !id.starts_with('0')
+        && id.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn phone(id: &str) -> bool {
+    id.strip_prefix('+')
+        .is_some_and(|n| decimal_id(n) && (6..=15).contains(&n.len()))
+}
+
+fn slack_id(id: &str, prefixes: &[char]) -> bool {
+    id.starts_with(prefixes)
+        && (2..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
+fn line_user(id: &str) -> bool {
+    id.strip_prefix('U')
+        .is_some_and(|digits| digits.len() == 32 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn irc_name(id: &str) -> bool {
+    (1..=48).contains(&id.len())
+        && id.as_bytes()[0].is_ascii_alphabetic()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn whatsapp_user(id: &str) -> bool {
+    let local = match id.split_once('@') {
+        Some((value, "s.whatsapp.net" | "lid" | "c.us")) => value,
+        Some(_) => return false,
+        None => id.strip_prefix('+').unwrap_or(id),
+    };
+    decimal_id(local) && (6..=24).contains(&local.len())
+}
+
+fn imessage_user(id: &str) -> bool {
+    phone(id)
+        || (id.len() <= 254
+            && id.split_once('@').is_some_and(|(local, host)| {
+                !local.is_empty()
+                    && local
+                        .bytes()
+                        .all(|v| v.is_ascii_alphanumeric() || b"._+-".contains(&v))
+                    && host.contains('.')
+                    && host
+                        .bytes()
+                        .all(|v| v.is_ascii_alphanumeric() || b".-".contains(&v))
+            }))
 }
 
 /// Only the owner sees these identifiers. Credentials, QR handles and iLink
@@ -61,7 +164,8 @@ pub struct DirectPeer {
 }
 
 /// The host selects the kind of delivery. Native message IDs come from the ledger.
-pub enum QqReplySource {
+#[derive(Clone)]
+pub enum DirectMessageSource {
     Pairing,
     Dialog(String),
     Attention(String),
@@ -90,19 +194,53 @@ fn valid_message_id(value: &str) -> bool {
 
 impl DirectPeer {
     pub fn valid_for(&self, platform: ImPlatform) -> bool {
-        safe_id(&self.user)
-            && safe_id(&self.chat)
-            && match platform {
-                ImPlatform::Telegram => false,
-                ImPlatform::Feishu => {
-                    self.chat.starts_with("oc_")
-                        && self.user.starts_with("ou_")
-                        && self.tenant.as_deref().is_some_and(safe_id)
-                }
-                ImPlatform::Wechat | ImPlatform::Qqbot => {
-                    self.user == self.chat && self.tenant.is_none()
-                }
+        let direct = self.user == self.chat && self.tenant.is_none();
+        match platform {
+            ImPlatform::Telegram => false,
+            ImPlatform::Feishu | ImPlatform::Lark => {
+                self.chat.starts_with("oc_")
+                    && safe_id(&self.chat)
+                    && self.user.starts_with("ou_")
+                    && safe_id(&self.user)
+                    && self.tenant.as_deref().is_some_and(safe_id)
             }
+            ImPlatform::Wechat | ImPlatform::Qqbot | ImPlatform::Wecom => {
+                direct && safe_id(&self.user)
+            }
+            ImPlatform::Discord => {
+                self.tenant.is_none()
+                    && decimal_id(&self.user)
+                    && decimal_id(&self.chat)
+                    && self.user != self.chat
+            }
+            ImPlatform::Slack => {
+                slack_id(&self.user, &['U', 'W'])
+                    && slack_id(&self.chat, &['D'])
+                    && self
+                        .tenant
+                        .as_deref()
+                        .is_some_and(|team| slack_id(team, &['T']))
+            }
+            ImPlatform::Whatsapp => direct && whatsapp_user(&self.user),
+            ImPlatform::Signal => {
+                direct
+                    && uuid::Uuid::parse_str(&self.user)
+                        .is_ok_and(|id| !id.is_nil() && id.to_string() == self.user)
+            }
+            ImPlatform::Imessage => direct && imessage_user(&self.user),
+            ImPlatform::Line => direct && line_user(&self.user),
+            ImPlatform::Googlechat => {
+                self.tenant.is_none()
+                    && self.user.strip_prefix("users/").is_some_and(decimal_id)
+                    && self
+                        .chat
+                        .strip_prefix("spaces/")
+                        .is_some_and(|s| safe_id(s) && !s.contains(['.', '@']))
+            }
+            ImPlatform::Irc => {
+                direct && irc_name(&self.user) && self.user == self.user.to_ascii_lowercase()
+            }
+        }
     }
 }
 
@@ -155,7 +293,7 @@ pub(super) fn claim(
     if !platform.valid_subject(subject) {
         return Err(AssistantImError::InvalidInput.into());
     }
-    let key = platform.key();
+    let key = platform.purpose_key();
     conn.execute(
         "INSERT INTO assistant_im_direct_bots(platform,subject,purpose) VALUES(?1,?2,?3)
          ON CONFLICT(platform,subject) DO NOTHING",
@@ -303,9 +441,24 @@ impl SessionDB {
         let conflict: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM assistant_im_direct_bots WHERE platform=?1
              AND purpose='personal_assistant' AND (?2 IS NULL OR subject=?2))",
-            params![platform.key(), subject],
+            params![platform.purpose_key(), subject],
             |r| r.get(0),
         )?;
+        if conflict {
+            return Err(AssistantImError::IdentityInUse.into());
+        }
+        Ok(())
+    }
+
+    /// Check an exclusive consumer before authenticating a socket that
+    /// would evict the ordinary worker, without claiming an unverified id.
+    pub fn check_assistant_direct_bot(&self, platform: ImPlatform, subject: &str) -> Result<()> {
+        if !platform.valid_subject(subject) {
+            return Err(AssistantImError::InvalidInput.into());
+        }
+        let conflict:bool=self.read_conn()?.query_row(
+            "SELECT EXISTS(SELECT 1 FROM assistant_im_direct_bots WHERE platform=?1 AND subject=?2 AND purpose='ordinary')",
+            params![platform.purpose_key(),subject],|r|r.get(0))?;
         if conflict {
             return Err(AssistantImError::IdentityInUse.into());
         }
@@ -336,7 +489,7 @@ impl SessionDB {
         }
         let key = store::hash(&serde_json::to_string(peer)?);
         self.with_conn_internal(|conn| {
-            let direction = if expected.platform == ImPlatform::Wechat {"ack"} else {"out"};
+            let direction = if matches!(expected.platform, ImPlatform::Wechat | ImPlatform::Wecom | ImPlatform::Imessage) {"ack"} else {"out"};
             conn.execute(
                 "INSERT INTO assistant_im_direct_messages(bot_id,peer_key,direction,native_id,connection_id,generation,observed_at)
                  VALUES(?1,?2,?3,?4,?5,?6,?7)",
@@ -352,7 +505,7 @@ impl SessionDB {
     pub fn assistant_qq_reply_id(
         &self,
         expected: &PollLease,
-        source: QqReplySource,
+        source: DirectMessageSource,
         now: i64,
     ) -> Result<Option<String>> {
         let conn = self.read_conn()?;
@@ -368,15 +521,15 @@ impl SessionDB {
             .ok_or(AssistantImError::Unavailable)?;
         let key = store::hash(&serde_json::to_string(peer)?);
         let row: Option<i64> = match source {
-            QqReplySource::Pairing => Some(chat - HANDLE_BASE),
-            QqReplySource::Dialog(id) => conn.query_row(
+            DirectMessageSource::Pairing => Some(chat - HANDLE_BASE),
+            DirectMessageSource::Dialog(id) => conn.query_row(
                 "SELECT m.id FROM assistant_im_deliveries d
                  JOIN assistant_im_direct_messages m ON m.request_id=d.request_id
                  WHERE d.id=?1 AND d.state='submitting' AND d.completion_notice=0
                    AND d.connection_id=?2 AND d.generation=?3 AND d.expires_at>?4 AND m.direction='in'",
                 params![id, expected.connection_id, expected.generation, now], |r| r.get(0)
             ).optional()?,
-            QqReplySource::Attention(id) => conn.query_row(
+            DirectMessageSource::Attention(id) => conn.query_row(
                 "SELECT i.update_id-?1 FROM assistant_attention_deliveries d
                  JOIN assistant_attention_delivery_items item ON item.delivery_id=d.id AND item.ordinal=1
                  JOIN assistant_attention_inbounds i ON i.id=item.im_reply_id

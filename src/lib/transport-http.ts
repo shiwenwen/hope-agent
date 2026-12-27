@@ -1926,6 +1926,7 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
   mac_control_snapshot: { method: "POST", path: "/api/mac-control/snapshot" },
   mac_control_elements: { method: "POST", path: "/api/mac-control/elements" },
   mac_control_capture_frame: { method: "POST", path: "/api/mac-control/capture-frame" },
+  mac_control_preview_window: { method: "POST", path: "/api/mac-control/preview-window" },
   mac_control_list_displays: { method: "GET", path: "/api/mac-control/displays" },
   tool_recent_actions: { method: "GET", path: "/api/tool-actions" },
   get_tool_result_disk_threshold: { method: "GET", path: "/api/config/tool-result-threshold" },

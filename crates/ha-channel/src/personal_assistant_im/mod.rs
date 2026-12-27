@@ -1,7 +1,14 @@
 //! Dedicated private IM entry for the private assistant. This module never
 //! creates a normal channel account or accesses an IM conversation attach.
 
+mod bridge;
+mod callbacks;
 mod credentials;
+mod gateway;
+mod live;
+mod private;
+mod private_irc;
+pub use private::PrivateLogin;
 mod direct;
 mod inbound;
 pub(crate) use inbound::PrivateInbox;
@@ -9,7 +16,10 @@ mod network;
 mod wechat_login;
 pub use wechat_login::{wechat_login, WechatLogin};
 mod ordinary;
-pub(crate) use ordinary::{claim_start as claim_direct_bot_start, guard as direct_bot_guard};
+pub(crate) use ordinary::{
+    claim_start as claim_direct_bot_start, claim_verified as claim_verified_direct_bot,
+    guard as direct_bot_guard,
+};
 mod runtime;
 mod telegram;
 
@@ -222,7 +232,13 @@ pub async fn configure(
     token: Option<String>,
     app_id: Option<String>,
     login_id: Option<String>,
+    credentials: Option<PrivateLogin>,
 ) -> Result<ConnectionView> {
+    if private::uses_login(platform) != credentials.is_some()
+        || credentials.is_some() && (token.is_some() || app_id.is_some() || login_id.is_some())
+    {
+        return Err(AssistantImError::InvalidInput.into());
+    }
     let token = token
         .as_deref()
         .map(str::trim)
@@ -241,7 +257,12 @@ pub async fn configure(
             credential_ref =
                 ha_core::blocking::run_blocking(move || credentials::publish(&value)).await?;
         }
-        (ImPlatform::Feishu | ImPlatform::Qqbot, Some(token), Some(app), None) => {
+        (
+            ImPlatform::Feishu | ImPlatform::Lark | ImPlatform::Qqbot,
+            Some(token),
+            Some(app),
+            None,
+        ) => {
             let secret = credentials::DirectSecret {
                 platform,
                 subject: app.trim().to_owned(),
@@ -261,6 +282,17 @@ pub async fn configure(
             credential_ref =
                 ha_core::blocking::run_blocking(move || credentials::publish_direct(&secret))
                     .await?;
+        }
+        (p, None, None, None) if private::uses_login(p) => {
+            expected = db.run(|db| db.assistant_im_connection()).await?;
+            _guard = purpose_guard().await?;
+            bot_id = None;
+            (credential_ref, subject) = private::prepare(
+                &db,
+                platform,
+                credentials.ok_or(AssistantImError::InvalidInput)?,
+            )
+            .await?;
         }
         (ImPlatform::Wechat, None, None, Some(login)) => {
             _guard = purpose_guard().await?;

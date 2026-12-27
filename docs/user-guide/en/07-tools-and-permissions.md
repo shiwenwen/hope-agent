@@ -174,20 +174,26 @@ The backend preference can be chosen in Settings → Browser: **Extension first 
 
 ## 7.8 Computer control (macOS)
 
-> Truly usable only on the **macOS desktop version**. Web / server mode and other platforms are not supported.
+Hope defaults to working in another open window while you keep typing in the current one. The preview shows the window Hope is using.
 
-The AI reads the screen and accessibility information through the `mac_control` tool, operating apps, windows, menus, the clipboard, and dialogs.
+**Grant access in Settings → System Permissions**
 
-**Grant permissions first** (Settings → Permissions, macOS only):
+- **Accessibility** lets Hope find and operate controls.
+- **Screen Recording** enables window previews and screenshots. Accessible controls can still work without it.
 
-- **Accessibility**—read UI elements, click, type, control windows and menus;
-- **Screen Recording**—screenshots, the right-side mirror panel, visual locating.
+**Try these requests**
 
-The panel shows the current authorization status and missing permissions; clicking "Authorize" pops the system dialog, and clicking "Check" jumps to System Settings.
+- “In my editor’s ‘Weekly draft’ window, replace the Title field with ‘Project sync’.” Hope replaces the whole regular text field and reads it back.
+- “Scroll down in ‘Project checklist’ and check ‘Reviewed’.” This requires an adjustable scroll bar and a named control.
+- “In ‘Weekly draft’, choose File → Save.” The inactive app must expose an identifiable menu command and still have the intended document selected.
 
-**What it can do**: read-only actions (view the foreground app / windows / element tree, screenshot for the model to view, find elements, list apps / windows / menus) are generally allowed directly; operation actions (click, type, paste, keyboard shortcuts, drag, switch app / window / desktop, click menus, read and write the clipboard) require approval; **high-risk actions** (quit an app, close a window, click dangerous buttons like "Delete / Empty / Reset") can't be "Allow Always" and must be confirmed every time.
+Background actions leave focus, the pointer, keyboard and clipboard alone. Hope stops if the target is already active, multiple windows have the same title, the relevant content has changed, or the control is unsupported. Each background click and menu command requires confirmation. “Submitted” means the action request was delivered. Check the actual outcome, especially for sends and saves.
 
-> The AI does not read the real contents of password fields, does not stuff screenshots into the context, and cannot control Hope Agent's own window in the background. Before the approval dialog it remembers the current foreground app and restores it after approval, to avoid stealing focus.
+**Watch progress and stop**
+
+The preview shows only the target window. Click the thumbnail to enlarge it, switch to a floating window, or replay a step from the history. A live preview pauses when you switch to the target window. Select **Stop task** to stop further work in the current conversation. Commands already sent to an app cannot be recalled. Closing the preview only hides the panel.
+
+Switching to foreground control, sending hotkeys and clicking at coordinates each require separate confirmation. Third-party apps may open dialogs or bring themselves to the foreground.
 
 ---
 

@@ -442,6 +442,16 @@
       "frameAlt": "Fotograma del navegador"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "En segundo plano · Solo esta ventana",
+        "stop": "Detener tarea",
+        "expand": "Ampliar vista previa",
+        "unavailable": "Vista previa no disponible. Revisa el permiso de grabación de pantalla y el estado de la ventana.",
+        "paused": "Vista previa en pausa. Vuelve a inspeccionar la ventana para reanudarla.",
+        "expired": "La vista previa ha caducado. Vuelve a inspeccionar la ventana para actualizarla.",
+        "waiting": "Esperando una ventana. También puedes capturar la pantalla manualmente.",
+        "submitted": "Enviado"
+      },
       "floatWindow": "Ventana flotante",
       "dockPanel": "Anclar al panel",
       "resizeWindow": "Cambiar tamaño de la ventana",
@@ -13016,10 +13026,23 @@
       "enableHint": "Desactiva la pausa, elige «{{route}}» como destino de los avisos y permite las notificaciones de finalización del trabajo seleccionado.",
       "qrFailed": "No se pudo comprobar el inicio de sesión en WeChat. Escanea otro código.",
       "verifyFailed": "Error de verificación. Revisa las credenciales, los permisos del bot y la conexión.",
+      "bridgeToken": "Token del puente",
+      "saslPassword": "Contraseña SASL",
+      "webhook": "Reenvía el webhook HTTPS público a esta dirección local del dispositivo donde se ejecuta Hope. Actualiza el destino al sustituir la conexión.",
       "setup": {
         "feishu": "Activa el bot en una aplicación propia de Feishu. Suscríbete a la recepción de mensajes mediante conexión persistente, permite enviar y recibir mensajes privados y publica la aplicación.",
         "wechat": "Comprueba la identidad del bot tras escanear.",
-        "qqbot": "Usa un bot oficial de QQ con chat privado."
+        "qqbot": "Usa un bot oficial de QQ con chat privado.",
+        "lark": "Activa el bot en una aplicación propia de Lark. Suscríbete a los mensajes por conexión persistente, permite enviar y recibir mensajes privados y publica la aplicación.",
+        "wecom": "Usa un bot de IA de WeCom exclusivo con conexión persistente y envío proactivo. Cada bot admite una sola conexión.",
+        "discord": "Usa un bot exclusivo de Discord que admita mensajes directos. Envía el comando de vinculación en un chat individual.",
+        "slack": "Activa Socket Mode y suscríbete a message.im. El token de aplicación necesita connections:write y el bot necesita im:history y chat:write.",
+        "whatsapp": "Usa un puente de WhatsApp exclusivo con sesión iniciada por HTTPS o http://127.0.0.1:puerto. Los recordatorios están sujetos al plazo de envío de la plataforma.",
+        "signal": "Ejecuta el servicio HTTP multicuenta de signal-cli en este equipo. Introduce el número con prefijo internacional y el puerto de 127.0.0.1.",
+        "imessage": "Se requiere un Mac con imsg 0.16.0+ instalado y autorizado. Hope usa la cuenta de Mensajes de este Mac solo para chats individuales de iMessage. Vincula desde otra cuenta.",
+        "line": "Activa LINE Messaging API y los mensajes push. Añade el bot como amigo y configura el webhook HTTPS al conectar.",
+        "googlechat": "Usa una aplicación de Chat y una cuenta de servicio del mismo proyecto de Google Cloud. Define el número de proyecto como audiencia de autenticación y configura el destino HTTPS al conectar.",
+        "irc": "Usa un servidor IRCv3 que reserve los apodos a sus titulares. Se requieren TLS en 6697, SASL PLAIN, etiquetas de cuenta, hora del servidor, ID de mensaje y eco. Ambos apodos deben coincidir con sus cuentas."
       },
       "limits": {
         "wechat": "Los avisos usan el contexto del último chat. Envía otro mensaje si caduca.",

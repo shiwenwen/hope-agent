@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { PrivateWebhookAddress } from "./PrivateImSetup"
 import { AssistantImSetup, AssistantImPlatformLabel } from "./AssistantImSetup"
 import type { SessionMeta } from "@/types/chat"
 import {
@@ -193,6 +194,7 @@ function PersonalAssistantImSettings({
   const tokenId = useId()
   const connection = state.data?.connection
   const platform = connection?.platform ?? "telegram"
+  const commandPrefix = ["slack", "discord", "irc", "googlechat"].includes(platform) ? "Hope " : ""
   const busy = state.loading || state.pending !== null
   const currentCode =
     connection?.state === "awaiting_code" &&
@@ -327,10 +329,14 @@ function PersonalAssistantImSettings({
                 {t("personalAssistant.im.userId")} {connection.peer?.user ?? connection.userId}
               </p>
             )}
-            {connection.chatId != null && (!connection.peer || platform === "feishu") && (
-              <p className="break-all">
-                {t("personalAssistant.im.chatId")} {connection.peer?.chat ?? connection.chatId}
-              </p>
+            {connection.chatId != null &&
+              (!connection.peer || connection.peer.chat !== connection.peer.user) && (
+                <p className="break-all">
+                  {t("personalAssistant.im.chatId")} {connection.peer?.chat ?? connection.chatId}
+                </p>
+              )}
+            {(platform === "line" || platform === "googlechat") && (
+              <PrivateWebhookAddress platform={platform} connectionId={connection.connectionId} />
             )}
             {connection.peer?.tenant && (
               <p className="break-all">
@@ -342,7 +348,9 @@ function PersonalAssistantImSettings({
           {currentCode && (
             <div className="space-y-1 rounded-md border border-border-soft p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <code className="min-w-0 select-all break-all">/ha_pair {currentCode.code}</code>
+                <code className="min-w-0 select-all break-all">
+                  {commandPrefix}/ha_pair {currentCode.code}
+                </code>
                 <Button
                   type="button"
                   size="sm"
@@ -351,7 +359,9 @@ function PersonalAssistantImSettings({
                   onClick={async () => {
                     if (Date.now() >= currentCode.expiresAt * 1000) return
                     try {
-                      await navigator.clipboard.writeText(`/ha_pair ${currentCode.code}`)
+                      await navigator.clipboard.writeText(
+                        `${commandPrefix}/ha_pair ${currentCode.code}`,
+                      )
                       toast.success(t("common.copied"))
                     } catch {
                       toast.error(t("common.unavailable"))

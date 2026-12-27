@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { TRANSPORT_EVENT_RESYNC_REQUIRED } from "@/lib/transport"
 import { getTransportRevision, useTransport, useTransportRevision } from "@/lib/transport-provider"
 
-export type AssistantImPlatform = "telegram" | "feishu" | "wechat" | "qqbot"
+import type { AssistantImPlatform } from "./assistantImPlatforms"
+export type { AssistantImPlatform } from "./assistantImPlatforms"
 
 export interface AssistantImConnection {
   platform?: AssistantImPlatform

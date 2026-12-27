@@ -354,17 +354,28 @@ Sending desktop work status to your phone requires a separate opt-in and the con
 
 ### Delegate work and receive reminders in a private chat
 
-Open **Assistant settings → IM connection**. Connect one dedicated bot and one private chat at a time. Use a separate bot for work conversations. If you use a standalone server, update the desktop and server to the same version.
+Open **Assistant settings → IM connection**. Connect one dedicated account and one private chat at a time. Use a separate bot for work conversations. If you use a standalone server, update the desktop and server to the same version.
 
 | Channel | How to connect |
 | --- | --- |
-| Feishu | Enable a bot in a custom app. Subscribe to incoming messages over a persistent connection, enable sending and receiving private messages, and publish the app. Enter its App ID and App Secret in Hope. |
+| Feishu or Lark | Select the service that hosts the app. Enable a bot in a custom app. Subscribe to incoming messages over a persistent connection, enable sending and receiving private messages, and publish the app. Enter its App ID and App Secret in Hope. |
 | WeChat | Select **Connect WeChat**, scan the QR code with your account and confirm on your phone. Check the bot ID in Hope before connecting. |
 | QQ | Enable private chat events on an official QQ bot. Enter its App ID and Client Secret. Proactive messages depend on platform access and limits, even when replies work. |
 | Telegram | Create a dedicated bot with BotFather and enter its token. |
+| WeCom | Use an AI bot with persistent connections and proactive sending enabled. Enter the Bot ID and Secret. Disconnect other clients from this bot. |
+| Discord | Enter the dedicated Bot Token. Enable direct messages and pair in a one-to-one DM. |
+| Slack | Enable Socket Mode and subscribe to `message.im`. Enter an app token with `connections:write` and a bot token with `im:history` and `chat:write`. |
+| WhatsApp | Enter the URL and token of a dedicated, signed-in bridge. Use HTTPS or `http://127.0.0.1:port`. The bridge must report its phone number and message receipts. Platform messaging windows apply to reminders. |
+| Signal | Use an existing multi-account signal-cli HTTP daemon on the device running Hope. Enter the phone number with country code and the local port. |
+| iMessage | Requires a Mac with imsg 0.16.0 or later installed and authorized. Hope uses this Mac’s Messages account. Pair from another account in a private iMessage chat. Only iMessage is supported. |
+| LINE | Enable the Messaging API and push messages. Enter the Channel Access Token and Channel Secret. Add the bot as a friend and configure the HTTPS webhook after connecting. |
+| Google Chat | Use a Chat app and service account from the same Google Cloud project. Enter the project number and service account JSON. Set the authentication audience to the project number and configure the HTTPS endpoint after connecting. |
+| IRC | Use an IRCv3 network with strict nickname ownership. Enter the hostname, nickname and SASL password. It must support TLS on port 6697, SASL PLAIN, account tags, server time, message IDs, WHOIS account information and message echo. Each nickname must match its account. |
 
-1. Generate a pairing code in Hope. Send the entire `/ha_pair` command in your private chat with the bot.
-2. Check the account shown in Hope before confirming. Feishu also shows the chat and tenant IDs. Copy the entire `/ha_activate` command from the activation message and send it in the same chat. On Telegram, press the enable button instead.
+For LINE and Google Chat, forward the platform’s public HTTPS webhook to the local URL displayed after connecting. Expose only that path. Set up forwarding on the device running the Hope service and check the address again after replacing a connection.
+
+1. Generate a pairing code in Hope. Send the entire pairing command in your private chat. Keep the `Hope` prefix in `Hope /ha_pair` on Slack, Discord, Google Chat and IRC.
+2. Check the account shown in Hope before confirming. Feishu, Lark and Slack also show the chat and tenant IDs. Copy the entire line containing `/ha_activate` from the activation message and send it in the same chat. On Telegram, press the enable button instead.
 3. Select a work conversation, allow status queries and choose whether the bot may delegate work, stop delegated work or send completion notices. Set an expiry date and save. Try asking “Have the release planning conversation prepare a launch checklist.”
 4. To receive reminders, turn off the pause switch. In **Assistant settings → Proactive help**, select the assistant IM route, set your timezone and quiet hours and save. Enable desktop-to-IM notices separately to include work requested on the desktop. If the WeChat context expires, send another message in the same chat.
 

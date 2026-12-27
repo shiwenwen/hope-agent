@@ -30,9 +30,13 @@ interface FrameStoreOptions<F> {
   name: string
   eventName: string
   pollIntervalMs?: number
-  capture: (params: FrameCaptureParams) => Promise<{ frame: F | null; error: string | null }>
+  capture: (params: FrameCaptureParams, current: F | null) => Promise<{ frame: F | null; error: string | null }>
   /** Reject pushed frames that belong to another session. */
-  acceptEvent?: (payload: F, params: FrameCaptureParams) => boolean
+  acceptEvent?: (payload: F, params: FrameCaptureParams, current: F | null) => boolean
+  /** An authoritative push invalidates even an older in-flight manual refresh. */
+  supersedesCapture?: (payload: F) => boolean
+  canPoll?: (frame: F | null) => boolean
+  clearOnDetach?: boolean
 }
 
 /** Grace period covering the unmount/mount gap when content moves between
@@ -42,6 +46,7 @@ const DETACH_DELAY_MS = 300
 export interface FrameStore<F> {
   subscribe: (cb: () => void) => () => void
   getSnapshot: () => FrameSnapshot<F>
+  receive: (payload: F) => void
   refresh: () => Promise<void>
   /** Multiple containers vote; polling runs while any key is active. */
   setPollActive: (key: string, active: boolean) => void
@@ -82,7 +87,7 @@ export function createFrameStore<F>(options: FrameStoreOptions<F>): FrameStore<F
     const seq = ++refreshSeq
     inFlight = true
     try {
-      const next = await options.capture({ ...params })
+      const next = await options.capture({ ...params }, snapshot.frame)
       // A newer refresh (or session/display switch) superseded this response.
       if (seq !== refreshSeq) return
       publish(next.frame, next.error)
@@ -96,13 +101,24 @@ export function createFrameStore<F>(options: FrameStoreOptions<F>): FrameStore<F
     }
   }
 
+  function receive(payload: F) {
+    if (options.acceptEvent && !options.acceptEvent(payload, params, snapshot.frame)) return
+    if (options.supersedesCapture?.(payload)) {
+      refreshSeq += 1
+      inFlight = false
+    }
+    publish(payload, null)
+  }
+
+  function poll() {
+    if (!inFlight && (options.canPoll?.(snapshot.frame) ?? true)) void refresh()
+  }
+
   function attachTransport() {
     if (unlistenTransport) return
     unlistenTransport = getTransport().listen(options.eventName, (raw) => {
       const payload = parsePayload<F>(raw)
-      if (!payload) return
-      if (options.acceptEvent && !options.acceptEvent(payload, params)) return
-      publish(payload, null)
+      if (payload) receive(payload)
     })
   }
 
@@ -113,6 +129,11 @@ export function createFrameStore<F>(options: FrameStoreOptions<F>): FrameStore<F
       // ignore
     }
     unlistenTransport = null
+    if (options.clearOnDetach) {
+      refreshSeq += 1
+      inFlight = false
+      publish(null, null)
+    }
   }
 
   function syncPollTimer() {
@@ -121,9 +142,7 @@ export function createFrameStore<F>(options: FrameStoreOptions<F>): FrameStore<F
       // Coalesce: a capture slower than the poll interval must not be
       // superseded by the next tick, or every request gets discarded and the
       // panel starves on slow/remote backends.
-      pollTimer = setInterval(() => {
-        if (!inFlight) void refresh()
-      }, pollIntervalMs)
+      pollTimer = setInterval(poll, pollIntervalMs)
     } else if (!shouldPoll && pollTimer) {
       clearInterval(pollTimer)
       pollTimer = null
@@ -151,6 +170,7 @@ export function createFrameStore<F>(options: FrameStoreOptions<F>): FrameStore<F
       }
     },
     getSnapshot: () => snapshot,
+    receive,
     refresh,
     setPollActive(key, active) {
       const changed = active ? !pollVotes.has(key) : pollVotes.has(key)
@@ -159,7 +179,7 @@ export function createFrameStore<F>(options: FrameStoreOptions<F>): FrameStore<F
       syncPollTimer()
       // Becoming active with no frame yet → prime immediately instead of
       // waiting a full poll interval.
-      if (changed && active && !snapshot.frame) void refresh()
+      if (changed && active && !snapshot.frame) poll()
     },
     setSessionId(sessionId) {
       if (params.sessionId === sessionId) return
@@ -172,7 +192,7 @@ export function createFrameStore<F>(options: FrameStoreOptions<F>): FrameStore<F
       refreshSeq += 1
       inFlight = false
       publish(null, null)
-      if (pollVotes.size > 0) void refresh()
+      if (pollVotes.size > 0) poll()
     },
     setDisplayId(displayId) {
       if (params.displayId === displayId) return

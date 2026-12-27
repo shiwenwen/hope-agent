@@ -16,9 +16,13 @@ pub struct RecentActionsQuery {
 /// `GET /api/tool-actions`
 pub async fn recent(Query(query): Query<RecentActionsQuery>) -> Json<Vec<ToolActionRecord>> {
     let source = query.source.as_deref().and_then(ToolActionSource::parse);
-    Json(tool_actions::recent(
+    let mut records = tool_actions::recent(
         source,
         query.session_id.as_deref(),
         query.limit.unwrap_or(200),
-    ))
+    );
+    for record in &mut records {
+        record.omit_background_preview();
+    }
+    Json(records)
 }

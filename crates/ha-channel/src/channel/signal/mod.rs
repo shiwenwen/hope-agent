@@ -12,7 +12,7 @@ pub mod daemon;
 pub mod format;
 pub mod inbound_media;
 pub mod media;
-mod sse;
+pub(crate) mod sse;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -250,6 +250,7 @@ impl ChannelPlugin for SignalPlugin {
         inbound_tx: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let phone = Self::extract_account(&account.credentials)?;
         let cli_path = Self::extract_cli_path(&account.credentials);
         let port = Self::extract_port(&account.credentials);

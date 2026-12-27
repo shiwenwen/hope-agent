@@ -175,6 +175,30 @@ pub fn home_tool_context(
     }
 }
 
+/// A fresh synthetic ledger with an applied IM notice policy. No owner
+/// configuration, runtime lock, provider or global caches are involved.
+/// Refuse to open an existing database, even in a test process.
+pub fn create_im_test_database(path: &std::path::PathBuf) -> crate::session::SessionDB {
+    use crate::personal_assistant::policy::{AssistantNoticeRoute, AssistantPolicySettings};
+    use chrono::Timelike;
+    std::fs::File::create_new(path).unwrap();
+    let db = crate::session::SessionDB::open(path).unwrap();
+    let hour = chrono::Utc::now().hour();
+    let settings = AssistantPolicySettings {
+        notice_route: AssistantNoticeRoute::Im,
+        timezone: Some("UTC".into()),
+        quiet_start_hour: (hour + 2) % 24,
+        quiet_end_hour: (hour + 3) % 24,
+        ..Default::default()
+    };
+    db.request_assistant_policy(0, settings).unwrap();
+    db.conn.lock().unwrap().execute(
+        "UPDATE assistant_policy_gate SET applied_revision=requested_revision, applied_json=requested_json",
+        [],
+    ).unwrap();
+    db
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

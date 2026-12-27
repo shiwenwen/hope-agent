@@ -9,7 +9,13 @@ import { Button } from "@/components/ui/button"
 import { RadioPills } from "@/components/ui/radio-pills"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import type { AssistantImPlatform } from "./usePersonalAssistantIm"
+import {
+  assistantImPlatforms,
+  hasPrivateLogin,
+  type AssistantImPlatform,
+  type Configure,
+} from "./assistantImPlatforms"
+import { PrivateImSetup } from "./PrivateImSetup"
 
 interface Login {
   loginId: string
@@ -17,8 +23,6 @@ interface Login {
   state: "waiting" | "scanned" | "ready"
   subject: string | null
 }
-
-type Configure = (payload: Record<string, string>) => Promise<void>
 
 function WechatSetup({ busy, onConnect }: { busy: boolean; onConnect: Configure }) {
   const { t } = useTranslation()
@@ -112,13 +116,12 @@ function WechatSetup({ busy, onConnect }: { busy: boolean; onConnect: Configure 
   )
 }
 
-const channels = ["telegram", "feishu", "wechat", "qqbot"] as const
-
 export function AssistantImPlatformLabel({ platform }: { platform: AssistantImPlatform }) {
   const { t } = useTranslation()
   if (platform === "feishu") return t("personalAssistant.im.feishu")
   if (platform === "qqbot") return "QQ"
-  return platform === "wechat" ? t("channels.pluginName_wechat") : "Telegram"
+  if (platform === "lark") return "Lark"
+  return t(`channels.pluginName_${platform}`)
 }
 
 export function AssistantImSetup({
@@ -146,7 +149,7 @@ export function AssistantImSetup({
       <RadioPills
         ariaLabel={t("channels.channelType")}
         value={platform}
-        options={channels.map((value) => ({
+        options={assistantImPlatforms.map((value) => ({
           value,
           label: <AssistantImPlatformLabel platform={value} />,
           disabled: busy,
@@ -164,10 +167,14 @@ export function AssistantImSetup({
       {platform !== "telegram" && (
         <p className="text-sm text-muted-foreground">
           {t(`personalAssistant.im.setup.${platform}`)}
-          {platform !== "feishu" && <> {t(`personalAssistant.im.limits.${platform}`)}</>}
+          {(platform === "wechat" || platform === "qqbot") && (
+            <> {t(`personalAssistant.im.limits.${platform}`)}</>
+          )}
         </p>
       )}
-      {platform === "wechat" ? (
+      {hasPrivateLogin(platform) ? (
+        <PrivateImSetup key={platform} platform={platform} busy={busy} onConnect={onConnect} />
+      ) : platform === "wechat" ? (
         <WechatSetup busy={busy} onConnect={onConnect} />
       ) : (
         <form
@@ -198,7 +205,7 @@ export function AssistantImSetup({
           <Label htmlFor={id + "-secret"}>
             {telegram
               ? t("personalAssistant.im.token")
-              : platform === "feishu"
+              : platform === "feishu" || platform === "lark"
                 ? t("channels.appSecret")
                 : t("channels.clientSecret")}
           </Label>
@@ -223,6 +230,7 @@ export function AssistantImSetup({
                   {
                     telegram: "https://t.me/BotFather",
                     feishu: "https://open.feishu.cn/app",
+                    lark: "https://open.larksuite.com/app",
                     qqbot: "https://q.qq.com/",
                   }[platform],
                   { onError: () => toast.error(t("common.unavailable")) },
@@ -234,7 +242,9 @@ export function AssistantImSetup({
                 ? t("channels.telegramTokenHint")
                 : platform === "feishu"
                   ? t("channels.feishuTokenHint")
-                  : t("channels.qqbotTokenHint")}
+                  : platform === "lark"
+                    ? "open.larksuite.com"
+                    : t("channels.qqbotTokenHint")}
             </Button>
           </div>
           <Button type="submit" disabled={!canSubmit}>
