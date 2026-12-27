@@ -32,19 +32,12 @@ use ha_core::channel::traits::ChannelPlugin;
 use ha_core::channel::types::*;
 
 pub(crate) const QUOTED_TEXT_KEY: &str = "wechat_quoted_text";
-const QUOTED_TEXT_MAX_BYTES: usize = 2 * 1024;
 
 pub(crate) fn inbound_quote(message: &MsgContext) -> Option<&str> {
     if message.channel_id != ChannelId::WeChat {
         return None;
     }
-    message
-        .raw
-        .get(QUOTED_TEXT_KEY)?
-        .as_str()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(|text| ha_core::truncate_utf8(text, QUOTED_TEXT_MAX_BYTES))
+    bounded_quoted_text(message.raw.get(QUOTED_TEXT_KEY)?.as_str()?)
 }
 
 use self::api::WeChatApi;

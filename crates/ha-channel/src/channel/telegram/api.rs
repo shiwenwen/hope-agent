@@ -605,6 +605,18 @@ impl TelegramBotApi {
         Ok(updates)
     }
 
+    #[cfg(test)]
+    pub(super) fn isolated(server: &wiremock::MockServer) -> Self {
+        Self {
+            bot: Bot::new("100:isolated-test-token")
+                .set_api_url(server.uri().parse().unwrap())
+                .throttle(Limits::default()),
+            http_client: reqwest::Client::new(),
+            draft_preview_enabled: AtomicBool::new(true),
+            prefers_rich_blocks: false,
+        }
+    }
+
     /// POST answerCallbackQuery — acknowledge a callback query (dismisses loading spinner).
     pub async fn answer_callback_query(
         &self,
@@ -622,8 +634,30 @@ impl TelegramBotApi {
         Ok(())
     }
 
-    /// POST editMessageReplyMarkup — remove inline keyboard from a message.
-    pub async fn remove_inline_keyboard(&self, chat_id: i64, message_id: i32) -> Result<()> {
+    /// Update a prompt and clear its inline keyboard in one edit. If an
+    /// approval was already at the text limit, keep it intact and clear
+    /// only the keyboard; the result was also sent via answerCallbackQuery.
+    pub(super) async fn finish_interaction(
+        &self,
+        chat_id: i64,
+        message_id: i32,
+        text: &str,
+    ) -> Result<()> {
+        if text.encode_utf16().count() <= 4096 {
+            self.bot
+                .edit_message_text(ChatId(chat_id), MessageId(message_id), text)
+                .reply_markup(InlineKeyboardMarkup::default())
+                .link_preview_options(teloxide::types::LinkPreviewOptions {
+                    is_disabled: true,
+                    url: None,
+                    prefer_small_media: false,
+                    prefer_large_media: false,
+                    show_above_text: false,
+                })
+                .await
+                .map_err(|e| self.request_error("editMessageText", e))?;
+            return Ok(());
+        }
         self.bot
             .edit_message_reply_markup(ChatId(chat_id), MessageId(message_id))
             .await
@@ -1276,11 +1310,7 @@ mod tests {
     };
     use crate::channel::types::{InlineButton, ReplyStreamErrorKind};
     use serde_json::Value;
-    use std::sync::atomic::AtomicBool;
-    use teloxide::adaptors::throttle::Limits;
-    use teloxide::requests::RequesterExt;
     use teloxide::types::{Update, UpdateKind};
-    use teloxide::Bot;
 
     fn newer_entity_message() -> Value {
         serde_json::json!({
@@ -1333,14 +1363,7 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        let api = TelegramBotApi {
-            bot: Bot::new("100:isolated-test-token")
-                .set_api_url(server.uri().parse().unwrap())
-                .throttle(Limits::default()),
-            http_client: reqwest::Client::new(),
-            draft_preview_enabled: AtomicBool::new(true),
-            prefers_rich_blocks: false,
-        };
+        let api = TelegramBotApi::isolated(&server);
         let result = api
             .get_updates(21, 20, &["message", "callback_query"])
             .await

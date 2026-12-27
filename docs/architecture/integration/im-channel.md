@@ -422,19 +422,20 @@ flowchart TD
 
 插件在 webhook / gateway / polling 阶段**只把平台 update 解析成 `MsgContext`**，附件此时仍是轻量引用（不发起任何下载）。所有渠道共享一个 `mpsc` 入站通道，汇入 dispatcher。
 
+普通工作机器人的共享入口会在会话查找、日志记录、问答与命令解析之前丢弃含个人助手配对或启用指令的消息。入站摘要只记录正文长度等元数据。Telegram 附言在暂存媒体前单独执行同一检查，微信只要引用中包含这些指令，就忽略该段引用并保留新回复。
+
 ### 单飞、FIFO 与停止
 
 模型回合是有状态的，**同一会话不能并发跑两个回合**。这带来三个必须协调的问题：
 
 **单飞闸门。** 每个 session 的模型回合由 `active_turn` 严格单飞。全局层面则有一个 `MAX_CONCURRENT_INBOUND = 20` 的信号量（owned permit）限制在飞消息总数——它管全局并发，不管同会话互斥。控制类消息（审批回复、`ask_user` 回复、Reply-only 斜杠命令）先走控制面，不进普通消息队列。
 
-**持久 FIFO 队列。** 普通消息只有在该会话没有任何 Channel backlog 时才尝试直接获取闸门；否则先下载/固化附件、写入持久队列（`queued_turn_user_messages`），保证新到的 webhook 不会插到已被泵接管的队首之前。request id 由 channel/account/chat/thread/平台 message-id 稳定哈希得到，重复 webhook 与崩溃重放靠 `messages.queue_request_id` 收敛去重。回合结束或 worker 重启后，per-session 泵按 FIFO 顺序领取共享并发 permit、逐条续跑。
+**持久 FIFO 队列。** 普通消息先在准入后固化附件并进入共享持久队列 `queued_turn_user_messages`。空闲时由泵直接领取队首。入队事务同时检查运行或取消中的回合、直接回合预留和未挂起的在先消息。只有新插入且需等待的消息才发送本地化排队回执。重复投递、空闲首条和仅有挂起行时均不提醒。request id 由 channel/account/chat/thread/平台 message-id 稳定哈希得到，重复 webhook 与崩溃重放靠 `messages.queue_request_id` 收敛去重。回合结束或 worker 重启后，per-session 泵按 FIFO 顺序领取共享并发 permit、逐条续跑。
 
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Running: 消息到达且闸门空闲
-    Idle --> Queued: 闸门被占 / 已有 backlog
+    Idle --> Queued: 新消息入队
     Running --> Idle: 回合投递完成
     Queued --> Running: 泵领取并 claim 队首
     Running --> HeldAfterStop: /stop
@@ -673,6 +674,10 @@ flowchart LR
 
 `approval:` / `ask_user:` 前缀的 callback 不走这条路，而是进 worker 内部的审批 / ask_user 状态机（[`ask_user.rs::try_dispatch_interactive_callback`](../../../crates/ha-channel/src/channel/worker/ask_user.rs)）。
 
+文字审批、问答与待处理提示在账号和发送人准入之后处理。获准用户回复已发出的问题时无需重新提及机器人。飞书与 Telegram 的问答、审批按钮取平台回调中的实际操作者（`operator.open_id` 或 `CallbackQuery.from.id`），从已经核实的会话绑定读取聊天类型，沿用当前账号的 `check_access`。飞书按具体群、通配群的优先顺序检查群启用状态和允许的发送人。Telegram 保留话题级限制。缺少操作人、绑定或已停用的账号无法提交，未获准的点击不清除原问题或审批。
+
+飞书与 Telegram 的命令按钮按 `inbound_tx` 接收结果回执。进入分发队列并不保证命令执行成功。问答、审批回调沿用准确的会话绑定与来源检查，通过 `CallbackFeedback` 区分未完成和已提交。严格审批与无痕请求隐藏「总是允许」，按钮回调也会重新核对核心授权约束。已失效的点击只返回简短提示，不回显请求参数，不改写原消息。
+
 ### Attach catch-up：接管即刻看到上一轮
 
 两条 attach 路径（IM `/session <id>` 与 GUI / HTTP handover）都必须先调用 `prepare_attach_catchup` 按物理 target 预留 provider lane，再且只能消费 `AttachCatchupReservation::attach` 发布 binding。该 typestate 转换在同一个 `SessionDB` connection 临界区内依次采样 active generation、固定 `messages.id` 水位线并提交 durable attach；attach 失败只 Drop reservation，不产生 provider mutation，普通 `attach_session` 不能构造后续投递所需的 `AttachedCatchupReservation`。IM `/session` await catch-up 后才发命令确认，保证确认不越过 snapshot；GUI / HTTP handover 把持有 lane 的工作交给进程生命周期 executor 后立即返回，慢 provider 不阻塞界面或 request，也不因 request runtime 消失而丢投递。
@@ -890,7 +895,9 @@ Bot API 的 token 天然在 URL path，所有 Telegram request error 进 watchdo
 
 工作机器人和个人助手专属入口共用 `getUpdates`，轮询仍经 teloxide 的请求层。响应预处理保留原文、媒体、身份、话题以及其它实体，只移除当前 SDK 无法识别的三种格式标记（`date_time`、`ton_address`、`bank_card_number`）。同一规则也适用于引用和回调所带的消息。无法识别的事件保留更新 ID，按既有规则跳过。日志只记录未识别事件数，JSON 解码失败也只返回固定提示。
 
-普通工作机器人把媒体附言同附件一起纳入当前回合，复用队列的正文与展示文本。附言不参与入站提及、审批、问答、停止及斜杠命令路由。
+普通工作机器人把媒体附言同附件一起纳入当前回合，复用队列的正文与展示文本。群聊或话题中的附言仅依据 `caption_entities` 里的有效 `mention` 判断是否提及本机器人，按 UTF-16 代码单元校验位置并精确匹配用户名。附言不参与审批、问答、停止及斜杠命令路由。误发给工作机器人的私人配对指令在此之前丢弃。
+
+按钮操作通过 `answerCallbackQuery` 确认点击。完成问答或审批后以一次 `editMessageText` 显示结果并清空键盘。若追加审批状态会超过长度限制，只移除键盘并保留原文。
 
 **Rich Draft / Rich Message**（`native.rs` + `rich.rs`）把公共 `ChannelReplyStream` 映射到 `sendRichMessageDraft` / `sendRichMessage`：
 
@@ -944,7 +951,7 @@ Bot API 的 token 天然在 URL path，所有 Telegram request error 进 watchdo
 
 限制：单卡片 10 calls/sec、单文本 100,000 字符、卡片 14 天有效、流式 10 分钟自动关。错误码映射 `CardStreamError`：`300317`→SequenceOutOfOrder、`200750`→Expired、`200850`→TimedOut、`300309`→NotEnabled、`300311`→NoPermission。**不做 sequence 重试**。仅 create 失败可降级；send 已把卡片挂到 chat，此后任何未确认 update / 超限都 fail-closed，且不追加 close mutation，等待 TTL 自动关。
 
-ask_user / approval 的**按钮卡片**也走 schema 2.0，但**不**走 cardkit API——按钮卡片一次性、不需后续 update，直接把卡片 JSON 塞进 `im/v1/messages` 的 `content`（`msg_type=interactive`）一次发完。回调走 `card.action.trigger` WS 事件，从 `event.action.value.hope_callback` 取字符串按前缀分流（`slash:` 回环 / `approval:` `ask_user:` 进状态机）。
+问答和审批卡使用 schema 2.0，经 `im/v1/messages` 发送。飞书 `card.action.trigger` 的 `event.action.value.hope_callback` 沿前缀分流。选择中仅显示短提示，完成后在原 WebSocket 应答中同时返回 `toast` 和 `card.type=raw`，就地替换为无按钮的纯文本结果卡。问答显示题干和已选标签，审批显示原命令摘要。摘要只在已有审批待处理项内暂存，随该项清理。
 
 ### QQ Bot
 
@@ -959,7 +966,7 @@ ask_user / approval 的**按钮卡片**也走 schema 2.0，但**不**走 cardkit
 
 ### 个人微信引用回复
 
-iLink 上报的顶层文本或语音转写是本条消息的正文，当前附件仍经延迟物化。引用中的正文只取一段，最多 2 KiB。在普通 IM 队列中随当前消息保存为可选字段，恢复时仅个人微信可读。进入模型时使用现有 IM 不可信数据封装，不参与停止、审批、问答选项或斜杠命令的匹配，也不作为用户本次发送的正文写入历史。单独的空引用不生成新回合。
+iLink 上报的顶层文本或语音转写是本条消息的正文，当前附件仍经延迟物化。引用中的正文只取一段，最多 2 KiB。在普通 IM 队列中随当前消息保存为可选字段，恢复时仅个人微信可读。队首追问在工具完成后插入当前回合时，引用随该条消息进入转义后的 `im_channel_origin` 元数据。进入模型时使用现有 IM 不可信数据封装，不参与停止、审批、问答选项或斜杠命令的匹配，也不作为用户本次发送的正文写入历史。单独的空引用不生成新回合。
 
 ### 企业微信智能机器人（文本首版）
 

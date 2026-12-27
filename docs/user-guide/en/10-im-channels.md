@@ -72,9 +72,11 @@ In the account editor you can configure:
 
 Channels that support media can send and receive images, video, audio, and files. Inbound media first passes a permission check, and only then is it actually downloaded and stored locally. Voice messages can enable ["automatic transcription"](02-models-and-providers.md#211-speech-to-text-stt) (off by default; consumes speech-recognition quota).
 
-When you reply with a quote in WeChat, Hope uses your new reply and can refer to the quoted text. Add a message or a new attachment to continue the conversation.
+Send pairing and activation commands only to your personal assistant’s dedicated chat. Work bots ignore messages containing these commands. If a WeChat quote contains a setup command, Hope skips the quote and keeps your new request.
 
-When you send a photo, video, or file to a Telegram work bot, you can include instructions in the caption. Hope processes the caption with the attachment. Messages with newer formatting, such as formatted dates, also reach the bot.
+When you reply with a quote in WeChat, Hope uses your new reply and can refer to the quoted text even when you follow up while Hope is using a tool. Add a message or a new attachment to continue the conversation.
+
+When you send a photo, video, or file to a Telegram work bot, you can include instructions in the caption. Hope processes the caption with the attachment. In groups and topics that require a mention, you can @mention the bot directly in the caption. Messages with newer formatting, such as formatted dates, also reach the bot.
 
 An Agent can also explicitly request one PDF, TXT, or MD file in IM (one file, up to 10 MiB). Discord can open a native upload modal when enabled for the account; other channels ask you to send the next attachment. The file is bound only to the exact account, chat, thread, and session that received the question, so expired or mismatched attachments cannot wake an old request.
 
@@ -82,6 +84,8 @@ An Agent can also explicitly request one PDF, TXT, or MD file in IM (one file, u
 
 - Channels that support buttons (Telegram / Feishu / Discord / Slack / QQ / LINE / Google Chat) use **native button** approvals; other channels use **text-reply** approvals, except the first WeCom version, which uses the app UI.
 - Feishu keeps the order of buttons in question, approval, and picker cards. On narrow screens, options within a row stack vertically too.
+- WeChat, Feishu and Telegram check the sender against the account’s current access rules. Only authorized group members can answer questions or act on approvals. You can reply to a pending question without mentioning the bot again.
+- When you answer a question or decide on an approval using buttons in Feishu or Telegram, the result replaces the buttons in the original message. For multiple selections, tap an option again to deselect it. Tap **Done** to submit.
 - **Auto-approve tools** (an account-level toggle, off by default): once enabled, tool approvals are skipped. If a skipped call would have hit the strictest approval, an audit warning is logged.
 
 ### Reply modes (imReplyMode)
@@ -110,7 +114,7 @@ Each IM chat (channel + account + chat + thread) is associated with only **one**
 
 - When a new chat takes over via `/session <id>` or a desktop handover, the old association is released, and the evicted chat receives a "this session has been taken over by another endpoint" notification (which can be silenced). After takeover, one already-completed round of reply is immediately backfilled.
 - **Live streaming mirror**: a conversation you trigger on desktop or web, if that session is associated with an IM chat, is mirrored to the IM side in real time (rendered per the reply mode). The two channels are independent of each other — desktop always uses its own stream and is unaffected by the IM reply mode.
-- **Messages sent while busy are not lost**: if you send another ordinary message while the previous IM message is still being answered, Hope acknowledges it as queued and processes messages in send order. The FIFO head is inserted into the current IM turn at a safe tool-completion boundary when possible, with another model reply guaranteed afterward; otherwise it automatically starts the next turn after the current reply. If the running turn came from desktop or web, the IM message waits and then runs as a separate IM turn so it cannot inherit owner tool or Knowledge Space permissions. The queue survives app restarts. After an explicit `/stop` or a Stop from desktop, pending IM messages do not restart themselves; send another ordinary IM message to resume the original order, with the new message appended last.
+- **Messages sent while busy are not lost.** Hope sends a queue notice only when a new message has to wait. Idle conversations proceed directly, and duplicate deliveries do not trigger extra notices. The FIFO head is inserted into the current IM turn at a safe tool-completion boundary when possible, with another model reply guaranteed afterward; otherwise it automatically starts the next turn after the current reply. If the running turn came from desktop or web, the IM message waits and then runs as a separate IM turn so it cannot inherit owner tool or Knowledge Space permissions. The queue survives app restarts. After an explicit `/stop` or a Stop from desktop, pending IM messages do not restart themselves; send another ordinary IM message to resume the original order, with the new message appended last.
 - Results from completed background jobs, Sub-Agents, and scheduled tasks are also posted back to the associated IM chat, or to the scheduled task's delivery targets.
 
 ---

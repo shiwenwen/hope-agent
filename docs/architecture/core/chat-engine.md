@@ -734,7 +734,7 @@ stateDiagram-v2
 
 **Channel 忙时路径有两个出口**：若当前是仍接受插入的 Channel turn，入队后只允许 FIFO 队首绑定其 `turn_id`，在下一安全工具边界把该用户消息加入正在运行的 provider history，并保证边界之后至少还有一轮模型调用（若已到最后一轮，round budget 增加一个终轮）；Desktop / HTTP turn 不接受 Channel 插入（owner 与 Channel 的权限、KB access 和审批上下文不同），此时队列由 `channel::worker::turn_queue` 后端泵在 owner turn 收尾后创建独立 Channel turn。该行持久化后才允许把下一行绑定到未来边界，避免一个 burst 在同一边界批量塞成一次无中间回复的 user turn。
 
-fresh dispatcher 与恢复泵共用全局模型并发 semaphore；同一 session 只允许一个泵，且存在 Channel backlog 时新 webhook 必须入队，不能越过已 claim 的队首。泵在 worker 启动时扫描恢复，领取并发 permit 后才 claim，处理后的 reconciliation 持续重试，并用 `messages.queue_request_id` 作提交标记在"用户消息已落库但队列表清理/进程崩溃"的窄窗口 exactly-once 收敛。`channel_origin_json` 只存 channel/account/chat/thread/message 等最小路由字段，不存 provider token、`raw` webhook 或正文。
+fresh dispatcher 与恢复泵共用全局模型并发 semaphore；同一 session 只允许一个泵，且存在 Channel backlog 时新 webhook 必须入队，不能越过已 claim 的队首。泵在 worker 启动时扫描恢复，领取并发 permit 后才 claim，处理后的 reconciliation 持续重试，并用 `messages.queue_request_id` 作提交标记在"用户消息已落库但队列表清理/进程崩溃"的窄窗口 exactly-once 收敛。`channel_origin_json` 记录最小路由与发送者字段。个人微信可额外保留最多 2 KiB 的文字引用 `quotedText`，队列重放和工具边界插入时均作为本条消息的不可信参考。该字段不存凭据、原始 webhook 或用户本次发送的正文。
 
 接口必须保持双 Transport 对齐：Tauri commands 与 HTTP `GET/POST/PATCH/DELETE /api/chat/turn-message…` 同时提供 list / enqueue / edit / delete / insert / cancel。
 

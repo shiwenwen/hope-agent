@@ -32,11 +32,28 @@ pub use view::{AssistantImContext, AssistantImTarget};
 
 pub const CHANGED_EVENT: &str = "personal_assistant_im:changed";
 pub const PAIR_COMMAND: &str = "/ha_pair ";
+pub const DIRECT_ACTIVATE_COMMAND: &str = "/ha_activate ";
 pub const ACTIVATE_PREFIX: &str = "ha_private_activate:";
 pub const DIRECT_ACTIVATION_HINT: &str =
     "Hope 已确认此私聊。请在 10 分钟内复制并发送下一行以启用个人助手。若非本人操作，请忽略。";
 pub const MAX_MESSAGE_BYTES: usize = 8_192;
 pub const MAX_REPLY_CHARS: usize = 3_500;
+
+/// Private setup material is never ordinary conversation input. Users may
+/// paste the full activation bubble or address a bot before the command.
+pub fn contains_setup_material(text: &str) -> bool {
+    text.contains(ACTIVATE_PREFIX)
+        || [PAIR_COMMAND, DIRECT_ACTIVATE_COMMAND]
+            .into_iter()
+            .any(|prefix| {
+                let command = prefix.trim_end();
+                text.trim_start().starts_with(command)
+                    || text.match_indices(command).any(|(offset, _)| {
+                        text[offset + command.len()..]
+                            .starts_with(|c: char| c.is_whitespace() || c == '@')
+                    })
+            })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

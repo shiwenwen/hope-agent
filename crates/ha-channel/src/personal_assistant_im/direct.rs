@@ -13,7 +13,8 @@ use crate::channel::{
 };
 use anyhow::Result;
 use ha_core::personal_assistant_im::{
-    ImPlatform, PollLease, ACTIVATE_PREFIX, DIRECT_ACTIVATION_HINT, MAX_REPLY_CHARS,
+    ImPlatform, PollLease, ACTIVATE_PREFIX, DIRECT_ACTIVATE_COMMAND, DIRECT_ACTIVATION_HINT,
+    MAX_REPLY_CHARS,
 };
 use std::sync::Arc;
 
@@ -136,7 +137,7 @@ impl DirectClient {
                 .strip_prefix(ACTIVATE_PREFIX)
                 .filter(|v| !v.is_empty() && v.len() <= 64)
                 .ok_or(AssistantImError::InvalidInput)?;
-            body = format!("{DIRECT_ACTIVATION_HINT}\n/ha_activate {code}");
+            body = format!("{DIRECT_ACTIVATION_HINT}\n{DIRECT_ACTIVATE_COMMAND}{code}");
             &body
         } else {
             text
