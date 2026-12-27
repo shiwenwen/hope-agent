@@ -42,6 +42,7 @@ pub struct ConfigureInput {
     token: Option<String>,
     app_id: Option<String>,
     login_id: Option<String>,
+    credentials: Option<service::PrivateLogin>,
 }
 
 #[derive(Deserialize)]
@@ -93,6 +94,7 @@ pub async fn personal_assistant_im_configure(
         input.token,
         input.app_id,
         input.login_id,
+        input.credentials,
     )
     .await
     .map(Json)

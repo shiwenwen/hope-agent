@@ -197,6 +197,8 @@ impl ChannelPlugin for WhatsAppPlugin {
             ));
         }
         health.validate_security()?;
+        crate::personal_assistant_im::claim_verified_direct_bot(account, health.phone.as_deref())
+            .await?;
         let capability_snapshot = whatsapp_capability_snapshot(&health);
 
         let account_name = health

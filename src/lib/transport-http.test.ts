@@ -94,6 +94,27 @@ test("personal assistant IM commands preserve owner routes and private JSON bodi
       "POST",
       "/connection",
     ],
+    [
+      "configure",
+      { platform: "lark", appId: "cli_lark", token: "synthetic" },
+      "POST",
+      "/connection",
+    ],
+    [
+      "configure",
+      {
+        platform: "slack",
+        credentials: { kind: "slack", botToken: "xoxb-synthetic", appToken: "xapp-1-A1-synthetic" },
+      },
+      "POST",
+      "/connection",
+    ],
+    [
+      "configure",
+      { platform: "imessage", credentials: { kind: "imessage" } },
+      "POST",
+      "/connection",
+    ],
     ["wechat_login", {}, "POST", "/wechat/login"],
     ["wechat_login", { loginId: "synthetic-login" }, "POST", "/wechat/login"],
     ["configure", { platform: "wechat", loginId: "synthetic-login" }, "POST", "/connection"],

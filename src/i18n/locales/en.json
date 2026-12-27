@@ -13012,10 +13012,23 @@
       "enableHint": "To get reminders, turn off pause, choose “{{route}}” for notifications and allow completion notices for the work you select.",
       "qrFailed": "Unable to check WeChat login. Scan a new code.",
       "verifyFailed": "Verification failed. Check the credentials, bot permissions and network, then try again.",
+      "bridgeToken": "Bridge token",
+      "saslPassword": "SASL password",
+      "webhook": "Forward the public HTTPS webhook to this local address on the device running Hope. Update the destination after replacing the connection.",
       "setup": {
         "feishu": "Enable a bot in a custom Feishu app. Subscribe to incoming messages over a persistent connection, allow private messages in both directions and publish the app.",
         "wechat": "Check the bot identity after scanning.",
-        "qqbot": "Use an official QQ bot with private chat enabled."
+        "qqbot": "Use an official QQ bot with private chat enabled.",
+        "lark": "Enable a bot in a custom Lark app. Subscribe to incoming messages over a persistent connection, enable private messaging in both directions and publish the app.",
+        "wecom": "Use a dedicated WeCom AI bot with persistent connections and proactive sending enabled. Only one connection can use the bot.",
+        "discord": "Use a dedicated Discord bot with DMs enabled. Send the pairing command in a one-to-one DM.",
+        "slack": "Enable Socket Mode and subscribe to message.im. The app token needs connections:write. The bot needs im:history and chat:write.",
+        "whatsapp": "Use a signed-in, dedicated WhatsApp bridge over HTTPS or http://127.0.0.1:port. Platform messaging windows apply to reminders.",
+        "signal": "Run a multi-account signal-cli HTTP daemon locally. Enter the phone number with country code and the port on 127.0.0.1.",
+        "imessage": "Requires a Mac with imsg 0.16.0+ installed and authorized. Hope uses this Mac’s Messages account for iMessage DMs only. Pair from another account.",
+        "line": "Enable the LINE Messaging API and push messages. Add the bot as a friend and configure its HTTPS webhook after connecting.",
+        "googlechat": "Use a Chat app and service account in the same Google Cloud project. Set the authentication audience to the project number and configure the HTTPS endpoint after connecting.",
+        "irc": "Use an IRCv3 server that enforces nickname ownership. Requires TLS on 6697, SASL PLAIN, account tags, server time, message IDs and echo. Both nicks must match the accounts."
       },
       "limits": {
         "wechat": "Reminders use your latest chat context. Send another message if it expires.",

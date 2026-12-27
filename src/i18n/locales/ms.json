@@ -13012,10 +13012,23 @@
       "enableHint": "Matikan jeda, pilih “{{route}}” untuk pemberitahuan dan benarkan pemberitahuan selesai bagi kerja yang dipilih.",
       "qrFailed": "Log masuk WeChat tidak dapat disemak. Imbas kod baharu.",
       "verifyFailed": "Pengesahan gagal. Semak kelayakan, kebenaran bot dan rangkaian.",
+      "bridgeToken": "Token jambatan",
+      "saslPassword": "Kata laluan SASL",
+      "webhook": "Majukan webhook HTTPS awam ke alamat setempat ini pada peranti yang menjalankan Hope. Kemas kini destinasi selepas menggantikan sambungan.",
       "setup": {
         "feishu": "Aktifkan bot dalam aplikasi Feishu tersuai. Langgan mesej masuk melalui sambungan berterusan, benarkan penghantaran dan penerimaan mesej peribadi dan terbitkan aplikasi.",
         "wechat": "Semak identiti bot selepas mengimbas.",
-        "qqbot": "Gunakan bot rasmi QQ yang menyokong sembang peribadi."
+        "qqbot": "Gunakan bot rasmi QQ yang menyokong sembang peribadi.",
+        "lark": "Aktifkan bot dalam aplikasi Lark tersuai. Langgan mesej masuk melalui sambungan berterusan, benarkan penghantaran dan penerimaan mesej peribadi, kemudian terbitkan aplikasi.",
+        "wecom": "Gunakan bot AI WeCom khusus dengan sambungan berterusan dan penghantaran proaktif. Setiap bot hanya boleh menggunakan satu sambungan.",
+        "discord": "Gunakan bot Discord khusus dengan mesej langsung diaktifkan. Hantar arahan pasangan dalam sembang satu dengan satu.",
+        "slack": "Aktifkan Socket Mode dan langgan message.im. Token aplikasi memerlukan connections:write dan bot memerlukan im:history serta chat:write.",
+        "whatsapp": "Gunakan jambatan WhatsApp khusus yang telah dilog masuk melalui HTTPS atau http://127.0.0.1:port. Peringatan tertakluk pada tempoh penghantaran platform.",
+        "signal": "Jalankan daemon HTTP signal-cli berbilang akaun secara setempat. Masukkan nombor telefon dengan kod negara dan port pada 127.0.0.1.",
+        "imessage": "Memerlukan Mac dengan imsg 0.16.0+ yang telah dipasang dan dibenarkan. Hope menggunakan akaun Mesej Mac ini untuk sembang peribadi iMessage sahaja. Pasangkan daripada akaun lain.",
+        "line": "Aktifkan LINE Messaging API dan mesej tolak. Tambahkan bot sebagai rakan dan tetapkan webhook HTTPS selepas menyambung.",
+        "googlechat": "Gunakan aplikasi Chat dan akaun perkhidmatan daripada projek Google Cloud yang sama. Tetapkan nombor projek sebagai khalayak pengesahan dan konfigurasikan titik akhir HTTPS selepas menyambung.",
+        "irc": "Gunakan pelayan IRCv3 yang menguatkuasakan pemilikan nama panggilan. Memerlukan TLS pada 6697, SASL PLAIN, tag akaun, masa pelayan, ID mesej dan gema. Kedua-dua nama panggilan mesti sepadan dengan akaun."
       },
       "limits": {
         "wechat": "Peringatan menggunakan konteks sembang terkini. Hantar mesej baharu jika konteks tamat tempoh.",

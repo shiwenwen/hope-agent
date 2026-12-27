@@ -655,6 +655,7 @@ impl ChannelPlugin for SlackPlugin {
         inbound_tx: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let bot_token = Self::extract_bot_token(&account.credentials)?;
         let app_token = Self::extract_app_token(&account.credentials)?;
         let proxy = Self::extract_proxy(&account.settings);

@@ -59,7 +59,119 @@ fn parse_state(state: &str) -> rusqlite::Result<DeliveryState> {
     }
 }
 
+/// Identity is re-read after any platform preflight (DM lookup, account
+/// verification, WHOIS). A lease alone does not prove a grant is still live.
+fn delivery_allowed(
+    conn: &rusqlite::Connection,
+    state: &Connection,
+    id: &str,
+    phase: &str,
+    now: i64,
+) -> Result<bool> {
+    struct Scope {
+        request: String,
+        session: Option<String>,
+        revision: i64,
+        completion: bool,
+        revisions: Option<String>,
+        origin: Option<String>,
+    }
+    let row = conn.query_row(
+        "SELECT request_id,session_id,grant_revision,completion_notice,grant_revisions,origin_command_id
+         FROM assistant_im_deliveries
+         WHERE id=?1 AND connection_id=?2 AND generation=?3 AND state=?4 AND expires_at>?5",
+        params![id, state.view.connection_id, state.view.generation, phase, now],
+        |row| Ok(Scope {
+            request: row.get(0)?,
+            session: row.get(1)?,
+            revision: row.get(2)?,
+            completion: row.get(3)?,
+            revisions: row.get(4)?,
+            origin: row.get(5)?,
+        }),
+    ).optional()?;
+    let Some(row) = row else {
+        return Ok(false);
+    };
+    if state.view.state != PairingState::Active
+        || (row.completion && state.view.notifications_paused)
+    {
+        return Ok(false);
+    }
+    let allowed = if let Some(revisions) = row.revisions {
+        scope_is_current(
+            conn,
+            &state.view.connection_id,
+            &row.request,
+            &revisions,
+            now,
+        )?
+    } else if let Some(session) = &row.session {
+        grant(conn, &state.view.connection_id, session)?.is_some_and(|permission| {
+            permission.revision == row.revision
+                && permission.expires_at > now
+                && permission.query_status
+                && (!row.completion || permission.completion_notice)
+        }) && eligible_session(conn, session)?
+    } else {
+        false
+    };
+    if !allowed {
+        return Ok(false);
+    }
+    if let Some(command_id) = row.origin {
+        let Some(target) = row.session else {
+            return Ok(false);
+        };
+        return authorization_valid(super::revalidate_assistant_im_dispatch(
+            conn,
+            &command_id,
+            &target,
+            now,
+        ));
+    }
+    Ok(true)
+}
+
 impl SessionDB {
+    pub fn assistant_direct_send_current(
+        &self,
+        route: &PollLease,
+        source: &DirectMessageSource,
+        now: i64,
+    ) -> Result<bool> {
+        if let DirectMessageSource::Attention(id) = source {
+            if !self.assistant_attention_im_send_current(id, now)? {
+                return Ok(false);
+            }
+        }
+        let conn = self.read_conn()?;
+        let Some(state) = load(&conn)? else {
+            return Ok(false);
+        };
+        if state.view.platform != route.platform
+            || state.view.connection_id != route.connection_id
+            || state.view.generation != route.generation
+            || state.view.bot_id != route.bot_id
+            || state.view.peer != route.peer
+            || state.credential_ref != route.credential_ref
+            || state.view.bot_username != route.subject
+        {
+            return Ok(false);
+        }
+        match source {
+            DirectMessageSource::Attention(_) => {
+                Ok(state.view.state == PairingState::Active && !state.view.notifications_paused)
+            }
+            DirectMessageSource::Dialog(id) => {
+                delivery_allowed(&conn, &state, id, "submitting", now)
+            }
+            DirectMessageSource::Pairing => Ok(state.view.state
+                == PairingState::AwaitingActivation
+                && state.activation_expires_at > now),
+        }
+    }
+
     /// Project a proven terminal target into one status-only reply. The source
     /// command and its frozen permissions remain attached to the outbox item.
     pub fn enqueue_assistant_im_request_completion(
@@ -364,39 +476,21 @@ impl SessionDB {
             && !present
             && crate::personal_assistant::attention::quota::deferred_reason(&tx, policy, now)?
                 .is_none();
-        type PendingRow = (
-            String,
-            Option<String>,
-            i64,
-            bool,
-            String,
-            i64,
-            Option<String>,
-        );
-        let candidate: Option<PendingRow> = tx
+        let candidate: Option<(String, bool, String)> = tx
             .query_row(
-                "SELECT id, session_id, grant_revision, completion_notice, text, expires_at, grant_revisions
-             FROM assistant_im_deliveries
+                "SELECT id, completion_notice, text FROM assistant_im_deliveries
              WHERE connection_id = ?1 AND generation = ?2 AND state = 'pending'
                AND (completion_notice = 0 OR ?3)
              ORDER BY completion_notice, created_at, rowid LIMIT 1",
-                params![state.view.connection_id, state.view.generation, completion_ready],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get(5)?,
-                        row.get(6)?,
-                    ))
-                },
+                params![
+                    state.view.connection_id,
+                    state.view.generation,
+                    completion_ready
+                ],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        let Some((id, session_id, revision, completion_notice, text, expires_at, scope_key)) =
-            candidate
-        else {
+        let Some((id, completion_notice, text)) = candidate else {
             tx.commit()?;
             drop(conn);
             if expired > 0 {
@@ -404,48 +498,7 @@ impl SessionDB {
             }
             return Ok(None);
         };
-        let scope_allowed = if let Some(scope_key) = scope_key {
-            let request_id: String = tx.query_row(
-                "SELECT request_id FROM assistant_im_deliveries WHERE id = ?1",
-                [&id],
-                |row| row.get(0),
-            )?;
-            scope_is_current(&tx, &state.view.connection_id, &request_id, &scope_key, now)?
-        } else if let Some(session_id) = session_id {
-            grant(&tx, &state.view.connection_id, &session_id)?.is_some_and(|permission| {
-                permission.revision == revision
-                    && permission.expires_at > now
-                    && permission.query_status
-                    && (!completion_notice || permission.completion_notice)
-            }) && eligible_session(&tx, &session_id)?
-        } else {
-            false
-        };
-        let allowed = scope_allowed
-            && expires_at > now
-            && (!completion_notice || !state.view.notifications_paused);
-        let origin: Option<String> = tx.query_row(
-            "SELECT origin_command_id FROM assistant_im_deliveries WHERE id = ?1",
-            [&id],
-            |row| row.get(0),
-        )?;
-        let origin_allowed = match origin {
-            Some(command_id) => {
-                let target: String = tx.query_row(
-                    "SELECT session_id FROM assistant_im_deliveries WHERE id = ?1",
-                    [&id],
-                    |row| row.get(0),
-                )?;
-                authorization_valid(super::revalidate_assistant_im_dispatch(
-                    &tx,
-                    &command_id,
-                    &target,
-                    now,
-                ))?
-            }
-            None => true,
-        };
-        if !allowed || !origin_allowed {
+        if !delivery_allowed(&tx, &state, &id, "pending", now)? {
             tx.execute(
                 "UPDATE assistant_im_deliveries SET state = 'cancelled', text = '' WHERE id = ?1",
                 [&id],

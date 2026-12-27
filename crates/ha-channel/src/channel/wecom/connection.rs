@@ -13,7 +13,7 @@ use tokio_tungstenite::{
 };
 
 const ENDPOINT: &str = "wss://openws.work.weixin.qq.com";
-pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub(crate) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum ConnectError {
     Auth,

@@ -116,6 +116,12 @@ pub fn redact_sensitive(input: &str) -> String {
         "bearer",
         "password",
         "secret",
+        "botToken",
+        "appToken",
+        "channelAccessToken",
+        "channelSecret",
+        "credentialsJson",
+        "private_key",
         // Legacy query credentials may still occur in imported old logs.
         "token",
     ];
@@ -130,14 +136,22 @@ pub fn redact_sensitive(input: &str) -> String {
                 if let Some(pos) = result[search_from..].find(pattern.as_str()) {
                     let start = search_from + pos;
                     let value_start = start + pattern.len();
-                    if let Some(end) = result[value_start..].find('"') {
-                        let before = &result[..value_start];
-                        let after = &result[value_start + end..];
-                        result = format!("{}[REDACTED]{}", before, after);
-                        search_from = value_start + "[REDACTED]".len();
-                    } else {
-                        break;
-                    }
+                    // JSON credentials can be a string containing an entire
+                    // escaped service-account document. An escaped quote does
+                    // not terminate that string. Hide truncated values too.
+                    let mut escaped = false;
+                    let end = result[value_start..]
+                        .find(|ch: char| {
+                            if escaped {
+                                escaped = false;
+                                return false;
+                            }
+                            escaped = ch == '\\';
+                            ch == '"'
+                        })
+                        .unwrap_or(result.len() - value_start);
+                    result.replace_range(value_start..value_start + end, "[REDACTED]");
+                    search_from = value_start + "[REDACTED]".len();
                 } else {
                     break;
                 }
@@ -166,4 +180,23 @@ pub fn redact_sensitive(input: &str) -> String {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod im_credential_tests {
+    #[test]
+    fn redact_private_im_credentials_including_escaped_documents() {
+        let body=serde_json::json!({"platform":"googlechat","credentials":{
+            "kind":"googlechat","credentialsJson":serde_json::json!({"private_key":"do-not-log"}).to_string(),
+            "appToken":"do-not-log","channelAccessToken":"do-not-log","channelSecret":"do-not-log",
+            "botToken":"do-not-log","password":"do-not-log"
+        }}).to_string();
+        let result = super::redact_sensitive(&body);
+        assert!(!result.contains("do-not-log"));
+        assert_eq!(result.matches("[REDACTED]").count(), 6);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&result).unwrap()["platform"],
+            "googlechat"
+        );
+    }
 }
