@@ -166,7 +166,7 @@ describe("usePlanMode ask_user timeout reconciliation", () => {
     expect(result.current.pendingQuestionGroup).toBeNull()
   })
 
-  test("a resolved event immediately restores the next queued question", async () => {
+  test.each(["answered", "dismissed"])("keeps the next question after %s", async (status) => {
     let snapshot: AskUserQuestionGroup | null = null
     const mock = mockTransport(() => Promise.resolve(snapshot))
     setTransport(mock.transport)
@@ -184,10 +184,17 @@ describe("usePlanMode ask_user timeout reconciliation", () => {
       mock.emit("ask_user:resolved", {
         requestId: "current",
         sessionId: "session-1",
-        status: "answered",
+        status,
       })
       await Promise.resolve()
     })
     expect(result.current.pendingQuestionGroup?.requestId).toBe("next")
+    if (status === "dismissed") {
+      await act(async () => {
+        mock.emit("ask_user_timed_out", { requestId: "current", sessionId: "session-1" })
+        await Promise.resolve()
+      })
+      expect(result.current.pendingQuestionGroup?.requestId).toBe("next")
+    }
   })
 })

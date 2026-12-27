@@ -1837,13 +1837,12 @@ fn a_direct_home_answer_closes_live_notice_before_database_cleanup() {
             let response = tokio::spawn(async move {
                 crate::ask_user::submit_ask_user_question_response(&request, vec![]).await
             });
-            assert!(
+            assert!(matches!(
                 tokio::time::timeout(std::time::Duration::from_secs(3), receiver)
                     .await
-                    .expect("the decision arrives before persistence cleanup can acquire the DB")
-                    .unwrap()
-                    .is_empty()
-            );
+                    .expect("the decision arrives before persistence cleanup can acquire the DB"),
+                Ok(crate::ask_user::QuestionReply::Answered(answers)) if answers.is_empty()
+            ));
             assert!(!signals::handoff_pending(&id));
             drop(held);
             response.await.unwrap().unwrap();
@@ -1942,7 +1941,10 @@ fn a_question_resolved_before_registration_returns_cannot_reactivate_or_emit() {
                 });
                 let received = tokio::time::timeout(std::time::Duration::from_secs(3), receiver)
                     .await.expect("the terminal decision must reach the receiver before DB cleanup");
-                if answered { assert!(received.unwrap().is_empty()); } else { assert!(received.is_err()); }
+                match received.unwrap() {
+                    crate::ask_user::QuestionReply::Answered(answers) => assert!(answered && answers.is_empty()),
+                    crate::ask_user::QuestionReply::Cancelled => assert!(!answered),
+                }
                 assert!(guard.is_closed());
                 assert!(db.read_conn().unwrap().query_row(
                     "SELECT EXISTS(SELECT 1 FROM ask_user_questions WHERE request_id=?1 AND status='pending')",

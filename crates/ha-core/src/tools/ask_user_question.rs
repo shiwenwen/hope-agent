@@ -384,20 +384,13 @@ async fn execute_impl(
     }
 
     // Wait for response with optional timeout.
-    let result = if effective_timeout_secs == 0 {
-        match rx.await {
-            Ok(answers) => Outcome::Answered(answers),
-            Err(_) => Outcome::Cancelled,
-        }
-    } else {
-        match tokio::time::timeout(Duration::from_secs(effective_timeout_secs), rx).await {
-            Ok(Ok(answers)) => Outcome::Answered(answers),
-            Ok(Err(_)) => Outcome::Cancelled,
-            Err(_) => {
-                ask_user::cancel_pending_ask_user_question_with_source(&request_id, "timeout")
-                    .await;
-                Outcome::TimedOut
-            }
+    let result = match super::interaction_wait::wait(rx, effective_timeout_secs).await {
+        Ok(ask_user::QuestionReply::Answered(answers)) => Outcome::Answered(answers),
+        Ok(ask_user::QuestionReply::Cancelled)
+        | Err(super::interaction_wait::WaitError::Closed) => Outcome::Cancelled,
+        Err(super::interaction_wait::WaitError::TimedOut) => {
+            ask_user::cancel_pending_ask_user_question_with_source(&request_id, "timeout").await;
+            Outcome::TimedOut
         }
     };
 

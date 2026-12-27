@@ -67,7 +67,7 @@ impl TelegramPlugin {
     async fn sync_commands_to_menu(api: &TelegramBotApi) {
         let entries = ha_core::slash_hooks::im_menu_entries().await;
 
-        let bot_commands: Vec<teloxide::types::BotCommand> = entries
+        let mut bot_commands: Vec<teloxide::types::BotCommand> = entries
             .iter()
             .map(|cmd| teloxide::types::BotCommand {
                 command: cmd.name.clone(),
@@ -75,6 +75,15 @@ impl TelegramPlugin {
             })
             .collect();
 
+        bot_commands.retain(|cmd| cmd.command != "tasks");
+        bot_commands.insert(
+            0,
+            teloxide::types::BotCommand {
+                command: "tasks".into(),
+                description: crate::channel::worker::tasks::heading().into(),
+            },
+        );
+        bot_commands.truncate(100);
         let count = bot_commands.len();
         match api.set_my_commands(bot_commands).await {
             Ok(()) => {
@@ -400,6 +409,32 @@ impl ChannelPlugin for TelegramPlugin {
             .parse()
             .map_err(|_| anyhow::anyhow!("Invalid chat_id: {}", chat_id))?;
         api.send_typing(chat_id_num).await
+    }
+
+    async fn update_interaction(
+        &self,
+        account_id: &str,
+        chat_id: &str,
+        message_id: &str,
+        text: &str,
+        buttons: &[Vec<InlineButton>],
+    ) -> Result<(), ReplyStreamError> {
+        native::validate_reply_buttons(buttons)?;
+        let invalid = |_| {
+            ReplyStreamError::new(
+                ReplyStreamErrorKind::InvalidTarget,
+                "Invalid Telegram target",
+            )
+        };
+        let chat = chat_id.parse::<i64>().map_err(invalid)?;
+        let message = message_id.parse::<i32>().map_err(invalid)?;
+        let api = self.get_api(account_id).await.map_err(|_| {
+            ReplyStreamError::new(
+                ReplyStreamErrorKind::Transient,
+                "Telegram account unavailable",
+            )
+        })?;
+        api.edit_interaction(chat, message, text, buttons).await
     }
 
     fn validate_reply_buttons(

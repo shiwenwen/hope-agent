@@ -539,15 +539,17 @@ flowchart TD
     Emit --> GUI["桌面 useApprovals 按 requestId 撤窗"]
     Emit --> Web["Web 撤窗"]
     Emit --> IM["IM listener 清 TEXT_PENDING"]
-    GUI -.非本端且来源是另一交互端.-> Toast["toast 已由他端处理"]
+    GUI -.其他端的决定已送达.-> Toast["提示已由其他端处理"]
 ```
 
 - 严格审批只接受 `allow_once` 或 `deny`。`submit_approval_response` 在同一把锁下校验并移除请求。旧客户端提交 `allow_always` 会收到错误，待决请求和原截止时间保留，不广播 `approval:resolved`。
-- **`approval:resolved` 统一撤窗**：`submit_approval_response`（GUI/HTTP/IM）、超时、删会话、IM chat eviction、前台 Stop 所有决议路径都 emit。前端 `useApprovals` 订阅后按 `requestId` 撤窗，非本端且来源是另一交互端时 toast 提示。`ApprovalResolutionSource` 全集 **9 个**：`gui` / `http` / `im` / `session_deleted` / `timeout_deny` / `timeout_proceed` / `eviction` / `job_cancelled` / `user_stop`。
+- **`approval:resolved` 统一撤窗**。用户提交、超时、删除会话、IM 接管、取消任务和前台停止都通过此事件关闭已结束的审批。前端 `useApprovals` 按 `requestId` 撤窗。只有其他交互端的决定已送达时，才提示已由其他端处理。来源包括 `gui`、`http`、`im`、`acp`、`session_deleted`、`timeout_deny`、`timeout_proceed`、`eviction`、`job_cancelled` 和 `user_stop`。
+- **审批与截止时间的先后由同一条通道判定**。计时器到期时，[交互等待](../../../crates/ha-core/src/tools/interaction_wait.rs)先关闭接收端，取出已成功投递的决定。没有收到决定才进入原有超时策略，严格审批超时仍拒绝。关闭后的投递返回失败。
+- **失效提交只撤窗，不触发上述提示**。等待端已关闭时，`submit_approval_response` 返回 `NoLongerActive`。事件保留请求、会话和提交来源，`decision` 明确为 `null`，不表示允许或拒绝。IM 清理待输入项并保留原投递标识，由后续 `approval_timed_out` 给出有效超时结果。先到的超时回执也不会被随后失效的提交覆盖。
 - **Stop 必须 deny 目标会话 pending approvals**（全局 Stop 则 drain 全部），因为 oneshot 审批等待不直接观察 chat cancel flag；否则停止后的旧弹窗仍可能授权工具执行。HTTP Stop 先收口这些交互，再执行可能失败的 runtime-task 取消。两种 Stop drain 还必须直接调 `channel_hooks::drop_approval_by_request_id`（不依赖可能 `Lagged` 的 EventBus listener），否则 IM 文本审批状态会残留并劫持后续普通消息。
 - **snapshot 恢复是可靠性边界**：`PENDING_APPROVALS` 保存完整 `ApprovalRequest`（含 `created_at_ms` / `timeout_at_ms` / `timeout_secs` / effective `timeout_action`），面向用户本人的控制面经 Tauri `list_pending_approvals` / HTTP `GET /api/chat/approvals/pending` 读权威快照。`useApprovals` 在 mount、transport resync、window focus、visibility 恢复、提交结果不确定时对账；reconcile 拒绝乱序响应，有界 terminal tombstone 防旧快照复活已终结请求。倒计时按请求绝对 deadline（快照带 `server_now_ms`，远程浏览器先换算本地 deadline），不假设客户端与服务器时钟同步。
 - **提交结果不确定时不乐观丢窗**：响应 RPC 成功可本地撤窗兜底；失败时保持当前授权可操作并立即对账，区分"请求未送达"与"后端已受理但响应丢失"。同一 request id 在调用未完成前禁止重复提交。
-- **IM 应答来源 fail-closed**：审批与 ask_user 共享 `InteractiveAttachIdentity`，捕获 `channel_conversations.id + session + channel/account/chat/thread`。prompt 发送前、文本消费前、按钮 submit 前都必须仍命中这一具体 attach；**缺 source（None）两类交互都直接拒绝**。文本 pending 按完整 `(channel, account, chat, normalized_thread)` 分区，同群不同 topic 不会互相选中或吞答复。
+- **IM 应答来源 fail-closed**：审批与 ask_user 共享 `InteractiveAttachIdentity`，捕获 `channel_conversations.id + binding_generation + session + channel/account/chat/thread`。同一行换绑后再切回，旧交互也会失效。prompt 发送前、文本消费前、按钮 submit 前都必须仍命中这一具体 attach；**缺 source（None）两类交互都直接拒绝**。文本 pending 按完整 `(channel, account, chat, normalized_thread)` 分区，同群不同 topic 不会互相选中或吞答复。
 - **chat 接管拒决**：`eviction_watcher` 在通知门之前查找 core pending，但只对“有 IM identity 且所捕获 attach 已不再 live”的请求原子 take 后 `submit_approval_response(Deny, source=eviction)`。无 identity 的 GUI/HTTP/core-only 请求不能归因给旧 chat，留给 owner 或 timeout 收口；延迟到达的旧 eviction 不得误拒 replacement attach 上的新审批。
 
 ---

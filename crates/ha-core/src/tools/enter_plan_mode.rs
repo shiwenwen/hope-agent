@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::ask_user::{
     self, AskUserQuestion, AskUserQuestionGroup, AskUserQuestionOption, AskUserText,
@@ -153,41 +153,35 @@ pub(crate) async fn execute(args: &Value, session_id: Option<&str>) -> String {
         return "Error: EventBus not available".to_string();
     }
 
-    let answers_opt = if timeout_secs > 0 {
-        match tokio::time::timeout(Duration::from_secs(timeout_secs), rx).await {
-            Ok(Ok(answers)) => Some(answers),
-            Ok(Err(_)) => None,
-            Err(_) => {
-                ask_user::cancel_pending_ask_user_question_with_source(&request_id, "timeout")
-                    .await;
-                let _ = ask_user::mark_group_answered(&request_id);
-                crate::channel_hooks::drop_ask_user_by_request_id(&request_id).await;
-                ask_user::emit_ask_user_timed_out(
-                    &request_id,
-                    sid,
-                    timeout_secs,
-                    true,
-                    Some("Enter Plan Mode?".to_string()),
-                    crate::personal_assistant::attention::signals::classify_private_session(
-                        session_id,
-                    )
+    let answers_opt = match super::interaction_wait::wait(rx, timeout_secs).await {
+        Ok(ask_user::QuestionReply::Answered(answers)) => Some(answers),
+        Ok(ask_user::QuestionReply::Cancelled)
+        | Err(super::interaction_wait::WaitError::Closed) => None,
+        Err(super::interaction_wait::WaitError::TimedOut) => {
+            ask_user::cancel_pending_ask_user_question_with_source(&request_id, "timeout").await;
+            let _ = ask_user::mark_group_answered(&request_id);
+            crate::channel_hooks::drop_ask_user_by_request_id(&request_id).await;
+            ask_user::emit_ask_user_timed_out(
+                &request_id,
+                sid,
+                timeout_secs,
+                true,
+                Some("Enter Plan Mode?".to_string()),
+                crate::personal_assistant::attention::signals::classify_private_session(session_id)
                     .await,
-                );
-                app_warn!(
-                    "plan",
-                    "enter_plan_mode",
-                    "User did not respond within {}s; defaulting to skip planning (session {})",
-                    timeout_secs,
-                    sid
-                );
-                return format!(
+            );
+            app_warn!(
+                "plan",
+                "enter_plan_mode",
+                "User did not respond within {}s; defaulting to skip planning (session {})",
+                timeout_secs,
+                sid
+            );
+            return format!(
                     "Plan Mode prompt timed out after {}s without a response. Continuing the task directly without drafting a plan.",
                     timeout_secs
                 );
-            }
         }
-    } else {
-        rx.await.ok()
     };
     let _ = ask_user::mark_group_answered(&request_id);
     crate::channel_hooks::drop_ask_user_by_request_id(&request_id).await;

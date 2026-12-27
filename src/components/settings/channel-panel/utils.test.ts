@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { readTelegramApiRoot, withTelegramApiRoot, readWeComGroups, withWeComGroups } from "./utils"
+import {
+  readTaskManagerIds,
+  taskManagerSettings,
+  readTelegramApiRoot,
+  withTelegramApiRoot,
+  readWeComGroups,
+  withWeComGroups,
+} from "./utils"
 
 describe("Telegram API root settings", () => {
   it("reads and trims an existing API root", () => {
@@ -54,5 +61,26 @@ describe("WeCom group registration", () => {
     const next = withWeComGroups({}, "__proto__\nconstructor")
     expect(Object.keys(next)).toEqual(["group:__proto__", "group:constructor"])
     expect(Object.getPrototypeOf(next)).toBe(Object.prototype)
+  })
+})
+
+describe("IM task manager access", () => {
+  it("requires exact IDs and never infers privileges from a sender allowlist", () => {
+    expect(readTaskManagerIds({ adminIds: ["owner"], userAllowlist: ["guest"] })).toEqual([])
+    expect(readTaskManagerIds({ taskManagerIds: ["*", null, "a", 3, "a", " b ", ""] })).toEqual(["a"])
+    expect(readTaskManagerIds(null)).toEqual([])
+  })
+
+  it("omits unmodified access and sends an explicit revocation with the previous snapshot", () => {
+    const original = { taskManagerIds: ["owner"] }
+    expect(taskManagerSettings(original, ["owner"])).toEqual({})
+    expect(taskManagerSettings(original, [])).toEqual({
+      taskManagerIds: [],
+      expectedTaskManagerIds: ["owner"],
+    })
+    expect(taskManagerSettings({}, ["a"])).toEqual({
+      taskManagerIds: ["a"],
+      expectedTaskManagerIds: [],
+    })
   })
 })

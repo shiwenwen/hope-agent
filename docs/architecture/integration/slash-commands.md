@@ -456,7 +456,9 @@ stateDiagram-v2
 - `args_optional=true` 命令（`/imreply` / `/sessions` / `/recap` / `/team` / `/awareness` / `/reason` 等）：fall-through 到 handler 自带的「无参 = 显示当前状态 / picker」分支，**不**插入 Usage 提示，避免覆盖 handler 的自定义无参语义
 - skill 命令：统一按 `args_optional=true` 处理（skill 默认无参可跑）
 
-**`/model` 无参的特殊处理**：返回可用模型的 inline keyboard（每行最多 2 个，当前活跃模型标 `✓`），`callback_data` 格式 `slash:model <model_name>`，最多 20 个；不支持按钮的渠道降级为文本列表 + 「用 `/model <name>` 切换」提示。
+**IM 模型翻页**。`/model` 和 `/models` 使用有效模型列表与当前会话实际生效的模型，默认打开其所在页，每页 6 项。`/model page N` 重新加载列表并检查页码。按钮和文本 `/model #…` 使用会话、服务商和模型 ID 的摘要，必须在当前可用模型中唯一匹配。失效或歧义不回退到模糊匹配。普通 `/model <name>` 保留原有匹配逻辑。只有当前会话写入成功才发 `session:model_updated`。
+
+**工作机器人控制命令**。`/tasks` 在 IM 分发器中处理，仅开放给微信、飞书和 Telegram 的授权私聊。`/tasks` 和模型菜单不作为待回答问题的答复，不将确认码和任务结果写入会话历史。详见 [IM 渠道](im-channel.md)。
 
 **`✓` 的模型来源**：`/model` 无参的勾选与 `/status` 的 Model 行读取同一生效模型，由 dispatcher 按 `effective_session_model` 解析：会话固定优先，无固定时依次回退 Agent `model.primary` 与全局 `active_model`，与正式对话的首选模型链一致（[provider-system §7.2](../core/provider-system.md)）；引用的模型不可用时按同序跳过。
 

@@ -86,6 +86,7 @@ An Agent can also explicitly request one PDF, TXT, or MD file in IM (one file, u
 - Feishu keeps the order of buttons in question, approval, and picker cards. On narrow screens, options within a row stack vertically too.
 - WeChat, Feishu and Telegram check the sender against the account’s current access rules. Only authorized group members can answer questions or act on approvals. You can reply to a pending question without mentioning the bot again.
 - When you answer a question or decide on an approval using buttons in Feishu or Telegram, the result replaces the buttons in the original message. For multiple selections, tap an option again to deselect it. Tap **Done** to submit.
+- After you answer or decide on desktop or the web, Hope tries to update the original Feishu or Telegram message. WeChat receives a short status reply. A timeout never counts as your answer. Old messages may stay unchanged after a bot restart or a session handover.
 - **Auto-approve tools** (an account-level toggle, off by default): once enabled, tool approvals are skipped. If a skipped call would have hit the strictest approval, an audit warning is logged.
 
 ### Reply modes (imReplyMode)
@@ -132,9 +133,25 @@ You can also use [slash commands](03-chat-and-sessions.md#39-slash-command-refer
 | `/kb [on\|off]` | Confirms Knowledge Space access in group chats; in DMs, only reports status |
 | `/imreply` / `/reason` | Reply mode / thinking display |
 | `/status` | Session status, including the associated IM channel and Agent source |
-| Others | Most of `/help`, `/new`, `/clear`, `/model`, `/search`, `/recap`, etc. are available |
+| `/model` | Opens on the page containing the active model, six per page. Use `/model page 2` to jump to page 2 or `/model <name>` to switch by name. |
+| `/tasks` | Manage scheduled tasks in a direct chat with a WeChat, Feishu or Telegram work bot. |
+| Others | Most of `/help`, `/new`, `/clear`, `/search`, `/recap`, etc. are available |
 
 > **Disabled in IM**: `/agent` (it easily causes Agent-ownership drift; change the binding in Settings instead) and `/handover` (it has no meaning on the IM side).
+
+### Switching models on your phone
+
+In Feishu or Telegram, tap a page number or jump to the first or last page. Check the provider and the `✓` mark. In WeChat, copy the full `/model #…` command beside a model. Each choice identifies a specific provider and model, even when names match. It applies only to this session. Send `/model` again if an old button expires.
+
+### Managing scheduled tasks on your phone
+
+1. Send `/tasks` directly to a work bot. The first reply shows your sender ID. Ask the owner to add it in **Settings → IM channels → Edit account → Task managers**. Remove the ID to revoke access. The default list is empty. Direct chat access rules still apply.
+2. Send `/tasks` again and select a task delivered to this chat or bound to this session. In WeChat, copy the full command next to it. **Run history** lists recent runs. Previews are available for this session’s own results or results with a delivery receipt for this chat. Older runs may display only their status.
+3. Choose **Change time**, **Pause** or **Resume**. Check the time zone and next run, then confirm within five minutes. Changes affect every recipient. Pausing lets the current run finish. Changing the time keeps a paused task paused.
+
+For example, choose **Change time** and replace `HH:mm` in the suggested command with `08:30` to move a weekday report without changing its days. Use `YYYY-MM-DD HH:mm` for a one-time task in the Hope host’s local time. Use `90m` or `2h` for an interval while keeping the original start. Edit complex schedules with multiple times on desktop. Send `/tasks` again if the task changed, you switched conversations, or the confirmation expired.
+
+After you confirm on your phone, the task list, calendar, task details and chat card refresh on desktop. Renaming the task there preserves its schedule and time zone.
 
 ---
 

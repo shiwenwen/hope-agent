@@ -466,6 +466,8 @@ export default function CronJobForm({
     })
   }
 
+  const needsWeekday = scheduleType === "cron" && cronFreq === "weekly" && !cronExpression
+
   async function handleSave() {
     if (!name.trim()) {
       setError(t("cron.errorNameRequired"))
@@ -479,6 +481,8 @@ export default function CronJobForm({
       setError(t("cron.errorSessionTargetRequired"))
       return
     }
+    // The weekly picker shows its own inline message until a day is selected.
+    if (needsWeekday) return
     if (scheduleType === "at" && !timestamp.trim()) {
       // Guard before buildSchedule(): `new Date("").toISOString()` throws a
       // RangeError that would otherwise surface as a raw, unlocalized string.
@@ -597,8 +601,18 @@ export default function CronJobForm({
 
   function buildSchedule(): CronSchedule {
     switch (scheduleType) {
-      case "at":
+      case "at": {
+        // The desktop field has minute precision. Renaming a phone-edited
+        // one-off must not round away seconds or change its UTC instant.
+        const original = baselineJob?.schedule
+        if (
+          original?.type === "at" &&
+          original.timestamp &&
+          toLocalDatetimeString(original.timestamp) === timestamp
+        )
+          return original
         return { type: "at", timestamp: new Date(timestamp).toISOString() }
+      }
       case "every": {
         const num = parseFloat(intervalValue) || 60
         const multiplier =
@@ -1221,7 +1235,7 @@ export default function CronJobForm({
           <Button variant="outline" size="sm" onClick={onCancel}>
             {t("common.cancel")}
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={saving}>
+          <Button size="sm" onClick={handleSave} disabled={saving || needsWeekday}>
             {saving ? t("common.saving") : isEditing ? t("common.save") : t("cron.create")}
           </Button>
         </div>

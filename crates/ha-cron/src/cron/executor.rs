@@ -1296,10 +1296,7 @@ async fn execute_session_turn(
                     None
                 };
                 if let Some(report) = delivery.as_ref() {
-                    let _ = cron_db.update_terminal_run_delivery_status(
-                        envelope.run_log_id,
-                        report.run_log_status(),
-                    );
+                    report.record_terminal(cron_db, envelope.run_log_id).await;
                 }
                 if settlement_policy == CronSettlementPolicy::DEFER_MARKER {
                     release_deferred_immediate_marker(
@@ -2182,8 +2179,7 @@ pub(crate) async fn execute_claimed_job(
             // Scheduled occurrences release before delivery; run-now keeps its
             // marker so a second manual occurrence cannot overlap the same task.
             let report = deliver_results(&job, DeliveryOutcome::Success { text: &response }).await;
-            let _ =
-                cron_db.update_terminal_run_delivery_status(run_log_id, report.run_log_status());
+            report.record_terminal(cron_db, run_log_id).await;
             if immediate {
                 release_deferred_immediate_marker(
                     cron_db,

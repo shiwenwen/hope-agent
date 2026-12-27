@@ -137,6 +137,46 @@ describe("CronJobForm conversation target", () => {
     expect(calls.some((call) => call.command === "cron_preflight")).toBe(false)
   })
 
+  it.each([
+    { type: "cron" as const, expression: "0 0 8 * * MON-FRI *", timezone: "Asia/Shanghai" },
+    { type: "at" as const, timestamp: "2035-04-10T03:12:43.245Z" },
+    { type: "every" as const, intervalMs: 5_400_000, startAt: "2026-01-01T01:00:00Z" },
+  ])("preserves the phone-edited $type schedule when renaming on desktop", async (schedule) => {
+    const job = { ...existingJob, revision: 4, schedule }
+    render(<CronJobForm job={job} onSave={() => {}} onCancel={() => {}} />)
+    fireEvent.change(screen.getByPlaceholderText("cron.namePlaceholder"), {
+      target: { value: "Weekday briefing" },
+    })
+    fireEvent.click(screen.getByText("common.save"))
+    await waitFor(() => expect(calls.some((call) => call.command === "cron_preflight")).toBe(true))
+    expect(calls.find((call) => call.command === "cron_preflight")?.args).toMatchObject({
+      request: {
+        operation: "update",
+        expectedRevision: 4,
+        job: { name: "Weekday briefing", schedule },
+      },
+    })
+  })
+
+  it("does not silently make a weekly task daily after deselecting its last day", async () => {
+    const job = {
+      ...existingJob,
+      schedule: { type: "cron" as const, expression: "0 7 8 * * MON", timezone: "Asia/Shanghai" },
+    }
+    render(<CronJobForm job={job} onSave={() => {}} onCancel={() => {}} />)
+    expect(screen.getByText("07")).toBeTruthy()
+    fireEvent.click(screen.getByText("cron.weekMon"))
+    fireEvent.click(screen.getByText("common.save"))
+    expect(screen.getByText("cron.weekdayRequired")).toBeTruthy()
+    expect(calls.some((call) => call.command === "cron_preflight")).toBe(false)
+    fireEvent.click(screen.getByText("cron.weekSun"))
+    fireEvent.click(screen.getByText("common.save"))
+    await waitFor(() => expect(calls.some((call) => call.command === "cron_preflight")).toBe(true))
+    expect(calls.find((call) => call.command === "cron_preflight")?.args).toMatchObject({
+      request: { job: { schedule: { expression: "0 7 8 * * 1", timezone: "Asia/Shanghai" } } },
+    })
+  })
+
   it("keeps the target immutable when editing and when opened from a chat", () => {
     const { unmount } = render(
       <CronJobForm job={existingJob} onSave={() => {}} onCancel={() => {}} />,

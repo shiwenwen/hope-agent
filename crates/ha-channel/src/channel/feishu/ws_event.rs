@@ -970,6 +970,7 @@ fn card_action_response(result: anyhow::Result<CallbackFeedback>) -> serde_json:
             "type": "raw",
             "data": {
                 "schema": "2.0",
+                "config": {"update_multi": true},
                 "header": {"title": {"tag": "plain_text", "content": label}},
                 "body": {"elements": [{
                     "tag": "div",

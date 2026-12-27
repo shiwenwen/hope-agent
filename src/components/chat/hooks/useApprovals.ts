@@ -205,6 +205,7 @@ export function useApprovals(currentSessionId?: string | null): UseApprovalsRetu
         const payload = parsePayload<{
           requestId?: string
           request_id?: string
+          decision?: string | null
           source?: string
         }>(raw)
         if (!payload) return
@@ -214,7 +215,14 @@ export function useApprovals(currentSessionId?: string | null): UseApprovalsRetu
         const wasPresent = allApprovalRequestsRef.current.some((r) => r.request_id === requestId)
         rememberTerminalApproval(requestId)
         mutateRequests((prev) => prev.filter((r) => r.request_id !== requestId))
-        if (!wasOurOwn && wasPresent && ELSEWHERE_TOAST_SOURCES.has(payload.source ?? "")) {
+        // Explicit null only closes the prompt. The click did not reach the
+        // approval waiter, and its actual timeout may still be in flight.
+        if (
+          payload.decision !== null &&
+          !wasOurOwn &&
+          wasPresent &&
+          ELSEWHERE_TOAST_SOURCES.has(payload.source ?? "")
+        ) {
           toast.info(tRef.current("approval.resolvedElsewhere"))
         }
       } catch (e) {

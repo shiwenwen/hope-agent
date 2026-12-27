@@ -101,3 +101,22 @@ export function withWeComGroups(
 export function readWeComGroups(current: Record<string, unknown>): string {
   return Object.keys(current).join("\n")
 }
+
+// Never infer task access from DM policy, the recipient list or channel admins.
+export function readTaskManagerIds(settings: unknown): string[] {
+  const ids = (settings as Record<string, unknown> | null)?.taskManagerIds
+  if (!Array.isArray(ids)) return []
+  return [...new Set(ids.filter((id): id is string =>
+    typeof id === "string" && id.length > 0 && id.trim() === id && id !== "*",
+  ))]
+}
+
+export function taskManagerSettings(
+  settings: unknown,
+  next: string[],
+): Record<string, unknown> {
+  const previous = readTaskManagerIds(settings)
+  if (JSON.stringify(previous) === JSON.stringify(next)) return {}
+  // Consumed under the config writer lock. Never persist the expected value.
+  return { taskManagerIds: next, expectedTaskManagerIds: previous }
+}
