@@ -5,6 +5,15 @@ use tokio_util::sync::CancellationToken;
 use super::api::TelegramBotApi;
 use ha_core::channel::types::*;
 
+const MEDIA_CAPTION_KEY: &str = "telegram_media_caption";
+
+pub(crate) fn inbound_caption(msg: &MsgContext) -> Option<&str> {
+    if msg.channel_id != ChannelId::Telegram {
+        return None;
+    }
+    msg.raw.get(MEDIA_CAPTION_KEY)?.as_str()
+}
+
 /// Run the Telegram long-polling loop.
 ///
 /// Continuously calls `getUpdates` and converts each update into a `MsgContext`,
@@ -255,6 +264,13 @@ async fn convert_message(
     };
 
     let mut raw = serde_json::json!({ "update_id": 0 }); // minimal raw payload
+    if had_media {
+        if let Some(caption) = msg.caption().filter(|caption| !caption.trim().is_empty()) {
+            // A caption accompanies the attachment. Keep it out of `text`,
+            // which is also used for control messages such as approvals.
+            raw[MEDIA_CAPTION_KEY] = serde_json::Value::String(caption.to_string());
+        }
+    }
     crate::channel::inbound_media_common::embed_pending_refs(&mut raw, pending_media);
 
     Some(MsgContext {
@@ -517,4 +533,29 @@ fn is_bot_addressed(msg: &teloxide::types::Message, bot_id: i64, bot_username: &
     }
 
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn inbound_media_caption_is_retained_separately_from_control_text() {
+        let message = serde_json::from_value(serde_json::json!({
+            "message_id": 10, "date": 1700000000,
+            "chat":{"id":42, "type":"private", "first_name":"Owner"},
+            "from":{"id":42, "is_bot":false, "first_name":"Owner"},
+            "photo":[{"file_id":"photo-id", "file_unique_id":"unique-id", "width":32, "height":32}],
+            "caption":"用图里的内容写一段说明"
+        }))
+        .unwrap();
+        let inbound = convert_message(&message, "telegram-account", 100, "hope_bot")
+            .await
+            .unwrap();
+        assert_eq!(inbound_caption(&inbound), Some("用图里的内容写一段说明"));
+        assert!(inbound.text.is_none());
+        assert!(crate::channel::inbound_media_common::has_pending_refs(
+            &inbound
+        ));
+    }
 }

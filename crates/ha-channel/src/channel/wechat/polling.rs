@@ -12,7 +12,7 @@ use super::api::{
     GetUpdatesResponse, MessageItem, WeChatApi, WeChatMessage, MESSAGE_ITEM_TYPE_TEXT,
     MESSAGE_ITEM_TYPE_VOICE, MESSAGE_TYPE_BOT,
 };
-use super::WeChatSharedState;
+use super::{WeChatSharedState, QUOTED_TEXT_KEY, QUOTED_TEXT_MAX_BYTES};
 
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 const BACKOFF_DELAY: Duration = Duration::from_secs(30);
@@ -162,17 +162,7 @@ pub(crate) async fn run_polling_loop(
                         }
                     }
 
-                    let item_list = update.item_list.clone();
-                    let msg_id_str = update.message_id.map(|v| v.to_string()).unwrap_or_default();
-
-                    if let Some(mut msg) = convert_update(&account_id, update) {
-                        let pending =
-                            super::inbound_media::parse_message_items(&item_list, &msg_id_str);
-                        crate::channel::inbound_media_common::embed_pending_refs(
-                            &mut msg.raw,
-                            pending,
-                        );
-
+                    if let Some(msg) = convert_update(&account_id, update) {
                         if let Err(err) = inbound_tx.send(InboundEvent::Message(msg)).await {
                             app_error!(
                                 "channel",
@@ -209,14 +199,38 @@ pub(crate) async fn run_polling_loop(
 }
 
 fn convert_update(account_id: &str, update: WeChatMessage) -> Option<MsgContext> {
-    let sender_id = update.from_user_id.clone()?;
+    let sender_id = update.from_user_id.filter(|id| !id.is_empty())?;
     let chat_id = sender_id.clone();
-    let text = extract_body(&update.item_list).filter(|value| !value.is_empty());
     let message_id = update
         .message_id
         .map(|value| value.to_string())
-        .or(update.client_id.clone())
+        .or(update.client_id)
         .unwrap_or_else(|| Uuid::new_v4().to_string());
+
+    // Only top-level items belong to the current message. A reference is
+    // context for a new turn and must never become the incoming user text.
+    let text = update
+        .item_list
+        .iter()
+        .find_map(item_text)
+        .map(str::to_owned);
+    let pending = super::inbound_media::parse_message_items(&update.item_list, &message_id);
+    if text.is_none() && pending.is_empty() {
+        return None;
+    }
+    let quote = update
+        .item_list
+        .iter()
+        .filter_map(|item| item.ref_msg.as_ref()?.message_item.as_deref())
+        .find_map(item_text);
+    let mut raw = quote
+        .map(|quote| {
+            serde_json::json!({
+                (QUOTED_TEXT_KEY): ha_core::truncate_utf8(quote, QUOTED_TEXT_MAX_BYTES)
+            })
+        })
+        .unwrap_or_default();
+    crate::channel::inbound_media_common::embed_pending_refs(&mut raw, pending);
 
     let timestamp = update
         .create_time_ms
@@ -226,7 +240,7 @@ fn convert_update(account_id: &str, update: WeChatMessage) -> Option<MsgContext>
     Some(MsgContext {
         channel_id: ChannelId::WeChat,
         account_id: account_id.to_string(),
-        sender_id: sender_id.clone(),
+        sender_id,
         sender_name: None,
         sender_username: None,
         sender_tenant_id: None,
@@ -240,48 +254,18 @@ fn convert_update(account_id: &str, update: WeChatMessage) -> Option<MsgContext>
         reply_to_message_id: None,
         timestamp,
         was_mentioned: false,
-        raw: serde_json::to_value(update).unwrap_or(serde_json::Value::Null),
+        raw,
     })
 }
 
-fn extract_body(items: &[MessageItem]) -> Option<String> {
-    for item in items {
-        if item.item_type == MESSAGE_ITEM_TYPE_TEXT {
-            if let Some(text) = item
-                .text_item
-                .as_ref()
-                .and_then(|text_item| text_item.text.as_deref())
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-            {
-                return Some(text.to_string());
-            }
-        }
-
-        if item.item_type == MESSAGE_ITEM_TYPE_VOICE {
-            if let Some(text) = item
-                .voice_item
-                .as_ref()
-                .and_then(|voice_item| voice_item.text.as_deref())
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-            {
-                return Some(text.to_string());
-            }
-        }
-
-        if let Some(ref_msg) = item
-            .ref_msg
-            .as_ref()
-            .and_then(|ref_msg| ref_msg.message_item.as_deref())
-        {
-            if let Some(text) = extract_body(std::slice::from_ref(ref_msg)) {
-                return Some(text);
-            }
-        }
-    }
-
-    None
+fn item_text(item: &MessageItem) -> Option<&str> {
+    let text = match item.item_type {
+        MESSAGE_ITEM_TYPE_TEXT => item.text_item.as_ref()?.text.as_deref(),
+        MESSAGE_ITEM_TYPE_VOICE => item.voice_item.as_ref()?.text.as_deref(),
+        _ => None,
+    }?
+    .trim();
+    (!text.is_empty()).then_some(text)
 }
 
 fn is_api_error(response: &GetUpdatesResponse) -> bool {
@@ -296,5 +280,77 @@ async fn sleep_or_cancel(cancel: &CancellationToken, delay: Duration) -> bool {
     tokio::select! {
         _ = cancel.cancelled() => true,
         _ = tokio::time::sleep(delay) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn inbound(items: Value) -> Option<MsgContext> {
+        let payload = json!({
+            "from_user_id": "wechat-user",
+            "message_id": 18,
+            "context_token": "test-only",
+            "item_list": items
+        });
+        convert_update("wechat-account", serde_json::from_value(payload).unwrap())
+    }
+
+    #[test]
+    fn quoted_reply_keeps_the_users_new_text_and_the_original_as_context() {
+        let message = inbound(json!([
+            {"type": 1, "ref_msg": {"message_item": {
+                "type": 1, "text_item": {"text":"先准备三条新闻"}
+            }}},
+            {"type": 1, "text_item": {"text":"  先写两条  "}}
+        ]))
+        .unwrap();
+
+        assert_eq!(message.text.as_deref(), Some("先写两条"));
+        assert_eq!(
+            crate::channel::wechat::inbound_quote(&message),
+            Some("先准备三条新闻")
+        );
+        assert_eq!(message.message_id, "18");
+        assert!(message.raw.get("context_token").is_none());
+    }
+
+    #[test]
+    fn a_reference_alone_does_not_enter_the_dispatcher() {
+        assert!(inbound(json!([{
+            "type": 1, "text_item": {"text": " "},
+            "ref_msg": {"message_item":{"type": 1, "text_item":{"text":"好"}}}
+        }]))
+        .is_none());
+        assert!(inbound(json!([{
+            "type": 2,
+            "ref_msg": {"message_item":{"type": 2, "image_item":{
+                "media":{"encrypt_query_param":"test-only", "aes_key":"test-only"}
+            }}}
+        }]))
+        .is_none());
+    }
+
+    #[test]
+    fn real_voice_and_media_stay_attached_to_the_reply() {
+        let message = inbound(json!([
+            {"type": 3, "voice_item": {"text": "  实际语音  "}},
+            {"type": 4, "file_item": {"file_name":"notes.txt",
+                "media":{"encrypt_query_param":"test-only", "aes_key":"test-only"}}},
+            {"type": 1, "ref_msg":{"message_item":{
+                "type": 1, "text_item":{"text":"日报第七条"}
+            }}}
+        ]))
+        .unwrap();
+        assert_eq!(message.text.as_deref(), Some("实际语音"));
+        assert_eq!(
+            crate::channel::wechat::inbound_quote(&message),
+            Some("日报第七条")
+        );
+        assert!(crate::channel::inbound_media_common::has_pending_refs(
+            &message
+        ));
     }
 }

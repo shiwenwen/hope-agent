@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 主窗口顶栏为 macOS 窗口按钮留出空间，会话栏开关移到右上角，点击「会话」旁的放大镜即可在浮窗中查看最近会话、搜索标题和消息。 (#987)
 
+### Fixed
+
+- 微信引用回复会按你这次写的要求继续处理，飞书卡片选项在手机窄屏上按顺序排列，Telegram 工作机器人会同时读取附件和附言，并保留带新版格式的消息正文。 (#988)
+
 ### Security
 
 - 更新 Linux 桌面窗口依赖，修复 X11 显示不可用时可能崩溃的问题。 (#984)

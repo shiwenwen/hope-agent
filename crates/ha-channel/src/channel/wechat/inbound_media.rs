@@ -25,7 +25,7 @@ use crate::channel::inbound_media_common::{
     abort_partial_download, ext_for, inbound_temp_path, stream_to_disk, INBOUND_DOWNLOAD_MAX_BYTES,
 };
 use crate::channel::wechat::api::{
-    CdnMedia, MessageItem, MESSAGE_ITEM_TYPE_FILE, MESSAGE_ITEM_TYPE_IMAGE, MESSAGE_ITEM_TYPE_TEXT,
+    CdnMedia, MessageItem, MESSAGE_ITEM_TYPE_FILE, MESSAGE_ITEM_TYPE_IMAGE,
     MESSAGE_ITEM_TYPE_VIDEO, MESSAGE_ITEM_TYPE_VOICE,
 };
 use ha_core::channel::types::{InboundMedia, MediaType};
@@ -39,16 +39,7 @@ pub struct ParsedMediaRef {
 pub fn parse_message_items(items: &[MessageItem], message_id: &str) -> Vec<ParsedMediaRef> {
     items
         .iter()
-        .filter(|item| item.item_type != MESSAGE_ITEM_TYPE_TEXT)
-        .filter(|item| {
-            matches!(
-                item.item_type,
-                MESSAGE_ITEM_TYPE_IMAGE
-                    | MESSAGE_ITEM_TYPE_FILE
-                    | MESSAGE_ITEM_TYPE_VIDEO
-                    | MESSAGE_ITEM_TYPE_VOICE
-            )
-        })
+        .filter(|item| extract_spec(item).is_some())
         .cloned()
         .map(|item| ParsedMediaRef {
             message_id: message_id.to_string(),
@@ -438,7 +429,9 @@ pub async fn materialize_inbound(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channel::wechat::api::{CdnMedia, FileItem, ImageItem, VideoItem, VoiceItem};
+    use crate::channel::wechat::api::{
+        CdnMedia, FileItem, ImageItem, VideoItem, VoiceItem, MESSAGE_ITEM_TYPE_TEXT,
+    };
 
     fn image_item(mid_size: Option<u64>, aes_key: Option<&str>) -> MessageItem {
         MessageItem {
