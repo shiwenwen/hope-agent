@@ -72,11 +72,16 @@ In the account editor you can configure:
 
 Channels that support media can send and receive images, video, audio, and files. Inbound media first passes a permission check, and only then is it actually downloaded and stored locally. Voice messages can enable ["automatic transcription"](02-models-and-providers.md#211-speech-to-text-stt) (off by default; consumes speech-recognition quota).
 
+When you reply with a quote in WeChat, Hope uses your new reply and can refer to the quoted text. Add a message or a new attachment to continue the conversation.
+
+When you send a photo, video, or file to a Telegram work bot, you can include instructions in the caption. Hope processes the caption with the attachment. Messages with newer formatting, such as formatted dates, also reach the bot.
+
 An Agent can also explicitly request one PDF, TXT, or MD file in IM (one file, up to 10 MiB). Discord can open a native upload modal when enabled for the account; other channels ask you to send the next attachment. The file is bound only to the exact account, chat, thread, and session that received the question, so expired or mismatched attachments cannot wake an old request.
 
 ### Tool approvals
 
 - Channels that support buttons (Telegram / Feishu / Discord / Slack / QQ / LINE / Google Chat) use **native button** approvals; other channels use **text-reply** approvals, except the first WeCom version, which uses the app UI.
+- Feishu keeps the order of buttons in question, approval, and picker cards. On narrow screens, options within a row stack vertically too.
 - **Auto-approve tools** (an account-level toggle, off by default): once enabled, tool approvals are skipped. If a skipped call would have hit the strictest approval, an audit warning is logged.
 
 ### Reply modes (imReplyMode)

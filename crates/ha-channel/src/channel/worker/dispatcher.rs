@@ -947,6 +947,7 @@ async fn handle_inbound_message_inner(
     let user_text = msg
         .text
         .clone()
+        .or_else(|| crate::channel::telegram::polling::inbound_caption(&msg).map(str::to_owned))
         .unwrap_or_else(|| "(media message)".to_string());
 
     // Register before slash dispatch: commands such as /compact can execute
@@ -981,7 +982,11 @@ async fn handle_inbound_message_inner(
         // is allowed through the durable queue.
         engine_message = record.message.clone();
         explicit_skill_allowed_tools = record.skill_allowed_tools.clone();
-    } else if ha_core::slash_defs::parser::is_command(&user_text) {
+    } else if msg
+        .text
+        .as_deref()
+        .is_some_and(ha_core::slash_defs::parser::is_command)
+    {
         // Channels without inline-button support get the handler's verbose
         // no-arg text response instead of the (un-tappable) `Select an
         // option for /xxx:` shortcut.
@@ -1594,6 +1599,10 @@ async fn handle_inbound_message_inner(
         channel_data.push_str(&format!("\n- Sender: {} (ID: {})", name, msg.sender_id));
     } else {
         channel_data.push_str(&format!("\n- Sender ID: {}", msg.sender_id));
+    }
+    if let Some(quote) = crate::channel::wechat::inbound_quote(&msg) {
+        channel_data.push_str("\n\nQuoted WeChat message (reference only):\n");
+        channel_data.push_str(quote);
     }
     let mut channel_instruction =
         "## IM Channel Context\n\
