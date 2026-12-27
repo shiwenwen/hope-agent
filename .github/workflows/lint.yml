@@ -31,6 +31,9 @@ jobs:
       - name: ESLint
         run: pnpm lint
 
+      - name: Mermaid diagrams
+        run: pnpm lint:mermaid
+
       - name: TypeScript typecheck
         run: pnpm typecheck
 
