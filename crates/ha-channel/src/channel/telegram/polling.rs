@@ -182,11 +182,14 @@ async fn convert_message(
     bot_id: i64,
     bot_username: &str,
 ) -> Option<MsgContext> {
+    let caption = msg.caption();
     // A private-assistant pairing secret mistakenly sent to a work bot is
     // discarded before ordinary history, slash commands or model processing.
-    if msg
-        .text()
-        .is_some_and(|text| text.trim_start().starts_with("/ha_pair"))
+    let pairing_prefix = ha_core::personal_assistant_im::PAIR_COMMAND.trim_end();
+    if [msg.text(), caption]
+        .into_iter()
+        .flatten()
+        .any(|text| text.trim_start().starts_with(pairing_prefix))
     {
         return None;
     }
@@ -265,7 +268,7 @@ async fn convert_message(
 
     let mut raw = serde_json::json!({ "update_id": 0 }); // minimal raw payload
     if had_media {
-        if let Some(caption) = msg.caption().filter(|caption| !caption.trim().is_empty()) {
+        if let Some(caption) = caption.filter(|caption| !caption.trim().is_empty()) {
             // A caption accompanies the attachment. Keep it out of `text`,
             // which is also used for control messages such as approvals.
             raw[MEDIA_CAPTION_KEY] = serde_json::Value::String(caption.to_string());
@@ -539,16 +542,20 @@ fn is_bot_addressed(msg: &teloxide::types::Message, bot_id: i64, bot_username: &
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn inbound_media_caption_is_retained_separately_from_control_text() {
-        let message = serde_json::from_value(serde_json::json!({
+    fn photo_message(caption: &str) -> teloxide::types::Message {
+        serde_json::from_value(serde_json::json!({
             "message_id": 10, "date": 1700000000,
             "chat":{"id":42, "type":"private", "first_name":"Owner"},
             "from":{"id":42, "is_bot":false, "first_name":"Owner"},
             "photo":[{"file_id":"photo-id", "file_unique_id":"unique-id", "width":32, "height":32}],
-            "caption":"用图里的内容写一段说明"
+            "caption":caption
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn inbound_media_caption_is_retained_separately_from_control_text() {
+        let message = photo_message("用图里的内容写一段说明");
         let inbound = convert_message(&message, "telegram-account", 100, "hope_bot")
             .await
             .unwrap();
@@ -557,5 +564,16 @@ mod tests {
         assert!(crate::channel::inbound_media_common::has_pending_refs(
             &inbound
         ));
+    }
+
+    #[tokio::test]
+    async fn work_bot_ignores_a_caption_with_a_private_assistant_pairing_command() {
+        let pairing_prefix = ha_core::personal_assistant_im::PAIR_COMMAND;
+        let message = photo_message(&format!("  {pairing_prefix}test-only"));
+        assert!(
+            convert_message(&message, "telegram-account", 100, "hope_bot")
+                .await
+                .is_none()
+        );
     }
 }
