@@ -189,11 +189,7 @@ pub(super) fn action(msg: &MsgContext, session: &str) -> Action {
     if !editable(msg) {
         return Action::Send;
     }
-    if !msg
-        .text
-        .as_deref()
-        .is_some_and(|t| t.strip_prefix('/') == Some(rest))
-    {
+    if msg.text.as_deref().and_then(|t| t.strip_prefix('/')) != Some(rest) {
         return Action::Expired;
     }
     let key = Origin::new(msg, session, &msg.message_id);
