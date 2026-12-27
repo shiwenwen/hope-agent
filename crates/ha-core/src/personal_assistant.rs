@@ -12,9 +12,10 @@ use crate::session::{SessionDB, SessionMeta};
 pub mod attention;
 pub mod items;
 pub mod policy;
+mod preferences;
 mod profile;
 pub mod research;
-pub use ha_config_schema::personal_assistant::AssistantProfile;
+pub use ha_config_schema::personal_assistant::{AssistantProfile, AssistantReportStyle};
 pub use profile::default_assistant_profile;
 
 pub const INBOX_CHANGED_EVENT: &str = "personal_assistant:changed";
@@ -107,6 +108,13 @@ pub struct AssistantWatch {
     pub event_id: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantUnread {
+    pub count: i64,
+    pub latest_message_id: Option<i64>,
+}
+
 pub(crate) enum AssistantSessionCreation<'a> {
     Home,
     Target {
@@ -189,6 +197,10 @@ pub(crate) fn ensure_tables(conn: &Connection) -> Result<()> {
             singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
             name TEXT NOT NULL,
             avatar TEXT
+         );
+         CREATE TABLE IF NOT EXISTS personal_assistant_report_preference (
+            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+            detailed INTEGER NOT NULL CHECK(detailed IN (0, 1))
          );
          CREATE UNIQUE INDEX IF NOT EXISTS personal_assistant_single_home
             ON sessions(kind) WHERE kind = 'personal_assistant';
@@ -544,6 +556,29 @@ pub(crate) fn record_created_session(
 }
 
 impl SessionDB {
+    /// Read the owner's ordinary Home replies without creating a Home on startup.
+    /// Timeline cards, research findings and IM conversations own their own receipts.
+    pub fn personal_assistant_unread(&self) -> Result<AssistantUnread> {
+        let conn = self.read_conn()?;
+        Ok(conn.query_row(
+            "SELECT COUNT(*), MAX(m.id)
+               FROM sessions s JOIN assistant_visible_messages m ON m.session_id = s.id
+              WHERE s.kind = 'personal_assistant' AND s.incognito = 0 AND s.is_cron = 0
+                AND s.parent_session_id IS NULL AND s.archived_at IS NULL
+                AND m.id > COALESCE(s.last_read_message_id, 0)
+                AND m.role = 'assistant' AND COALESCE(m.source, 'desktop') <> 'channel'
+                AND COALESCE(m.stream_status, '') <> 'streaming'
+                AND trim(m.content, char(9, 10, 13, 32)) <> ''",
+            [],
+            |row| {
+                Ok(AssistantUnread {
+                    count: row.get(0)?,
+                    latest_message_id: row.get(1)?,
+                })
+            },
+        )?)
+    }
+
     pub fn ensure_personal_assistant_home(&self) -> Result<SessionMeta> {
         let existing = {
             let conn = self.read_conn()?;
@@ -590,6 +625,7 @@ impl SessionDB {
         Ok(conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM sessions WHERE kind IN ('personal_assistant','personal_assistant_im','personal_assistant_research'))
                 OR EXISTS(SELECT 1 FROM personal_assistant_profile)
+                OR EXISTS(SELECT 1 FROM personal_assistant_report_preference)
                 OR EXISTS(SELECT 1 FROM assistant_im_connection)
                 OR EXISTS(SELECT 1 FROM assistant_im_activations)
                 OR EXISTS(SELECT 1 FROM assistant_im_commands)
@@ -1002,6 +1038,14 @@ impl SessionDB {
             .list_assistant_items()?
             .into_iter()
             .take(32)
+            .map(|mut item| {
+                // The model can read the plan, but owner controls stay in the UI.
+                item.pending_question = None;
+                if let Some(check) = &mut item.next_check {
+                    check.check_version = None;
+                }
+                item
+            })
             .collect::<Vec<_>>();
         let updates = self
             .list_assistant_updates()?

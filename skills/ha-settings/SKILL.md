@@ -149,6 +149,7 @@ If the response includes `sideEffect`, surface it to the user (e.g. "this requir
 |----------|-------------|
 | `assistant_policy` | Owner UI only. Proactive discovery, pause, notice route, explicit desktop-to-IM status opt-in, quiet hours and owner timezone are managed in Assistant settings. Model reads return fixed redacted metadata and writes are rejected; source read grants and IM disclosure are separate owner actions. |
 | `personal_assistant_profile` | Owner UI only: reads return fixed redacted `name` / `avatar` placeholders and the location of Assistant settings, never the private profile. Writes are rejected. The owner can rename the assistant or upload/crop/select/reset its avatar in Assistant settings without changing the home, Agent config, work, or IM permissions. |
+| `personal_assistant_preferences` | Owner UI only. The tool returns a redacted `reportStyle` and the settings location. The owner views, updates, or clears the delegated report style in Assistant settings → Profile. The model settings tool rejects writes. |
 | `tool_result_disk_threshold` | Read-only legacy compatibility value. Disk persistence is currently unavailable; tool results keep using the bounded in-context preview, and `update_settings` rejects writes. |
 | `active_model` | Current primary model — use Settings UI |
 | `fallback_models` | Fallback chain — use Settings UI |

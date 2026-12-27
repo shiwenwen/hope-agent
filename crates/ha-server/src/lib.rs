@@ -2326,9 +2326,18 @@ fn build_router_with_cors(
             post(routes::execution_mode::set_workflow_mode),
         )
         .route(
+            "/personal-assistant/unread",
+            get(routes::personal_assistant::get_personal_assistant_unread),
+        )
+        .route(
             "/personal-assistant/profile",
             get(routes::personal_assistant::get_personal_assistant_profile)
                 .put(routes::personal_assistant::update_personal_assistant_profile),
+        )
+        .route(
+            "/personal-assistant/report-style",
+            get(routes::personal_assistant::get_personal_assistant_report_style)
+                .put(routes::personal_assistant::update_personal_assistant_report_style),
         )
         .route(
             "/personal-assistant/home",
@@ -2444,6 +2453,10 @@ fn build_router_with_cors(
         .route(
             "/personal-assistant/items/{id}/stop",
             post(routes::personal_assistant::stop_personal_assistant_item),
+        )
+        .route(
+            "/personal-assistant/items/{id}/reschedule",
+            post(routes::personal_assistant::reschedule_personal_assistant_check),
         )
         .route(
             "/personal-assistant/items/{id}/continue",

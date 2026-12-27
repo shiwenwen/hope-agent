@@ -6,6 +6,8 @@ import {
   useAssistantResearch,
   researchActivityKey,
 } from "@/components/personal-assistant/useAssistantResearch"
+import { useAssistantUnread } from "@/components/personal-assistant/useAssistantUnread"
+import { useAssistantQuestionPortal } from "@/components/personal-assistant/useAssistantQuestionPortal"
 import { PersonalAssistantPanel } from "@/components/personal-assistant/PersonalAssistantPanel"
 import { PersonalAssistantHeader } from "@/components/personal-assistant/PersonalAssistantHeader"
 import { PersonalAssistantSettings } from "@/components/personal-assistant/PersonalAssistantSettings"
@@ -13,7 +15,7 @@ import { PersonalAssistantWelcome } from "@/components/personal-assistant/Person
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import {
   usePersonalAssistant,
-  requestNeedsResponse,
+  assistantAttentionCounts,
   type AssistantRequest,
   type AssistantWatch,
   type AssistantProfile,
@@ -690,6 +692,7 @@ export default function ChatScreen({
   const { t } = useTranslation()
   const transport = useTransport()
   const assistant = usePersonalAssistant()
+  const assistantUnread = useAssistantUnread(assistant.authorized)
   const [assistantSettingsOpen, setAssistantSettingsOpen] = useState(false)
   const [assistantItemsExpanded, setAssistantItemsExpanded] = useState(false)
   const [assistantItemsMobileOpen, setAssistantItemsMobileOpen] = useState(false)
@@ -937,6 +940,8 @@ export default function ChatScreen({
     onSessionNavigated,
     onUnreadCountChange,
     onSidebarAggregatesChanged: refreshProjectAggregates,
+    assistantLatestUnreadId: assistantUnread.latestMessageId,
+    onAssistantRead: assistantUnread.refresh,
     activeSessionReadable: transcriptSurfaceReadable,
     activeSessionReadableRef,
   })
@@ -977,20 +982,14 @@ export default function ChatScreen({
     if (currentSessionMeta && !isPersonalAssistant)
       previousRegularSessionRef.current = currentSessionMeta.id
   }, [currentSessionMeta, isPersonalAssistant, onAssistantStateChange])
+  const assistantAttention = assistantAttentionCounts(assistant)
   useEffect(() => {
     onAssistantAttentionChange?.(
-      assistant.updates.filter((update) => !update.viewedAt).length +
-        research.findings.filter((finding) => !finding.viewedAt).length +
-        assistant.watches.filter((watch) => watch.needsAttention).length +
-        assistant.requests.filter(requestNeedsResponse).length,
+      assistantAttention.total +
+        assistantUnread.count +
+        research.findings.filter((finding) => !finding.viewedAt).length,
     )
-  }, [
-    assistant.watches,
-    assistant.requests,
-    assistant.updates,
-    research.findings,
-    onAssistantAttentionChange,
-  ])
+  }, [assistantAttention.total, assistantUnread.count, research.findings, onAssistantAttentionChange])
   const [sideChats, setSideChats] = useState<SessionMeta[]>([])
   const [sideChatStateSourceId, setSideChatStateSourceId] = useState<string | null>(null)
   const [activeSideChatId, setActiveSideChatId] = useState<string | null>(null)
@@ -2253,10 +2252,10 @@ export default function ChatScreen({
     closeDiff()
   }, [currentSessionId, closeDiff])
 
-  // Cmd/Ctrl+F: in-session search; Cmd/Ctrl+Shift+F: global sidebar search.
-  // The in-session bar requires an active session (search target is a single
-  // session); the global one is always available.
+  // Cmd/Ctrl+F searches the current session. Shift+F with the same modifier
+  // opens the conversation search dialog, including when the sidebar is hidden.
   useEffect(() => {
+    if (!isViewVisible) return
     const handler = (e: KeyboardEvent) => {
       const modKey = e.metaKey || e.ctrlKey
       if (!modKey || e.altKey) return
@@ -2269,7 +2268,9 @@ export default function ChatScreen({
       const target = e.target as HTMLElement | null
       if (target?.isContentEditable && !target.closest("[data-chat-composer]")) return
 
+      if (target?.closest?.('[role="dialog"], [role="alertdialog"]')) return
       if (e.shiftKey) {
+        if (isPersonalAssistant) return
         e.preventDefault()
         focusGlobalSearch()
         return
@@ -2280,7 +2281,7 @@ export default function ChatScreen({
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [currentSessionId, openSessionSearch, focusGlobalSearch])
+  }, [currentSessionId, openSessionSearch, focusGlobalSearch, isViewVisible, isPersonalAssistant])
 
   // Cmd/Ctrl+N: start a fresh chat with the current agent. When the active
   // session belongs to a Project, keep the new session in that Project too.
@@ -2675,6 +2676,9 @@ export default function ChatScreen({
 
   // ── Plan Mode Hook ─────────────────────────────────────────
   const planMode = usePlanMode(session.currentSessionId, planModeState, setPlanModeState)
+  const assistantQuestion = useAssistantQuestionPortal(
+    isPersonalAssistant ? planMode.pendingQuestionGroup : null,
+  )
   const taskProgressSnapshot = useTaskProgressSnapshot(session.currentSessionId, session.messages)
   // Context-window fullness for the input-dock bottom bar. Derived from the
   // active model's window + the latest assistant usage (shared helper, same
@@ -3730,6 +3734,15 @@ export default function ChatScreen({
     commitManualWidth: commitRightPanelWidth,
     resetAutomaticWidth: resetRightPanelWidth,
   } = useWorkbenchSizing(workbenchOpen, ENVIRONMENT_CARD_LANE_PX, environmentPopoverOpen)
+  const transcriptHidden = workbenchOpen && workbenchLayoutMode === "stage"
+  const transcriptCovered =
+    transcriptHidden ||
+    (workbenchOpen && workbenchMaximized) ||
+    (isPersonalAssistant && (assistantSettingsOpen || (assistantItemsMobileOpen && !assistantWide)))
+  const reportMessageTail = useCallback(
+    (atBottom: boolean) => setMessageTailVisible(atBottom && !transcriptCovered),
+    [transcriptCovered],
+  )
   const previousHasOpenRightPanelRef = useRef(false)
   const animateRightPanelOnMount =
     hasOpenExclusiveRightPanel && !previousHasOpenRightPanelRef.current
@@ -4267,10 +4280,10 @@ export default function ChatScreen({
     Math.min(panelWidth, Math.max(CHAT_SIDEBAR_MIN_WIDTH, viewportWidth - CHAT_IDEAL_MIN)),
   )
   const sidebarCollapseAt = CHAT_SIDEBAR_MIN_WIDTH + CHAT_MAIN_MIN_INTERACTIVE_WIDTH
-  const shouldAutoCollapseSidebar = useViewportMediaQuery(`(max-width: ${sidebarCollapseAt}px)`)
-  const shouldAutoExpandSidebar = useViewportMediaQuery(
-    `(min-width: ${sidebarCollapseAt + RESPONSIVE_PANEL_HYSTERESIS}px)`,
-  )
+  // Crossing both thresholds in one resize can leave two independent media
+  // queries true for one render. Decide both directions from the same frame.
+  const shouldAutoCollapseSidebar = viewportWidth <= sidebarCollapseAt
+  const shouldAutoExpandSidebar = viewportWidth >= sidebarCollapseAt + RESPONSIVE_PANEL_HYSTERESIS
 
   useEffect(() => {
     if (shouldAutoExpandSidebar) {
@@ -5111,7 +5124,11 @@ export default function ChatScreen({
 
   if (isPersonalAssistant && !assistant.authorized) {
     return (
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
+        <div
+          className="h-10 shrink-0 bg-surface-sidebar"
+          data-tauri-drag-region
+        />
         <PersonalAssistantPanel
           state={assistant}
           onOpenRequest={openAssistantRequest}
@@ -5142,6 +5159,7 @@ export default function ChatScreen({
           onSidebarCollapsedChange={handleSidebarCollapsedChange}
           onSwitchSession={handleSwitchSession}
           onNewChat={handleStartNewChat}
+          onNewChatFromCurrentContext={handleStartNewChatFromCurrentContext}
           onImportComplete={async () => {
             await session.refreshImportedSessions()
             await reloadSessions()
@@ -5334,10 +5352,7 @@ export default function ChatScreen({
           {isPersonalAssistant ? (
             <PersonalAssistantHeader
               profile={assistant.profile}
-              attentionCount={
-                assistant.watches.filter((watch) => watch.needsAttention).length +
-                assistant.requests.filter(requestNeedsResponse).length
-              }
+              attentionCount={assistantAttention.actionable}
               itemsOpen={
                 assistantWide ? assistantItemsExpanded && !workbenchOpen : assistantItemsMobileOpen
               }
@@ -5400,7 +5415,7 @@ export default function ChatScreen({
               agents={session.agents}
               onChangeAgent={handleChangeAgent}
               sidebarCollapsed={sidebarCollapsed}
-              onExpandSidebar={() => handleSidebarCollapsedChange(false)}
+              onToggleSidebar={() => handleSidebarCollapsedChange(!sidebarCollapsed)}
               incognitoEnabled={incognitoEnabled}
               incognitoDisabledReason={incognitoDisabledReason}
               onIncognitoChange={handleIncognitoChange}
@@ -5467,6 +5482,7 @@ export default function ChatScreen({
                   state={assistant}
                   onOpenRequest={openAssistantRequest}
                   onOpenGoal={openAssistantGoal}
+                  questionOutlet={assistantQuestion.outlet}
                   onClose={() => setAssistantItemsMobileOpen(false)}
                 />
               </DialogContent>
@@ -5475,11 +5491,8 @@ export default function ChatScreen({
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             <div
-              className={cn(
-                "relative min-w-0 flex-1 flex-col",
-                workbenchOpen && workbenchLayoutMode === "stage" ? "hidden" : "flex",
-              )}
-              inert={workbenchOpen && workbenchLayoutMode === "stage" ? true : undefined}
+              className={cn("relative min-w-0 flex-1 flex-col", transcriptHidden ? "hidden" : "flex")}
+              inert={transcriptHidden || undefined}
             >
               {activeTeamId && !showTeamPanel && (
                 <div className="px-3 py-1 border-b border-border">
@@ -5594,7 +5607,9 @@ export default function ChatScreen({
                   pendingScrollIntent={session.pendingScrollIntent}
                   onScrollTargetHandled={session.clearPendingScrollIntent}
                   pendingQuestionGroup={planMode.pendingQuestionGroup}
+                  pendingQuestionTarget={assistantQuestion.target}
                   onQuestionSubmitted={() => {
+                    if (isPersonalAssistant) void assistant.refresh()
                     planMode.setPendingQuestionGroup(null)
                     void planMode.refreshPendingQuestion()
                   }}
@@ -5647,7 +5662,8 @@ export default function ChatScreen({
                   onAskInSideChat={canUseSideChat ? handleAskInSideChat : undefined}
                   displayMode={displayMode}
                   autoCollapseCompletedTurns={autoCollapseCompletedTurns}
-                  onAtBottomChange={setMessageTailVisible}
+                  separateAssistantReplies={isPersonalAssistant}
+                  onAtBottomChange={reportMessageTail}
                   environmentInsetPx={environmentInsetPx}
                 />
 
@@ -5976,6 +5992,7 @@ export default function ChatScreen({
                   state={assistant}
                   onOpenRequest={openAssistantRequest}
                   onOpenGoal={openAssistantGoal}
+                  questionOutlet={assistantQuestion.outlet}
                   onClose={() => setAssistantItemsExpanded(false)}
                 />
               </aside>

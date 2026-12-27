@@ -704,7 +704,7 @@
     "newChat": "محادثة جديدة",
     "newIncognitoChat": "بدء دردشة خفية",
     "noMatchingSessions": "لا توجد جلسات مطابقة",
-    "noSearchResults": "لا توجد رسائل مطابقة",
+    "noSearchResults": "لا توجد محادثات أو رسائل مطابقة",
     "openFile": "انقر لفتح الملف",
     "outputTokens": "إخراج",
     "pendingDelete": "حذف الرسالة من قائمة الانتظار",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "متابعة",
     "roundLimitResumeMessage": "متابعة",
     "scrollToBottom": "التمرير إلى الأسفل",
-    "searchPlaceholder": "ابحث في المحادثات...",
+    "searchConversations": "البحث في المحادثات",
+    "searchQuickActions": "إجراءات سريعة",
+    "searchTitles": "عناوين المحادثات",
+    "searchMessages": "الرسائل",
+    "searchScope": "نطاق البحث",
+    "searchFailed": "تعذّر البحث. يُرجى المحاولة مجددًا.",
+    "searchPlaceholder": "البحث في عناوين المحادثات والرسائل…",
     "searchTruncatedHint": "يتم عرض أول {{count}} نتيجة — حسّن كلمات البحث لرؤية المزيد.",
     "searching": "جاري البحث...",
     "selectModel": "اختيار النموذج",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "تقارير المهام المفوّضة",
+      "hint": "يستخدم Hope هذا التفضيل عند الإبلاغ عن مهام فوّضتها من محادثة Hope. اختر «بلا تفضيل» واحفظ لإزالته.",
+      "unset": "بلا تفضيل",
+      "concise": "موجز",
+      "detailed": "مفصّل",
+      "save": "حفظ التفضيل",
+      "loadFailed": "تعذّر تحميل تفضيل التقارير. أعد فتح إعدادات المساعد للمحاولة مجددًا."
+    },
     "im": {
       "identityInUse": "يُستخدم هذا البوت بالفعل لمحادثات العمل. أنشئ بوتًا منفصلًا للمساعد؛ لم يتغير الاتصال الحالي.",
       "title": "ربط Telegram",
@@ -13005,7 +13020,7 @@
     "opening": "جارٍ فتح مساعدك…",
     "source": "فتح المصدر",
     "unavailable": "لم يعد هذا العنصر متاحًا.",
-    "attention": "تحتاج إلى انتباه ({{count}})",
+    "attention": "غير المقروءة والمعلّقة ({{count}})",
     "blocked": "عائق جديد",
     "awaiting_acceptance": "بانتظار قبولك",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "معيار الإنجاز",
     "waitingFor": "بانتظار",
     "nextCheck": "التحقق التالي",
+    "answerHere": "أجب هنا",
+    "groups": {
+      "attention": "تحتاج إلى انتباهك",
+      "scheduled": "المراجعات المجدولة",
+      "active": "قيد التنفيذ",
+      "finished": "منتهية"
+    },
+    "check": {
+      "now": "راجع الآن",
+      "change": "تغيير الوقت",
+      "localTime": "وقت المراجعة (بالتوقيت المحلي)",
+      "window": "اختر وقتًا بعد الآن وقبل {{time}}. ستبقى الحصة والمهلة كما هما.",
+      "due": "حان وقت المراجعة. في انتظار التنفيذ.",
+      "expired": "انتهت مهلة هذه المهمة.",
+      "unscheduled": "لم تتم جدولة مراجعة تلقائية.",
+      "requested": "طُلبت المراجعة في أقرب وقت ممكن.",
+      "updated": "تم تحديث وقت المراجعة.",
+      "failed": "تعذّر تأكيد التغيير. حدّث المهمة ثم حاول مجددًا."
+    },
     "openResult": "فتح النتيجة",
     "executionHistory": "سجل التنفيذ",
     "emptyItems": "أوكل العمل إلى Hope ليتابعه حتى الإنجاز.",

@@ -1,4 +1,5 @@
 use super::*;
+use crate::personal_assistant::items::{AssistantCheckChange, AssistantCheckTime, AssistantItem};
 use crate::personal_assistant::research::*;
 use crate::personal_assistant::tests::{
     admit as admit_item, input as item_input, seed_source, seed_target,
@@ -332,17 +333,23 @@ fn reopened_delegation_recovers_its_check_and_notifies_only_the_verified_result(
         assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
 
         std::fs::write(&source, "approved").unwrap();
+        let check_now = || AssistantCheckChange {
+            item_revision: waiting.revision,
+            check_version: check.check_version.clone().unwrap(),
+            when: AssistantCheckTime::Now {},
+        };
         reopened
-            .conn
-            .lock()
-            .unwrap()
-            .execute(
-                "UPDATE assistant_followups SET due_at=?1 WHERE item_id=?2 AND state='pending'",
-                params![now() - 1, item_id],
-            )
+            .reschedule_assistant_check(&item_id, check_now())
             .unwrap();
+        assert!(reopened
+            .reschedule_assistant_check(&item_id, check_now())
+            .is_err());
+        assert!(claim_notice(&reopened, "desktop", now() + 61).is_none());
         assert_eq!(reopened.queue_assistant_followups().unwrap(), 1);
         assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+        assert!(reopened
+            .reschedule_assistant_check(&item_id, check_now())
+            .is_err());
         let followup = reopened
             .queued_personal_assistant_requests(2)
             .unwrap()
@@ -1599,4 +1606,161 @@ fn a_question_resolved_before_registration_returns_cannot_reactivate_or_emit() {
             assert!(claim_notice(&db, "desktop", now() + 1).is_none());
         });
     }
+}
+
+fn seed_external_check(db: &SessionDB) -> AssistantItem {
+    configure(db, super::super::policy::AssistantNoticeRoute::Desktop);
+    seed_item(db);
+    db.report_assistant_item_with_delay(
+        "target",
+        "worker-stream",
+        "waiting",
+        "Waiting for the review.",
+        Some("Read the approval status."),
+        Some(120),
+    )
+    .unwrap();
+    finish_item_run(db, "worker-stream", "worker-turn");
+    db.list_assistant_items().unwrap().pop().unwrap()
+}
+
+fn move_check(item: &AssistantItem, due_at: i64) -> AssistantCheckChange {
+    AssistantCheckChange {
+        item_revision: item.revision,
+        check_version: item
+            .next_check
+            .as_ref()
+            .unwrap()
+            .check_version
+            .clone()
+            .unwrap(),
+        when: AssistantCheckTime::At { due_at },
+    }
+}
+
+#[test]
+fn editing_an_external_check_preserves_one_plan_and_the_original_authority_across_restart() {
+    isolated(|db, _| {
+        let initial = seed_external_check(&db);
+        let id = &initial.id;
+        let old_time = initial.next_check.as_ref().unwrap().due_at;
+        let later = old_time + 7200;
+        let path = root_path(&db);
+        let peer = SessionDB::open(&path).unwrap();
+        let stale = peer.list_assistant_items().unwrap().pop().unwrap();
+        db.reschedule_assistant_check(id, move_check(&initial, later))
+            .unwrap();
+        assert!(peer
+            .reschedule_assistant_check(id, move_check(&stale, old_time + 60))
+            .is_err());
+        drop(peer);
+        drop(db);
+
+        let reopened = SessionDB::open(&path).unwrap();
+        let moved = reopened.list_assistant_items().unwrap().pop().unwrap();
+        assert_eq!(moved.id, *id);
+        assert_eq!(moved.waiting_for, initial.waiting_for);
+        assert_eq!(moved.expires_at, initial.expires_at);
+        assert_eq!(moved.turn_limit, initial.turn_limit);
+        assert_eq!(moved.tool_limit, initial.tool_limit);
+        assert_eq!(moved.active_seconds_limit, initial.active_seconds_limit);
+        assert_eq!(moved.revision, initial.revision);
+        let check = moved.next_check.as_ref().unwrap();
+        assert_eq!(check.due_at, later);
+        assert_eq!(
+            check.instruction,
+            initial.next_check.as_ref().unwrap().instruction
+        );
+        assert_ne!(
+            check.check_version,
+            initial.next_check.as_ref().unwrap().check_version
+        );
+        let receipts = reopened.render_personal_assistant_receipts().unwrap();
+        assert!(receipts.contains("Read the approval status."));
+        assert!(!receipts.contains("checkVersion"));
+        assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+        assert!(claim_notice(&reopened, "desktop", now() + 61).is_none());
+        let counts: (i64, i64, i64) = reopened.conn.lock().unwrap().query_row(
+            "SELECT COUNT(*),SUM(due_at<=?2),(SELECT COUNT(*) FROM assistant_budget_grants WHERE item_id=?1)
+             FROM assistant_followups WHERE item_id=?1 AND state='pending'",
+            params![id,old_time], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
+        ).unwrap();
+        assert_eq!(counts, (1, 0, 0));
+
+        // Restore the original timestamp. A client still holding its initial
+        // version must not be able to overwrite it (A -> B -> A).
+        reopened
+            .reschedule_assistant_check(id, move_check(&moved, old_time))
+            .unwrap();
+        assert!(reopened
+            .reschedule_assistant_check(id, move_check(&stale, later))
+            .is_err());
+        assert_eq!(
+            reopened.list_assistant_items().unwrap()[0]
+                .next_check
+                .as_ref()
+                .unwrap()
+                .due_at,
+            old_time
+        );
+    });
+}
+
+#[test]
+fn check_edits_require_the_current_waiting_item_and_a_time_inside_its_lifetime() {
+    isolated(|db, _| {
+        let item = seed_external_check(&db);
+        let id = &item.id;
+        for due_at in [0, now() - 1, item.expires_at, item.expires_at + 1, i64::MAX] {
+            assert!(db
+                .reschedule_assistant_check(id, move_check(&item, due_at))
+                .is_err());
+        }
+        let edit = || move_check(&item, now() + 600);
+        let mut wrong_revision = edit();
+        wrong_revision.item_revision += 1;
+        assert!(db.reschedule_assistant_check(id, wrong_revision).is_err());
+        assert!(db
+            .reschedule_assistant_check("another-item", edit())
+            .is_err());
+        assert_eq!(
+            db.list_assistant_items().unwrap()[0].next_check,
+            item.next_check
+        );
+        db.stop_assistant_item(id).unwrap();
+        assert!(db.reschedule_assistant_check(id, edit()).is_err());
+        assert!(db.list_assistant_items().unwrap()[0].next_check.is_none());
+        assert_eq!(db.queue_assistant_followups().unwrap(), 0);
+    });
+}
+
+#[test]
+fn older_pending_checks_get_a_stable_version_without_changing_their_time() {
+    isolated(|db, _| {
+        let item = seed_external_check(&db);
+        let path = root_path(&db);
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "ALTER TABLE assistant_followups DROP COLUMN check_version",
+                [],
+            )
+            .unwrap();
+        drop(db);
+        let migrated = SessionDB::open(&path).unwrap();
+        let updated = migrated.list_assistant_items().unwrap().pop().unwrap();
+        let plan = updated.next_check.as_ref().unwrap();
+        assert_eq!(plan.due_at, item.next_check.as_ref().unwrap().due_at);
+        assert!(plan.check_version.is_some());
+        drop(migrated);
+        let reopened = SessionDB::open(&path).unwrap();
+        assert_eq!(
+            updated.next_check,
+            reopened.list_assistant_items().unwrap()[0].next_check
+        );
+        reopened
+            .reschedule_assistant_check(&item.id, move_check(&updated, now() + 300))
+            .unwrap();
+    });
 }

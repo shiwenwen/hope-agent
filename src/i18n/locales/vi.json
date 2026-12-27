@@ -704,7 +704,7 @@
     "newChat": "Cuộc trò chuyện mới",
     "newIncognitoChat": "Bắt đầu trò chuyện ẩn danh",
     "noMatchingSessions": "Không có phiên nào phù hợp",
-    "noSearchResults": "Không có tin nhắn phù hợp",
+    "noSearchResults": "Không có cuộc trò chuyện hoặc tin nhắn phù hợp",
     "openFile": "Nhấn để mở tệp",
     "outputTokens": "Đầu ra",
     "pendingDelete": "Xóa tin nhắn trong hàng đợi",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "Tiếp tục",
     "roundLimitResumeMessage": "Tiếp tục",
     "scrollToBottom": "Cuộn xuống dưới",
-    "searchPlaceholder": "Tìm kiếm cuộc trò chuyện...",
+    "searchConversations": "Tìm kiếm cuộc trò chuyện",
+    "searchQuickActions": "Thao tác nhanh",
+    "searchTitles": "Tiêu đề cuộc trò chuyện",
+    "searchMessages": "Tin nhắn",
+    "searchScope": "Phạm vi tìm kiếm",
+    "searchFailed": "Tìm kiếm thất bại. Vui lòng thử lại.",
+    "searchPlaceholder": "Tìm trong tiêu đề cuộc trò chuyện và tin nhắn…",
     "searchTruncatedHint": "Đang hiển thị {{count}} kết quả đầu tiên — thu hẹp truy vấn để xem thêm.",
     "searching": "Đang tìm kiếm...",
     "selectModel": "Chọn mô hình",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Báo cáo công việc được giao",
+      "hint": "Hope dùng tùy chọn này khi báo cáo công việc bạn giao trong cuộc trò chuyện với Hope. Chọn Không có tùy chọn rồi lưu để xóa.",
+      "unset": "Không có tùy chọn",
+      "concise": "Ngắn gọn",
+      "detailed": "Chi tiết",
+      "save": "Lưu tùy chọn",
+      "loadFailed": "Không thể tải tùy chọn báo cáo. Hãy mở lại phần cài đặt trợ lý để thử lại."
+    },
     "im": {
       "identityInUse": "Bot này đã được dùng cho hội thoại công việc. Hãy tạo bot riêng cho trợ lý; kết nối hiện tại không thay đổi.",
       "title": "Kết nối Telegram",
@@ -13005,7 +13020,7 @@
     "opening": "Đang mở trợ lý…",
     "source": "Mở nguồn",
     "unavailable": "Mục này không còn khả dụng.",
-    "attention": "Cần xử lý ({{count}})",
+    "attention": "Chưa đọc và chờ xử lý ({{count}})",
     "blocked": "Trở ngại mới",
     "awaiting_acceptance": "Đang chờ bạn nghiệm thu",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "Điều kiện hoàn thành",
     "waitingFor": "Đang chờ",
     "nextCheck": "Lần kiểm tra tiếp theo",
+    "answerHere": "Trả lời tại đây",
+    "groups": {
+      "attention": "Cần bạn xử lý",
+      "scheduled": "Đã lên lịch kiểm tra",
+      "active": "Đang thực hiện",
+      "finished": "Đã kết thúc"
+    },
+    "check": {
+      "now": "Kiểm tra ngay",
+      "change": "Đổi thời gian",
+      "localTime": "Thời gian kiểm tra (giờ địa phương)",
+      "window": "Chọn thời điểm sau hiện tại và trước {{time}}. Hạn mức và thời hạn không đổi.",
+      "due": "Đã đến giờ kiểm tra. Đang chờ chạy.",
+      "expired": "Việc này đã hết hạn.",
+      "unscheduled": "Chưa lên lịch kiểm tra tự động.",
+      "requested": "Đã yêu cầu kiểm tra sớm nhất có thể.",
+      "updated": "Đã cập nhật thời gian kiểm tra.",
+      "failed": "Không thể xác nhận thay đổi. Hãy làm mới mục này và thử lại."
+    },
     "openResult": "Mở kết quả",
     "executionHistory": "Lịch sử thực thi",
     "emptyItems": "Giao việc cho Hope để được theo dõi đến khi hoàn tất.",

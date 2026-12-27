@@ -704,7 +704,7 @@
     "newChat": "新建對話",
     "newIncognitoChat": "開啟無痕對話",
     "noMatchingSessions": "沒有匹配的會話",
-    "noSearchResults": "沒有匹配的訊息",
+    "noSearchResults": "找不到相符的會話或訊息",
     "openFile": "點選開啟檔案",
     "outputTokens": "輸出",
     "pendingDelete": "刪除排隊訊息",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "繼續",
     "roundLimitResumeMessage": "繼續",
     "scrollToBottom": "回到底部",
-    "searchPlaceholder": "搜尋會話…",
+    "searchConversations": "搜尋會話",
+    "searchQuickActions": "快速操作",
+    "searchTitles": "會話標題",
+    "searchMessages": "訊息內容",
+    "searchScope": "搜尋範圍",
+    "searchFailed": "搜尋失敗，請再試一次",
+    "searchPlaceholder": "搜尋會話標題和訊息…",
     "searchTruncatedHint": "已顯示前 {{count}} 條匹配，請細化關鍵詞檢視更多。",
     "searching": "搜尋中…",
     "selectModel": "選擇模型",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "交辦回報偏好",
+      "hint": "Hope 回報你從主對話交辦的工作時會使用此偏好。選擇「無偏好」並儲存即可刪除。",
+      "unset": "無偏好",
+      "concise": "簡明",
+      "detailed": "詳細",
+      "save": "儲存偏好",
+      "loadFailed": "無法讀取回報偏好。請重新開啟助理設定再試。"
+    },
     "im": {
       "identityInUse": "這個機器人已用於工作對話。請為個人助理新建一個機器人，現有連線沒有變更。",
       "title": "連接 Telegram",
@@ -13005,7 +13020,7 @@
     "opening": "正在開啟個人助理…",
     "source": "開啟來源",
     "unavailable": "此事項已無法使用。",
-    "attention": "待處理（{{count}}）",
+    "attention": "未讀訊息和待處理事項共 {{count}} 則",
     "blocked": "新的阻礙",
     "awaiting_acceptance": "等待你驗收",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "完成標準",
     "waitingFor": "目前在等",
     "nextCheck": "下次檢查",
+    "answerHere": "在這裡回答問題",
+    "groups": {
+      "attention": "等你處理",
+      "scheduled": "已安排複查",
+      "active": "進行中",
+      "finished": "已結束"
+    },
+    "check": {
+      "now": "現在複查",
+      "change": "調整時間",
+      "localTime": "複查時間（本機時間）",
+      "window": "請選擇現在之後、{{time}} 之前的時間。原有額度和期限不變。",
+      "due": "已到複查時間，正在等待排程。",
+      "expired": "這項交辦已到期。",
+      "unscheduled": "尚未安排自動複查。",
+      "requested": "已要求盡快複查。",
+      "updated": "已更新複查時間。",
+      "failed": "無法確認變更，請重新整理事項後再試。"
+    },
     "openResult": "開啟原始結果",
     "executionHistory": "執行歷史",
     "emptyItems": "把事情交給 Hope，它會持續跟進。",

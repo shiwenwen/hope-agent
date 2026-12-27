@@ -704,7 +704,7 @@
     "newChat": "Perbualan baharu",
     "newIncognitoChat": "Mulakan sembang inkognito",
     "noMatchingSessions": "Tiada sesi yang sepadan",
-    "noSearchResults": "Tiada mesej yang sepadan",
+    "noSearchResults": "Tiada perbualan atau mesej yang sepadan",
     "openFile": "Klik untuk buka fail",
     "outputTokens": "Keluaran",
     "pendingDelete": "Padam mesej dalam baris gilir",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "Teruskan",
     "roundLimitResumeMessage": "Teruskan",
     "scrollToBottom": "Skrol ke bawah",
-    "searchPlaceholder": "Cari perbualan...",
+    "searchConversations": "Cari perbualan",
+    "searchQuickActions": "Tindakan pantas",
+    "searchTitles": "Tajuk perbualan",
+    "searchMessages": "Mesej",
+    "searchScope": "Skop carian",
+    "searchFailed": "Carian gagal. Sila cuba lagi.",
+    "searchPlaceholder": "Cari tajuk perbualan dan mesej…",
     "searchTruncatedHint": "Menunjukkan {{count}} padanan pertama — perhalusi pertanyaan untuk melihat lebih banyak.",
     "searching": "Mencari...",
     "selectModel": "Pilih Model",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Laporan tugas yang diserahkan",
+      "hint": "Hope menggunakan pilihan ini apabila melaporkan tugas yang anda serahkan daripada sembang Hope. Pilih Tiada pilihan dan simpan untuk membuangnya.",
+      "unset": "Tiada pilihan",
+      "concise": "Ringkas",
+      "detailed": "Terperinci",
+      "save": "Simpan pilihan",
+      "loadFailed": "Pilihan laporan gagal dimuatkan. Buka semula tetapan pembantu untuk mencuba lagi."
+    },
     "im": {
       "identityInUse": "Bot ini sudah digunakan untuk perbualan kerja. Cipta bot berasingan untuk pembantu; sambungan sedia ada tidak berubah.",
       "title": "Sambungkan Telegram",
@@ -13005,7 +13020,7 @@
     "opening": "Membuka pembantu anda…",
     "source": "Buka sumber",
     "unavailable": "Item ini tidak lagi tersedia.",
-    "attention": "Memerlukan perhatian ({{count}})",
+    "attention": "Belum dibaca dan belum selesai ({{count}})",
     "blocked": "Halangan baharu",
     "awaiting_acceptance": "Menunggu penerimaan anda",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "Kriteria selesai",
     "waitingFor": "Menunggu",
     "nextCheck": "Semakan seterusnya",
+    "answerHere": "Jawab di sini",
+    "groups": {
+      "attention": "Perlu perhatian anda",
+      "scheduled": "Semakan berjadual",
+      "active": "Sedang berjalan",
+      "finished": "Selesai"
+    },
+    "check": {
+      "now": "Semak sekarang",
+      "change": "Ubah masa",
+      "localTime": "Masa semakan (tempatan)",
+      "window": "Pilih masa akan datang sebelum {{time}}. Kuota dan tarikh akhir kekal sama.",
+      "due": "Masa semakan telah tiba. Menunggu giliran.",
+      "expired": "Tugasan ini telah tamat tempoh.",
+      "unscheduled": "Tiada semakan automatik dijadualkan.",
+      "requested": "Semakan diminta secepat mungkin.",
+      "updated": "Masa semakan dikemas kini.",
+      "failed": "Perubahan tidak dapat disahkan. Muat semula item dan cuba lagi."
+    },
     "openResult": "Buka hasil",
     "executionHistory": "Sejarah pelaksanaan",
     "emptyItems": "Serahkan kerja kepada Hope untuk susulan hingga selesai.",

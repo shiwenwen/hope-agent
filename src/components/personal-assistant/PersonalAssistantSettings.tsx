@@ -17,6 +17,7 @@ import { getTransportRevision, useTransportRevision } from "@/lib/transport-prov
 import type { SessionMeta } from "@/types/chat"
 import { PersonalAssistantAvatar } from "./PersonalAssistantAvatar"
 import { PersonalAssistantImPanel } from "./PersonalAssistantImPanel"
+import { AssistantReportStyleSettings } from "./AssistantReportStyleSettings"
 import { AssistantResearchSettings } from "./AssistantResearchSettings"
 import type { AssistantResearchState } from "./useAssistantResearch"
 import type { AssistantProfile, PersonalAssistantState } from "./usePersonalAssistant"
@@ -244,6 +245,7 @@ export function PersonalAssistantSettings({
               profile={state.profile}
               onSave={state.saveProfile}
             />
+            <AssistantReportStyleSettings key={`report-style-${revision}`} />
           </TabsContent>
           {research && (
             <TabsContent value="research" className="min-h-0 overflow-y-auto py-3">

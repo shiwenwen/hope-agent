@@ -704,7 +704,7 @@
     "newChat": "Nuevo chat",
     "newIncognitoChat": "Iniciar chat incógnito",
     "noMatchingSessions": "No hay sesiones coincidentes",
-    "noSearchResults": "No hay mensajes coincidentes",
+    "noSearchResults": "No se encontraron conversaciones ni mensajes",
     "openFile": "Hacer clic para abrir el archivo",
     "outputTokens": "Salida",
     "pendingDelete": "Eliminar mensaje en cola",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "Continuar",
     "roundLimitResumeMessage": "Continuar",
     "scrollToBottom": "Desplazarse abajo",
-    "searchPlaceholder": "Buscar conversaciones...",
+    "searchConversations": "Buscar conversaciones",
+    "searchQuickActions": "Acciones rápidas",
+    "searchTitles": "Títulos de conversaciones",
+    "searchMessages": "Mensajes",
+    "searchScope": "Ámbito de búsqueda",
+    "searchFailed": "Error en la búsqueda. Vuelve a intentarlo.",
+    "searchPlaceholder": "Buscar en títulos de conversaciones y mensajes…",
     "searchTruncatedHint": "Mostrando las primeras {{count}} coincidencias — refina la consulta para ver más.",
     "searching": "Buscando...",
     "selectModel": "Seleccionar modelo",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Informes de tareas delegadas",
+      "hint": "Hope usa esta preferencia al informar sobre tareas que delegas desde su chat. Selecciona «Sin preferencia» y guarda para eliminarla.",
+      "unset": "Sin preferencia",
+      "concise": "Conciso",
+      "detailed": "Detallado",
+      "save": "Guardar preferencia",
+      "loadFailed": "No se pudo cargar la preferencia. Vuelve a abrir la configuración del asistente para reintentar."
+    },
     "im": {
       "identityInUse": "Este bot ya se usa para conversaciones de trabajo. Crea otro para el asistente; la conexión existente no ha cambiado.",
       "title": "Conectar Telegram",
@@ -13005,7 +13020,7 @@
     "opening": "Abriendo tu asistente…",
     "source": "Abrir origen",
     "unavailable": "Este elemento ya no está disponible.",
-    "attention": "Requieren atención ({{count}})",
+    "attention": "Sin leer y pendientes ({{count}})",
     "blocked": "Nuevo bloqueo",
     "awaiting_acceptance": "Pendiente de tu aceptación",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "Criterio de finalización",
     "waitingFor": "En espera de",
     "nextCheck": "Próxima comprobación",
+    "answerHere": "Responder aquí",
+    "groups": {
+      "attention": "Requieren tu atención",
+      "scheduled": "Revisiones programadas",
+      "active": "En curso",
+      "finished": "Finalizadas"
+    },
+    "check": {
+      "now": "Revisar ahora",
+      "change": "Cambiar hora",
+      "localTime": "Hora de revisión (local)",
+      "window": "Elige una hora futura anterior a {{time}}. No cambian la cuota ni el plazo.",
+      "due": "Es hora de revisar. Esperando al programador.",
+      "expired": "Esta tarea ha caducado.",
+      "unscheduled": "No hay ninguna revisión automática programada.",
+      "requested": "Se solicitó una revisión lo antes posible.",
+      "updated": "Hora de revisión actualizada.",
+      "failed": "No se pudo confirmar el cambio. Actualiza la tarea e inténtalo de nuevo."
+    },
     "openResult": "Abrir resultado",
     "executionHistory": "Historial de ejecución",
     "emptyItems": "Encarga el trabajo a Hope; hará el seguimiento.",

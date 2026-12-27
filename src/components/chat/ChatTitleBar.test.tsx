@@ -121,6 +121,42 @@ afterEach(() => {
 })
 
 describe("ChatTitleBar workbench", () => {
+  test("offers the same conversation sidebar toggle in conversation and workbench layouts", () => {
+    const onToggleSidebar = vi.fn()
+    const { rerender } = renderTitleBar({ onToggleSidebar })
+
+    const collapse = screen.getByRole("button", { name: "chat.collapseSidebar" })
+    expect(collapse.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(collapse)
+
+    rerender(
+      titleBar({
+        onToggleSidebar,
+        sidebarCollapsed: true,
+        workbenchLayoutMode: "stage",
+        workbenchWidth: 720,
+        workbenchTabs: [
+          {
+            id: "files",
+            panelId: "files",
+            labelKey: "fileBrowser.panelTitle",
+            icon: FolderOpen,
+            open: true,
+          },
+        ],
+        onCollapseWorkbench: vi.fn(),
+      }),
+    )
+
+    const expand = screen.getByRole("button", { name: "chat.expandSidebar" })
+    expect(expand.getAttribute("aria-expanded")).toBe("false")
+    expect(expand.parentElement).toBe(
+      screen.getByRole("button", { name: "Collapse workbench" }).parentElement,
+    )
+    fireEvent.click(expand)
+    expect(onToggleSidebar).toHaveBeenCalledTimes(2)
+  })
+
   test("opens the locked schedule form for the current session", () => {
     const onScheduleSession = vi.fn()
     renderTitleBar({ onScheduleSession })

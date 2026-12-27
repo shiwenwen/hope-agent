@@ -704,7 +704,7 @@
     "newChat": "새 대화",
     "newIncognitoChat": "시크릿 대화 시작",
     "noMatchingSessions": "일치하는 세션이 없습니다",
-    "noSearchResults": "일치하는 메시지가 없습니다",
+    "noSearchResults": "일치하는 대화나 메시지가 없습니다",
     "openFile": "클릭하여 파일 열기",
     "outputTokens": "출력",
     "pendingDelete": "대기열 메시지 삭제",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "계속",
     "roundLimitResumeMessage": "계속",
     "scrollToBottom": "맨 아래로 스크롤",
-    "searchPlaceholder": "대화 검색...",
+    "searchConversations": "대화 검색",
+    "searchQuickActions": "빠른 작업",
+    "searchTitles": "대화 제목",
+    "searchMessages": "메시지",
+    "searchScope": "검색 범위",
+    "searchFailed": "검색에 실패했습니다. 다시 시도하세요.",
+    "searchPlaceholder": "대화 제목 및 메시지 검색…",
     "searchTruncatedHint": "상위 {{count}}개 결과만 표시 중 — 더 보려면 검색어를 좁혀주세요.",
     "searching": "검색 중...",
     "selectModel": "모델 선택",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "위임 작업 보고",
+      "hint": "Hope 채팅에서 위임한 작업을 보고할 때 이 설정을 사용합니다. 삭제하려면 ‘선호 없음’을 선택하고 저장하세요.",
+      "unset": "선호 없음",
+      "concise": "간결하게",
+      "detailed": "자세하게",
+      "save": "선호 저장",
+      "loadFailed": "보고 선호를 불러오지 못했습니다. 어시스턴트 설정을 다시 열어 주세요."
+    },
     "im": {
       "identityInUse": "이 봇은 이미 업무 대화에 사용 중입니다. 개인 비서용 봇을 새로 만드세요. 기존 연결은 변경되지 않았습니다.",
       "title": "Telegram 연결",
@@ -13005,7 +13020,7 @@
     "opening": "개인 비서를 여는 중…",
     "source": "원본 열기",
     "unavailable": "더 이상 사용할 수 없는 항목입니다.",
-    "attention": "확인 필요 ({{count}})",
+    "attention": "읽지 않은 메시지 및 처리할 항목({{count}}개)",
     "blocked": "새 장애물",
     "awaiting_acceptance": "검수 대기",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "완료 기준",
     "waitingFor": "기다리는 항목",
     "nextCheck": "다음 확인",
+    "answerHere": "여기에서 답변",
+    "groups": {
+      "attention": "내 확인 필요",
+      "scheduled": "예약된 확인",
+      "active": "진행 중",
+      "finished": "종료됨"
+    },
+    "check": {
+      "now": "지금 확인",
+      "change": "시간 변경",
+      "localTime": "확인 시간(현지 시간)",
+      "window": "지금 이후부터 {{time}} 전까지의 시간을 선택하세요. 할당량과 기한은 그대로 유지됩니다.",
+      "due": "확인 시간이 되어 실행을 기다리는 중입니다.",
+      "expired": "이 요청은 기한이 지났습니다.",
+      "unscheduled": "예약된 자동 확인이 없습니다.",
+      "requested": "최대한 빨리 확인하도록 요청했습니다.",
+      "updated": "확인 시간을 변경했습니다.",
+      "failed": "변경 사항을 확인할 수 없습니다. 항목을 새로 고친 후 다시 시도하세요."
+    },
     "openResult": "결과 열기",
     "executionHistory": "실행 기록",
     "emptyItems": "Hope에 일을 맡기면 끝까지 진행 상황을 챙깁니다.",

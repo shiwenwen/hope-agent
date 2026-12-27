@@ -704,7 +704,7 @@
     "newChat": "新しいチャット",
     "newIncognitoChat": "シークレットチャットを開始",
     "noMatchingSessions": "一致するセッションがありません",
-    "noSearchResults": "一致するメッセージがありません",
+    "noSearchResults": "一致する会話やメッセージがありません",
     "openFile": "クリックしてファイルを開く",
     "outputTokens": "出力",
     "pendingDelete": "キュー内のメッセージを削除",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "続行",
     "roundLimitResumeMessage": "続行",
     "scrollToBottom": "一番下へスクロール",
-    "searchPlaceholder": "会話を検索...",
+    "searchConversations": "会話を検索",
+    "searchQuickActions": "クイックアクション",
+    "searchTitles": "会話のタイトル",
+    "searchMessages": "メッセージ",
+    "searchScope": "検索範囲",
+    "searchFailed": "検索に失敗しました。もう一度お試しください。",
+    "searchPlaceholder": "会話のタイトルとメッセージを検索…",
     "searchTruncatedHint": "上位 {{count}} 件のみ表示中 — もっと見るにはキーワードを絞り込んでください。",
     "searching": "検索中...",
     "selectModel": "モデルを選択",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "依頼した作業の報告",
+      "hint": "Hope のチャットから依頼した作業の報告に、この設定が使われます。「指定なし」を選んで保存すると削除できます。",
+      "unset": "指定なし",
+      "concise": "簡潔",
+      "detailed": "詳細",
+      "save": "設定を保存",
+      "loadFailed": "報告の設定を読み込めませんでした。アシスタント設定を開き直してください。"
+    },
     "im": {
       "identityInUse": "このボットは仕事の会話で使用中です。アシスタント用に別のボットを作成してください。既存の接続は変更されていません。",
       "title": "Telegram に接続",
@@ -13005,7 +13020,7 @@
     "opening": "アシスタントを開いています…",
     "source": "元のチャットを開く",
     "unavailable": "この項目は利用できなくなりました。",
-    "attention": "要対応（{{count}}）",
+    "attention": "未読・要対応（{{count}}件）",
     "blocked": "新たな障害",
     "awaiting_acceptance": "確認待ち",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "完了条件",
     "waitingFor": "待機理由",
     "nextCheck": "次回の確認",
+    "answerHere": "ここで回答",
+    "groups": {
+      "attention": "対応が必要",
+      "scheduled": "確認予定",
+      "active": "進行中",
+      "finished": "終了"
+    },
+    "check": {
+      "now": "今すぐ確認",
+      "change": "時刻を変更",
+      "localTime": "確認時刻（現地時間）",
+      "window": "現在より後、{{time}} より前の時刻を選んでください。利用枠と期限は変わりません。",
+      "due": "確認時刻になりました。実行待ちです。",
+      "expired": "この依頼は期限切れです。",
+      "unscheduled": "自動確認の予定はありません。",
+      "requested": "できるだけ早く確認するよう依頼しました。",
+      "updated": "確認時刻を更新しました。",
+      "failed": "変更を確認できません。項目を更新してもう一度お試しください。"
+    },
     "openResult": "結果を開く",
     "executionHistory": "実行履歴",
     "emptyItems": "Hope に依頼すると、完了までフォローします。",

@@ -704,7 +704,7 @@
     "newChat": "Yeni Sohbet",
     "newIncognitoChat": "Gizli sohbet başlat",
     "noMatchingSessions": "Eşleşen oturum yok",
-    "noSearchResults": "Eşleşen mesaj yok",
+    "noSearchResults": "Eşleşen sohbet veya mesaj bulunamadı",
     "openFile": "Dosyayı açmak için tıklayın",
     "outputTokens": "Çıkış",
     "pendingDelete": "Sıradaki mesajı sil",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "Devam",
     "roundLimitResumeMessage": "Devam",
     "scrollToBottom": "Aşağı kaydır",
-    "searchPlaceholder": "Sohbetlerde ara...",
+    "searchConversations": "Sohbetlerde ara",
+    "searchQuickActions": "Hızlı işlemler",
+    "searchTitles": "Sohbet başlıkları",
+    "searchMessages": "Mesajlar",
+    "searchScope": "Arama kapsamı",
+    "searchFailed": "Arama başarısız oldu. Tekrar deneyin.",
+    "searchPlaceholder": "Sohbet başlıklarında ve mesajlarda ara…",
     "searchTruncatedHint": "İlk {{count}} eşleşme gösteriliyor — daha fazlası için sorguyu daraltın.",
     "searching": "Aranıyor...",
     "selectModel": "Modeli Seçin",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Devredilen işlerin raporları",
+      "hint": "Hope, kendi sohbetinden devrettiğiniz işleri raporlarken bu tercihi kullanır. Silmek için «Tercih yok» seçeneğini işaretleyip kaydedin.",
+      "unset": "Tercih yok",
+      "concise": "Kısa",
+      "detailed": "Ayrıntılı",
+      "save": "Tercihi kaydet",
+      "loadFailed": "Rapor tercihi yüklenemedi. Tekrar denemek için asistan ayarlarını yeniden açın."
+    },
     "im": {
       "identityInUse": "Bu bot zaten iş konuşmalarında kullanılıyor. Asistan için ayrı bir bot oluşturun; mevcut bağlantı değiştirilmedi.",
       "title": "Telegram bağla",
@@ -13005,7 +13020,7 @@
     "opening": "Asistanınız açılıyor…",
     "source": "Kaynağı aç",
     "unavailable": "Bu öğe artık kullanılamıyor.",
-    "attention": "İlgi gerekiyor ({{count}})",
+    "attention": "Okunmamış ve bekleyen ({{count}})",
     "blocked": "Yeni engel",
     "awaiting_acceptance": "Kabulünüz bekleniyor",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "Tamamlanma ölçütü",
     "waitingFor": "Beklenen",
     "nextCheck": "Sonraki kontrol",
+    "answerHere": "Burada yanıtla",
+    "groups": {
+      "attention": "İlginizi bekleyenler",
+      "scheduled": "Planlanan kontroller",
+      "active": "Devam edenler",
+      "finished": "Sona erenler"
+    },
+    "check": {
+      "now": "Şimdi kontrol et",
+      "change": "Zamanı değiştir",
+      "localTime": "Kontrol zamanı (yerel)",
+      "window": "Şu andan sonra ve {{time}} öncesinde bir zaman seçin. Kota ve son tarih değişmez.",
+      "due": "Kontrol zamanı geldi. Başlatılması bekleniyor.",
+      "expired": "Bu görevin süresi doldu.",
+      "unscheduled": "Otomatik kontrol planlanmadı.",
+      "requested": "En kısa sürede kontrol istendi.",
+      "updated": "Kontrol zamanı güncellendi.",
+      "failed": "Değişiklik doğrulanamadı. Öğeyi yenileyip tekrar deneyin."
+    },
     "openResult": "Sonucu aç",
     "executionHistory": "Çalıştırma geçmişi",
     "emptyItems": "İşi Hope’a verin; tamamlanana kadar takip etsin.",

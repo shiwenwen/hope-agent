@@ -66,26 +66,35 @@ vi.mock("@/components/settings/AvatarCropDialog", () => ({
   ),
 }))
 
+let reportStyle: string
 let profile: AssistantProfile
 let write: ((input: AssistantProfile) => Promise<AssistantProfile>) | undefined
 beforeEach(() => {
   fixture.revision = 1
   fixture.readBuffer.mockReset().mockResolvedValue(new ArrayBuffer(3))
   profile = { name: "Hope", avatar: null }
+  reportStyle = "default"
   write = undefined
   fixture.call
     .mockReset()
-    .mockImplementation(async (command: string, args?: { profile?: AssistantProfile }) => {
-      if (command === "get_personal_assistant_profile") return { ...profile }
-      if (command === "update_personal_assistant_profile") {
-        const next = args!.profile!
-        if (write) return write(next)
-        profile = { ...next }
-        return { ...profile }
-      }
-      if (command === "save_avatar") return "/isolated/avatars/avatar.png"
-      return []
-    })
+    .mockImplementation(
+      async (command: string, args?: { profile?: AssistantProfile; reportStyle?: string }) => {
+        if (command === "get_personal_assistant_report_style") return reportStyle
+        if (command === "update_personal_assistant_report_style") {
+          reportStyle = args!.reportStyle!
+          return reportStyle
+        }
+        if (command === "get_personal_assistant_profile") return { ...profile }
+        if (command === "update_personal_assistant_profile") {
+          const next = args!.profile!
+          if (write) return write(next)
+          profile = { ...next }
+          return { ...profile }
+        }
+        if (command === "save_avatar") return "/isolated/avatars/avatar.png"
+        return []
+      },
+    )
 })
 afterEach(() => {
   cleanup()
@@ -242,4 +251,31 @@ describe("personal assistant profile settings", () => {
     )
     expect(screen.queryByText("I’m Old owner", { selector: "h1" })).toBeNull()
   })
+})
+
+it("saves, reads back, corrects and removes the private report preference", async () => {
+  const labels = en.personalAssistant.reportStyle
+  const option = (name: string) => screen.getByRole("radio", { name })
+  const persist = async (name: string, expected: string) => {
+    fireEvent.click(option(name))
+    fireEvent.click(screen.getByRole("button", { name: labels.save }))
+    await screen.findByRole("button", { name: en.common.saved })
+    expect(fixture.call).toHaveBeenLastCalledWith("update_personal_assistant_report_style", {
+      reportStyle: expected,
+    })
+  }
+
+  const first = render(<Harness />)
+  expect(await screen.findByRole("radio", { name: labels.unset })).toBeChecked()
+  await persist(labels.concise, "concise")
+
+  first.unmount()
+  const second = render(<Harness />)
+  expect(await screen.findByRole("radio", { name: labels.concise })).toBeChecked()
+  await persist(labels.detailed, "detailed")
+  await persist(labels.unset, "default")
+
+  second.unmount()
+  render(<Harness />)
+  expect(await screen.findByRole("radio", { name: labels.unset })).toBeChecked()
 })

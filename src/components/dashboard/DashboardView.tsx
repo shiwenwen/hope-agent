@@ -517,7 +517,7 @@ export default function DashboardView({
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
       {/* Header */}
       <div
-        className="flex h-10 shrink-0 items-center gap-2 border-b border-border-soft/60 px-3"
+        className="workspace-toolbar-start flex h-10 shrink-0 items-center gap-2 bg-surface-sidebar pr-3"
         data-tauri-drag-region
       >
         <h1 className="text-sm font-semibold">{t("dashboard.title")}</h1>

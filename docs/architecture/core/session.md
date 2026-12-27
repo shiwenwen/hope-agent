@@ -480,9 +480,9 @@ pub fn search_messages(
 
 - 用 FTS5 `MATCH`，每个 token 双引号包裹做精确匹配（`sanitize_fts_query`）
 - **incognito 双路径语义**：`session_id = None`（全局 FTS）强制 `s.incognito = 0`，无痕内容**不会**被全局搜到；`session_id = Some(sid)`（会话内 Cmd+F）**不过滤** incognito——用户既已在该无痕会话里，允许搜本会话
-- 侧边栏浏览态只留「对话 / Subagent」两 Tab，各以 `unassigned + parent_session + agent_id` 独立分页；输入搜索词后隐藏浏览 Tab，固定以 `Regular + Subagent + Channel` 做全局检索（项目会话、IM 渠道、Subagent 都可被发现，Cron 由独立面板承载）
+- 侧边栏「会话 / 子 Agent」分别以 `unassigned + parent_session + agent_id` 独立分页。会话搜索浮窗保留侧栏分组、筛选和滚动位置。空查询从已加载的最近会话中过滤出最多 10 条可见记录，排除无痕、归档、定时任务和专属空间。输入关键词后默认检索 `Regular + Subagent + Channel`（含项目会话），也可单选类型。类型筛选在后端限额之前执行，定时任务由独立面板承载。
 - snippet 用 STX/ETX（U+0002/U+0003）作 mark 边界——不可能出现在用户文本里，前端按字符 split 后白名单包回 `<mark>...</mark>`，避免 HTML escape/unescape 攻击面
-- 结果 `SessionSearchResult` 含 `message_id` / `session_id` / `session_title` / `agent_id` / `message_role` / `content_snippet` / `timestamp` / `relevance_rank` / `is_cron` / `parent_session_id` / `project_id` / `channel_type` / `channel_chat_type` / `match_kind`（`match_kind` 区分命中的是消息正文还是会话标题）；命中后经 `load_session_messages_around` 加载上下文 + 滚动定位 + pulse 高亮，Cmd+F 与全局搜索复用同一路径
+- 结果 `SessionSearchResult` 含 `message_id` / `session_id` / `session_title` / `agent_id` / `message_role` / `content_snippet` / `timestamp` / `relevance_rank` / `is_cron` / `parent_session_id` / `project_id` / `channel_type` / `channel_chat_type` / `match_kind`。按 `match_kind` 区分标题和正文，标题命中直接打开会话，正文命中与 Cmd+F 共用 `load_session_messages_around` 加载上下文、定位和高亮。
 
 通用 `/sessions` 选择器通过 `search_distinct_session_snippets` 返回会话级匹配。标题、正文词元和 trigram 子串路径均在限额前排除无痕、导入、私人助手及其私有工作会话。正文路径先在物化公共表表达式（`MATERIALIZED` CTE）中计算 FTS 片段和排名，再按会话做窗口去重，最后应用会话数量限额；这样既符合 SQLite 的 FTS 辅助函数调用约束，也保留多消息命中时其他合格会话的名额。
 
@@ -540,7 +540,7 @@ flowchart TD
 
 ## 未读追踪
 
-产品口径是**未读会话数**。一个会话只要存在满足 `id > last_read_message_id AND role = 'assistant'` 的消息行就贡献 `1`，无论有多少条未读回复。会话行只展示一个点；只有全局 / 项目 / Cron 等聚合入口展示会话数量，禁止在分页 Tab 上展示由当前页临时求和的不完整数字。
+普通对话的统计口径是**未读会话数**。一个会话只要存在满足 `id > last_read_message_id AND role = 'assistant'` 的消息行就贡献 `1`，无论有多少条未读回复。会话行只展示一个点；只有全局 / 项目 / Cron 等聚合入口展示会话数量，禁止在分页 Tab 上展示由当前页临时求和的不完整数字。
 
 ```mermaid
 flowchart LR
@@ -567,17 +567,19 @@ AND NOT EXISTS (channel_conversations 绑定)
 
 项目会话与未归项目的普通顶层会话都包含。
 
+[个人助手](../agent/personal-assistant.md#主对话未读消息)在固定头像上按**未读消息条数**计数。主对话使用同一套会话已读位置和可见性条件，单独查询。普通对话的全部已读、项目汇总和 Dock 会话数都不包含它。
+
 ### 普通与 IM 互不清除，Scheduled 是普通域的投影
 
 普通与 IM Channel 是两个互不干扰的未读域：普通域只看 `COALESCE(source,'desktop') != 'channel'` 的 assistant 行；IM 域只看 channel 绑定会话内 `source='channel'` 的 assistant 行。`source` NULL 保守视作 desktop（兼容旧数据）。知识空间、Eval、Subagent、无痕，以及未来用独立 `SessionKind` 的空间默认排除。
 
-Scheduled 不是第三个域：运行会话本身就是普通会话（`origin.kind='cron'`），其角标是同一 watermark 经 `scheduled_session_scope_sql` 的过滤投影，因此读普通对话即清 Scheduled 角标，反之亦然。详见 [cron](../infra/cron.md)。
+Scheduled 与普通会话共用已读进度。运行会话本身就是普通会话（`origin.kind='cron'`），其角标是同一 watermark 经 `scheduled_session_scope_sql` 的过滤投影，因此读普通对话即清 Scheduled 角标，反之亦然。详见 [cron](../infra/cron.md)。
 
 ### 何时算"已读"
 
 只有聊天主视图已选中、document 可见、窗口聚焦、消息列表位于最新位置时，当前会话才作为 `active_session_id` 从显示聚合排除并推进水位线；ChatScreen 在其它 App view 仍挂载、窗口失焦、用户正在上翻历史都**不**算已读。阅读面调 `mark_session_read_through`，只推进到最后一个已渲染的 DB message id，缓存补拉未完成 / 失败时不得提前清除更晚的 assistant 行；右键「标记已读」等显式动作可省略上限、清到 `MAX(id)`。
 
-assistant 落库或水位线更新后 emit `session:unread_changed`，payload 带可选 `domain=regular|channel|cron` 仅用于避免无关域重查；消费者仍必须查询权威值、不信任事件里的派生数量，`domain` 缺失时保守重查。
+assistant 落库或水位线更新后 emit `session:unread_changed`，payload 带可选 `domain=regular|channel|cron|personal_assistant` 仅用于避免无关域重查；消费者仍必须查询权威值、不信任事件里的派生数量，`domain` 缺失时保守重查。
 
 ## 会话 Fork
 
@@ -616,7 +618,7 @@ Fork **不**复制 active Goal、Loop schedule、Workflow run、Task progress、
 
 - 侧聊是 `SessionKind::Side`，使用自己的 `session_id`、消息账本、审批、流式恢复与 TurnKernel 准入；前端只增加一个 `ui_surface=side_chat` 的产品路由标记，不另造模型调用或流式协议。
 - `forked_from_session_id` 是主会话归属关系，`parent_session_id` 仍只留给 Subagent。侧聊只能从非无痕、非 Cron、非 IM、非子会话的 `kind=regular` 顶层会话创建。
-- 侧聊不进入主侧边栏、普通未读、全局搜索或 `/sessions` 选择器；唯一发现入口是 `list_side_chats(source_id)`。这保证它不会污染普通会话空间，也避免为未读系统增加第三个域。
+- 侧聊不进入主侧边栏、普通未读、全局搜索或 `/sessions` 选择器；唯一发现入口是 `list_side_chats(source_id)`。这保证它不会污染普通会话空间，也无需增加独立的未读统计。
 - 侧聊继承创建瞬间的 Agent、模型、项目、工作目录、权限、沙箱与执行配置，以及会话级记忆策略、感知覆盖配置和知识空间绑定（保留原读写权限）；之后独立演进，不共享 Goal、Workflow、审批或后台作业等运行态。工作流模式不继承，保持关闭。
 - 主会话是侧聊的生命周期所有者：永久删除主会话会原子删除其全部活跃与已归档侧聊；普通 Fork 仍是独立的一等会话，不随来源删除。
 - 主会话归档时，所属侧聊的宠物活动投影隐藏，包含归档后才完成的轮次；主会话恢复且侧聊自身未归档时才重新具备投影资格。归档不因此取消侧聊执行。

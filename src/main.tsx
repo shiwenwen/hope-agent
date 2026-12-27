@@ -12,6 +12,7 @@ import { discardTokenFromUrl } from "./lib/api-key-storage"
 import { installDesktopContextMenuGuard } from "./lib/contextMenuGuard"
 import { installInvertedClickRecovery } from "./lib/inverted-click-recovery"
 import { installFocusVisibilityTracker } from "./lib/focus-visibility"
+import { usesMacOverlayTitleBar } from "./lib/platform"
 import {
   listenEnhancedFocusIndicators,
   loadEnhancedFocusIndicators,
@@ -29,6 +30,11 @@ window.addEventListener("beforeunload", () => {
 })
 
 const windowType = new URLSearchParams(window.location.search).get("window")
+const root = document.getElementById("root")!
+
+// Apply the native clearance before any screen or banner mounts. Onboarding,
+// provider setup and detached spaces all render outside the workspace shell.
+root.toggleAttribute("data-macos-overlay", usesMacOverlayTitleBar(windowType))
 
 // The shared base stylesheet paints `body` with the application background.
 // A transparent native PetWindow must clear that surface before the async i18n
@@ -36,12 +42,8 @@ const windowType = new URLSearchParams(window.location.search).get("window")
 // white rectangle behind the sprite. Keep the override in the static Tailwind
 // utility system so the renderer does not mutate presentation styles directly.
 if (windowType === "pet") {
-  for (const element of [
-    document.documentElement,
-    document.body,
-    document.getElementById("root"),
-  ]) {
-    element?.classList.add("bg-transparent")
+  for (const element of [document.documentElement, document.body, root]) {
+    element.classList.add("bg-transparent")
   }
 }
 
@@ -80,7 +82,7 @@ void i18nReady.finally(async () => {
       ? (await import("./dev/ChatInputSmokeWindow.tsx")).default
       : null
 
-  createRoot(document.getElementById("root")!).render(
+  createRoot(root).render(
     <StrictMode>
       <AuthGate>
         {windowType === "quickchat" ? (

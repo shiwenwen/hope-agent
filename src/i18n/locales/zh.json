@@ -704,7 +704,7 @@
     "newChat": "新建对话",
     "newIncognitoChat": "开启无痕对话",
     "noMatchingSessions": "没有匹配的会话",
-    "noSearchResults": "没有匹配的消息",
+    "noSearchResults": "没有匹配的会话或消息",
     "openFile": "点击打开文件",
     "outputTokens": "输出",
     "pendingDelete": "删除排队消息",
@@ -904,7 +904,13 @@
     "roundLimitResumeButton": "继续",
     "roundLimitResumeMessage": "继续",
     "scrollToBottom": "回到底部",
-    "searchPlaceholder": "搜索会话…",
+    "searchConversations": "搜索会话",
+    "searchQuickActions": "快捷操作",
+    "searchTitles": "会话标题",
+    "searchMessages": "消息内容",
+    "searchScope": "搜索范围",
+    "searchFailed": "搜索失败，请重试",
+    "searchPlaceholder": "搜索会话标题和消息…",
     "searchTruncatedHint": "已显示前 {{count}} 条匹配，请细化关键词查看更多。",
     "searching": "搜索中…",
     "selectModel": "选择模型",
@@ -12941,6 +12947,15 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "交办汇报偏好",
+      "hint": "Hope 汇报你从主对话交办的工作时会使用此偏好。选择「无偏好」并保存即可删除。",
+      "unset": "无偏好",
+      "concise": "简明",
+      "detailed": "详细",
+      "save": "保存偏好",
+      "loadFailed": "无法读取汇报偏好。请重新打开助手设置再试。"
+    },
     "im": {
       "identityInUse": "这个机器人已用于工作会话。请为个人助手新建一个机器人，现有连接没有改变。",
       "title": "连接 Telegram",
@@ -13005,7 +13020,7 @@
     "opening": "正在打开个人助手…",
     "source": "打开来源",
     "unavailable": "此事项已不可用。",
-    "attention": "待处理（{{count}}）",
+    "attention": "未读消息和待处理事项共 {{count}} 条",
     "blocked": "新的阻塞",
     "awaiting_acceptance": "等待你验收",
     "status": {
@@ -13044,6 +13059,25 @@
     "completionCriteria": "完成标准",
     "waitingFor": "当前在等",
     "nextCheck": "下次检查",
+    "answerHere": "在此回答问题",
+    "groups": {
+      "attention": "等你处理",
+      "scheduled": "已安排复查",
+      "active": "进行中",
+      "finished": "已结束"
+    },
+    "check": {
+      "now": "现在复查",
+      "change": "调整时间",
+      "localTime": "复查时间（本地时间）",
+      "window": "请选择现在之后、{{time}} 之前的时间。原有额度和期限不变。",
+      "due": "已到复查时间，正在等待调度。",
+      "expired": "这项交办已到期。",
+      "unscheduled": "尚未安排自动复查。",
+      "requested": "已请求尽快复查。",
+      "updated": "已更新复查时间。",
+      "failed": "无法确认更改，请刷新事项后再试。"
+    },
     "openResult": "打开原结果",
     "executionHistory": "执行历史",
     "emptyItems": "把事情交给 Hope，它会持续跟进。",
