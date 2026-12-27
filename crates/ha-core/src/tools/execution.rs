@@ -665,12 +665,19 @@ fn is_bound_context_resource_read(name: &str, args: &Value, ctx: &ToolExecContex
     })
 }
 
+// Background edits target a retained AX object. Restoring the pre-approval
+// frontmost app would undo any switch the user made while deciding.
+fn needs_mac_approval_focus(name: &str, args: &Value) -> bool {
+    name == TOOL_MAC_CONTROL && args["action"] != "background"
+}
+
 async fn capture_mac_control_approval_focus_anchor(
     name: &str,
+    args: &Value,
 ) -> Option<super::MacControlFocusAnchor> {
     // 特征 crate 钩子：未 wire（无 ha-mac）恒 None——此时 mac_control 也
     // 不可分发，焦点保护无对象。
-    if name == TOOL_MAC_CONTROL {
+    if needs_mac_approval_focus(name, args) {
         let hooks = super::mac_control_exec_hooks()?;
         (hooks.capture_focus)().await
     } else {
@@ -898,7 +905,20 @@ pub async fn run_tool_approval(
             .is_some_and(|payload| payload.kind.is_strict());
     let desc = desc_override.unwrap_or_else(|| {
         format!("tool: {} {}", name, {
-            let s = args.to_string();
+            // This description also reaches notifications and the approval
+            // log. Show the destination and size without logging the draft.
+            let s = if name == TOOL_MAC_CONTROL && args["action"] == "background" {
+                serde_json::json!({
+                    "action": "background",
+                    "op": args["op"],
+                    "bundleId": args["bundleId"],
+                    "windowTitle": args["windowTitle"],
+                    "value": args["value"].as_str().map(crate::tool_actions::redacted_text_summary),
+                })
+                .to_string()
+            } else {
+                args.to_string()
+            };
             if s.len() > 200 {
                 format!("{}...", crate::truncate_utf8(&s, 200))
             } else {
@@ -1321,14 +1341,11 @@ pub async fn execute_tool_with_context(
                     );
                 } else {
                     let forbidden = reason.forbids_allow_always();
-                    // mac_control (#247): the approval dialog steals focus; capture
-                    // the target app before the prompt and restore it after a
-                    // proceed (run_tool_approval returns Ok) so the action lands on
-                    // the right app. On deny/error `?` returns early, leaving focus
-                    // as-is — the same restore-on-proceed behavior #247 had before
-                    // the hooks approval refactor.
+                    // Only foreground mac_control operations need their previous
+                    // focus restored after approval. Never override the user's
+                    // current foreground for a background edit.
                     let mac_control_focus_anchor =
-                        capture_mac_control_approval_focus_anchor(name).await;
+                        capture_mac_control_approval_focus_anchor(name, args).await;
                     // F6: the prompt outcome IS the audit origin (User on approve,
                     // TimeoutProceed on a non-strict timeout-proceed).
                     tool_approval_origin = Some(
@@ -1970,6 +1987,16 @@ pub fn purge_tool_results_for_session(session_id: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mac_control_background_never_reactivates_the_pre_approval_window() {
+        for (action, expected) in [("background", false), ("act", true), ("menu", true)] {
+            assert_eq!(
+                super::needs_mac_approval_focus("mac_control", &json!({"action":action})),
+                expected
+            );
+        }
+    }
+
     use super::{
         canonical_mcp_execution_name_from, decide_async_path_with_config,
         exec_process_background_mode, execute_tool_with_context, is_bound_context_resource_read,

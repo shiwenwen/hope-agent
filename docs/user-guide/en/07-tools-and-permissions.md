@@ -187,7 +187,13 @@ The panel shows the current authorization status and missing permissions; clicki
 
 **What it can do**: read-only actions (view the foreground app / windows / element tree, screenshot for the model to view, find elements, list apps / windows / menus) are generally allowed directly; operation actions (click, type, paste, keyboard shortcuts, drag, switch app / window / desktop, click menus, read and write the clipboard) require approval; **high-risk actions** (quit an app, close a window, click dangerous buttons like "Delete / Empty / Reset") can't be "Allow Always" and must be confirmed every time.
 
-> The AI does not read the real contents of password fields, does not stuff screenshots into the context, and cannot control Hope Agent's own window in the background. Before the approval dialog it remembers the current foreground app and restores it after approval, to avoid stealing focus.
+**Edit text in another window while you work**
+
+Try “In the background, replace the Title field in the ‘Weekly draft’ window of my editor with ‘Project sync’. Keep my current window in front.” Name the app, the exact window title, and the field. Hope replaces the entire field and reads it back to check the result. This action requires only Accessibility permission. Hope leaves the mouse, keyboard, clipboard, and screen capture alone.
+
+The window must already be open in the background and expose a writable, non-secure text field through Accessibility. Hope stops if the window title is ambiguous, the field has changed, or it cannot verify the target. If a write was attempted but could not be confirmed, check the field before trying again.
+
+> Foreground actions may restore the window that was active before approval. Background edits respect window switches you make during approval. Hope excludes its own windows from background editing.
 
 ---
 

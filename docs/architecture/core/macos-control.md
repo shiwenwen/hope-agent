@@ -41,6 +41,7 @@ macOS 控制只在桌面 Tauri 运行模式下真实可用。授权主体必须�
 - 枚举 Dock 持久项、启动 Dock 项、打开 / 选择 Dock 上下文菜单、隐藏 / 显示 Dock
 - 枚举 Spaces、切换 Space，并用 SkyLight/CGS 把明确窗口移动到指定 Space
 - 枚举、聚焦、移动、缩放、最小化、关闭窗口
+- 在另一个已打开的窗口中，直接替换普通文本框内容并读回核对，保留当前前台窗口
 - 执行 AX 优先的点击、文本输入、设置值、快捷键、滚动、拖拽、右键、双击
 - 枚举和点击菜单栏路径
 - 读、写、清空 UTF-8 文本剪贴板
@@ -129,7 +130,7 @@ graph TD
 | HTTP / server / headless | 未注册 | 同形状结果，`supported=false` |
 | 非 macOS | 未注册 | 同形状结果，`supported=false` |
 
-`MacControlStatus` 是每次调用都携带的状态封面，关键字段：
+常规操作返回 `MacControlStatus`。后台编辑只返回 `supported`、`result` 和 `error`，仅检查辅助功能权限。常规状态包含以下字段。
 
 - `platform`：当前平台字符串。
 - `supported`：当前运行模式是否能真实控制本机 macOS 桌面。
@@ -173,6 +174,7 @@ macOS TCC 权限按进程和 bundle 身份绑定。真正调用系统 API 的进
 - `snapshot` 读 AX 树需要 Accessibility；`includeScreenshot=true` 额外需要 Screen Recording。截图可按显示器或前台 / 指定窗口采集，失败时返回 AX-only snapshot 并附 warning。
 - `capture_frame` 只需要 Screen Recording；默认采集主显示器，失败时不伪造 frame。
 - `act` / `spaces.switch` / `windows` / `menu` / `dialog` 需要 Accessibility。
+- `background` 在原生工作线程用 `raw_system_permission_probe("accessibility")` 即时检查权限。缺少录屏权限不影响后台编辑。
 - `dock.list` 读用户偏好文件；`spaces.list` 优先读 SkyLight/CGS 实时状态，CGS 不可用时 fallback 到 `com.apple.spaces` 并 warn；`dock.hide/show` 写 `com.apple.dock autohide` 并重启 Dock。
 - Apple Events fallback 只在系统允许 Automation 时可用；失败结果必须结构化返回。
 
@@ -187,13 +189,15 @@ graph TD
     Sanitize -->|参数无效| Err["结构化错误<br/>不弹审批"]
     Sanitize -->|参数有效| Perm["permission::engine 分类"]
     Perm -->|只读| Exec["ha-mac 执行"]
-    Perm -->|突变| Anchor["记录焦点锚点<br/>frontmost App + focused window"]
+    Perm -->|后台写入| BackgroundAsk["后台写入审批，重新验证目标"]
+    BackgroundAsk --> Exec
+    Perm -->|前台突变| Anchor["记录焦点锚点<br/>frontmost App + focused window"]
     Anchor --> Approve["审批<br/>普通可 AllowAlways · 高风险 strict"]
     Approve -->|proceed| Restore["恢复焦点锚点<br/>pid→bundleId→appName"]
     Restore --> Exec
     Exec --> Bridge["MacControlBridge → 原生调用"]
     Bridge --> Frame["snapshot cache · 截图 LRU"]
-    Bridge --> Record["choke point 记录动作 + 抓帧"]
+    Bridge --> Record["记录动作，后台编辑不抓帧"]
     Record --> Bus["EventBus mac_control:frame / :action"]
     Bus --> UIpanel["右侧 Mac Control 面板"]
 ```
@@ -202,7 +206,7 @@ graph TD
 
 - **先 sanitize + preflight，再进权限引擎**。执行层在权限判断前做 action/op 级参数清洗和预检，把模型或 Provider 给共享 schema 填的默认噪声剥掉，并对无效调用（缺目标、`spaces.switch` 没给 / 同时给多个 selector、`menu.click` 空 path 等）直接返回结构化错误。这样避免了「用户批准后才发现参数根本没法执行」，也避免授权弹窗白白抢焦点。例如 `spaces.switch direction="right"` 即便伴随默认噪声 `spaceIndex=1`，也会按方向切换解释。
 
-- **焦点锚点保护**。进入审批前记录当前 frontmost App 和 focused window；用户 AllowOnce / AllowAlways 或审批超时按 `proceed` 继续时，工具真正执行前会按 `pid → bundleId → appName` 顺序 best-effort 激活原 App，再按 pid-scoped window id 和窗口标题兜底恢复原 focused window。这样审批弹窗即便让 Hope Agent 抢了前台，后续 `frontmost` / 键盘 / 菜单动作也不会落到错误窗口。原 App 已退出或恢复失败时只写 warning，不阻断执行。`MacControlFocusAnchor` 类型留在 kernel，正是因为执行层要跨 `await` 持有它。
+- **前台操作的焦点保护**。前台操作进入审批前记录前台应用和聚焦窗口。审批放行后，按 `pid → bundleId → appName` 尝试激活原应用，再用进程内窗口标识和标题恢复原窗口。应用退出或恢复失败时记录警告，后续依赖焦点的输入仍有误投风险。后台编辑跳过这两个步骤。`MacControlFocusAnchor` 类型留在 kernel，正是因为执行层要跨 `await` 持有它。
 
 ## 审批与风险分类
 
@@ -210,8 +214,8 @@ graph TD
 
 | 分类 | action / op | 决策 |
 | --- | --- | --- |
-| 只读 | `status`、`permissions`、`diagnostics.summary/export`、`snapshot`、`elements.find`、`wait`、`visual.observe/point/ocr/find_text`、`apps.list/frontmost/installed/search`、`dock.list`、`spaces.list`、`windows.list`、`act.dry_run`、`menu.list/popover`、`dialog.inspect/list` | Allow |
-| 普通 / 隐私动作 | `apps.activate/launch`、`dock.launch/hide/show/menu`、安全 `dock.select_menu menuItem`、`spaces.switch/move_window`、`windows.focus/move/resize/minimize`、除 `dry_run` / `perform_action(AXConfirm)` 外的 `act.*`、普通 `menu.click`、`clipboard.get/set/clear`、普通 `dialog.click/input/file/dismiss` | Ask，可 AllowAlways |
+| 只读 | `status`、`permissions`、`diagnostics.summary/export`、`snapshot`、`elements.find`、`wait`、`visual.observe/point/ocr/find_text`、`apps.list/frontmost/installed/search`、`dock.list`、`spaces.list`、`windows.list`、`background.inspect`、`act.dry_run`、`menu.list/popover`、`dialog.inspect/list` | Allow |
+| 普通 / 隐私动作 | `apps.activate/launch`、`dock.launch/hide/show/menu`、安全 `dock.select_menu menuItem`、`spaces.switch/move_window`、`windows.focus/move/resize/minimize`、`background.set_value`、除 `dry_run` / `perform_action(AXConfirm)` 外的 `act.*`、普通 `menu.click`、`clipboard.get/set/clear`、普通 `dialog.click/input/file/dismiss` | Ask，可 AllowAlways |
 | 高风险突变 | `apps.quit`、`windows.close`、`dialog.accept`、`act.perform_action axAction=AXConfirm`、命中危险词的 `menu.click`、命中危险按钮词的 `dialog.click/file`、命中危险词或 index-only 的 `dock.select_menu` | Ask，`forbids_allow_always=true` |
 
 危险词表在 kernel 内维护，中英文双语，覆盖 delete / move to trash / erase / reset / quit / force quit / remove / discard / don't save 及对应中文（删除 / 移到废纸篓 / 抹掉 / 重置 / 退出 / 强制退出 / 移除 / 不保存等）。`dock.select_menu` 只按 `menuIndex`、没有 `menuItem` 时也升级为高风险——因为按序号盲点等于放弃了对目标文案的审计。
@@ -263,7 +267,7 @@ graph TD
 | `default_deferred` | `true` | schema 较大，默认走 deferred tool loading |
 | `internal` | `false` | — |
 | `concurrent_safe` | `false` | GUI 操作依赖焦点 / 前台 App / 坐标，不允许并发 |
-| `background_policy` | `ForegroundOnly` | 只在前台运行 |
+| `background_policy` | `ForegroundOnly` | 在当前工具调用内完成，不转为异步任务。`background` 指目标窗口在后台 |
 
 执行层必须按当前 `action/op` 解释参数；共享 schema 里其它字段不能改变当前 op 的语义。权限判断和审批前会先做 action/op 级 sanitize + preflight，避免模型或 Provider 给共享 schema 填默认字段后触发无意义审批。
 
@@ -271,12 +275,14 @@ graph TD
 
 | 字段 | 类型 | 用途 |
 | --- | --- | --- |
-| `action` | string | 必填。`status`、`permissions`、`diagnostics`、`snapshot`、`elements`、`wait`、`visual`、`apps`、`dock`、`spaces`、`windows`、`act`、`menu`、`clipboard`、`dialog` |
+| `action` | string | 必填。`status`、`permissions`、`diagnostics`、`snapshot`、`elements`、`wait`、`visual`、`apps`、`dock`、`spaces`、`windows`、`background`、`act`、`menu`、`clipboard`、`dialog` |
 | `op` | string | 子操作。按 `action` 解释；未传时用该 request 类型的默认 op |
 | `target` | `MacControlTargetQuery` | app / window / element 目标过滤，用于 `wait`、`windows`、`act`、`dialog` |
 | `appName` | string | App 名称查询，用于 `apps.*` / `dock.launch` |
 | `appNameMatch` | `"exact" \| "contains"` | App 名称匹配策略，默认 `exact` |
-| `bundleId` | string | App bundle id 查询，用于 `apps.*` / `dock.launch` |
+| `bundleId` | string | 用于 `apps.*` / `dock.launch` 查询。`background` 要求完整应用标识符 |
+| `windowTitle` | string | `background` 要求完整且唯一的非空窗口标题 |
+| `fieldId` | string | `background.set_value` 使用同一会话刚取得的单次字段标识 |
 | `pid` | number | App 进程 id 查询，用于 `apps.*` |
 | `limit` | number | `diagnostics.summary/export` 的 cached snapshot 摘要数量，或 `apps.list/installed/search`、`dock.list`、`elements.find`、`visual.point`、`visual.find_text` 返回条数上限 |
 | `windowScope` | `"frontmost" \| "all"` | `windows.list` 和窗口解析范围，默认 `frontmost` |
@@ -302,7 +308,7 @@ graph TD
 | `languages` | string[] | `visual.ocr/find_text` 与 `menu.popover includeOcr=true` 可选 Vision 识别语言，如 `zh-Hans`、`en-US`；省略时自动检测 |
 | `minConfidence` | number | `visual.ocr/find_text` 与 `menu.popover includeOcr=true` OCR 置信度下限，`0..1`，默认 `0` |
 | `recognitionLevel` | `"accurate" \| "fast"` | `visual.ocr/find_text` 与 `menu.popover includeOcr=true` Vision 识别等级，默认 `accurate` |
-| `value` | string | `act.set_value` 写入值 |
+| `value` | string | `act.set_value` 写入值或 `background.set_value` 的完整替换文本 |
 | `axAction` | string | `act.perform_action` 要执行的 AX action 名称；支持常用别名规范化，其他名称需非空、≤128 字符且仅含 ASCII 字母 / 数字 / `_` / `-` |
 | `key` / `keys` | string / string[] | `act.hotkey` 单键或组合键；`act.press` 单键或顺序按键 |
 | `modifiers` / `repeat` / `holdMs` / `intervalMs` | string[] / number | `act.press` 的修饰键、重复次数、按住时长、按键间隔；`act.drag` / `act.swipe` 可用 `modifiers` 在拖拽期间按住修饰键 |
@@ -337,6 +343,7 @@ graph TD
 | `snapshot` | `{ status, snapshot?: MacControlSnapshot, error? }` |
 | `visual` | `{ status, result?: MacControlVisualResult, error? }`；`visual.observe` 的 tool result 会在文本前加 `__IMAGE_FILE__` marker |
 | `wait` | `{ status, op, matched, elapsedMs, attempts, target, matches, snapshot?, error? }` |
+| `background` | `{ supported, result?, error? }`，检查结果包在 `untrusted_external_data` 中 |
 | 其它 action | `{ status, result?: <ActionResult>, error? }` |
 
 ### status / permissions / diagnostics / snapshot / elements / wait
@@ -388,6 +395,20 @@ graph TD
 | `windows.resize` | `op="resize"`；selector + `width`、`height` | `actedWindow?`、`execution="AXSetSize"` | 调整窗口大小 |
 | `windows.minimize` | `op="minimize"`；selector | `actedWindow?`、`execution="AXSetMinimized"` | 最小化窗口 |
 | `windows.close` | `op="close"`；selector | `actedWindow?`、`execution` | 关闭窗口；高风险 |
+
+### 在后台替换文本
+
+在桌面版使用 `mac_control` 的 `background` 操作。需要查找目标时，用 `apps.list` 查应用标识符，再用 `windows.list windowScope="all" target.bundleId=...` 取得标题。这里不启动应用，不走可能聚焦网页的前台快照路径。
+
+| 操作 | 必填参数 | 结果 |
+| --- | --- | --- |
+| `background.inspect` | `bundleId`、`windowTitle` | `fields[]` 包含 `fieldId`、`role`、`label` 和 `characters`。`truncated` 表示遍历受限，`expiresInSeconds` 表示有效期 |
+| `background.set_value` | 原应用和标题、`fieldId`、`value` | 整段替换，保留首尾空白。拒绝纯空白和超过 200 000 字节的 UTF-8 文本。读回一致时返回 `verified=true`，内容已相同则 `changed=false` |
+
+1. [原生适配器](../../../src-tauri/src/macos_control/imp/background.rs)要求唯一外部应用和唯一同名窗口。目标不能是用户正在操作的窗口。只沿 `AXChildren` 查找非受保护且 `AXValue` 可写的文本控件。单行控件必须明确启用。原生多行 `NSTextView` 可能没有 `AXEnabled`，即使只读也可能报告 `AXValue` 可写，因此还要求 `AXSelectedText` 可写，只探测能力，不操作选区。最多检查 500 个节点、16 层、32 个候选，不读取密码值。标签来自外部应用，必须按不可信数据处理。
+2. [后台控制器](../../../crates/ha-mac/src/background.rs)在同一线程保留窗口和控件引用、会话与无痕标志，以及包含原内容的进程内随机散列。最多保留 16 次检查，每次 120 秒。原文不返回模型，也不在两次调用间缓存。重新检查同一目标会使旧标识失效。
+3. 写入遵循普通操作审批。后台路径跳过焦点记录和恢复，保留用户在审批期间切换到的窗口。执行时消耗整次检查，重查窗口和控件身份、所属窗口、内容和可写性。写入前再检查前台与取消信号。用户停止、目标失效或有歧义时不写入。
+4. 只调用一次 `AXValue` 设置，不发送按键、移动指针、粘贴或尝试激活窗口。读回原控件并比较前台进程。同应用时同时比较前台窗口。应用拒绝写入、回读无法确认或焦点发生变化时返回错误。已发出的系统调用无法撤回，不自动重试或切换到前台。第三方应用自行激活和写入后的业务保存仍需单独核实。
 
 ### act
 
@@ -688,9 +709,11 @@ graph TD
 | 事件 | payload | 说明 |
 | --- | --- | --- |
 | `mac_control:frame` | `MacControlFramePayload`（含可选 `sessionId`、`actionId`） | 最新截图帧，来自 `snapshot(includeScreenshot=true)`、`capture_frame` 或动作后的 `capture_frame_for_action`；工具截图保留执行会话归属 |
-| `mac_control:action` | `ToolActionEvent`（[`tool_actions`](../../../crates/ha-core/src/tool_actions.rs)） | `tool_mac_control` choke point 按白名单（`act` 非 dry_run / `windows` / `menu` / `dialog` / `dock` / `apps` / `spaces` / `clipboard` 的变更类 op）记录的逐步操作事件；type/paste/set_value/clipboard.set 文本脱敏只记长度 |
+| `mac_control:action` | `ToolActionEvent`（[`tool_actions`](../../../crates/ha-core/src/tool_actions.rs)） | `tool_mac_control` choke point 按白名单（`background.set_value` / `act` 非 dry_run / `windows` / `menu` / `dialog` / `dock` / `apps` / `spaces` / `clipboard` 的变更类 op）记录的逐步操作事件；type/paste/set_value/clipboard.set 文本脱敏只记长度 |
 
-**action → 帧关联**：mutating 成功（及 `act` 失败）后 fire-and-forget `capture_frame_for_action`——capture → stamp `actionId` → emit `mac_control:frame` → 内存降采样缩略图回填 ring buffer。这条路径刻意**不走 `store_screenshot_jpeg`**，零落盘、incognito 安全。历史经 `tool_recent_actions` 拉取，会话删除 / 焚毁即清。
+`background.set_value` 只记录应用标识符、文本长度和执行结果，`hasFrame=false`，避免采集无关前台内容。
+
+**action → 帧关联**：其它 mutating 成功（及 `act` 失败）后 fire-and-forget `capture_frame_for_action`——capture → stamp `actionId` → emit `mac_control:frame` → 内存降采样缩略图回填 ring buffer。这条路径刻意**不走 `store_screenshot_jpeg`**，零落盘、incognito 安全。历史经 `tool_recent_actions` 拉取，会话删除 / 焚毁即清。
 
 工具截图和动作后帧同时保留可信执行上下文中的 `sessionId`。`snapshot`、`visual.observe` 及文字识别的新截图经仅 Rust 可赋值的请求字段传到桌面截图桥，字段使用 `serde(skip)`，模型参数不能伪造归属；面板手动轮询不绑定会话。
 
@@ -728,6 +751,7 @@ status → snapshot/elements.find/wait → apps/windows/act/menu/clipboard/dialo
 
 关键规则：
 
+- 用户要求保留前台时，优先按上面的后台文本流程操作。不能唯一确定字段或无法核实时停下，先说明限制。转为前台操作前要征得同意。
 - 不要一开始猜坐标。
 - 有副作用操作前尽量先确认前台 App 和目标窗口。
 - 相似按钮或输入框较多时先用 `elements.find` 选候选，再用 `elementId + snapshotId` 执行。

@@ -436,7 +436,7 @@ verdict 映射：`allow → Allow`；`ask → Ask{SmartJudge}`；`deny → Deny`
 | **macOS 控制** | `mac_control` | `action/op/path` 纯参数分类 | 普通/隐私/高危动作 | 普通/隐私可；高危置灰 |
 | **外部连接器写** | 内置 `feishu_*` 写工具 + 保守 MCP mutating 工具名 | `tool_name` + 连接器/动作关键词 | 非 YOLO 强制（strict） | ❌ 置灰 |
 
-`mac_control` 的只读动作（`status` / `permissions` / `snapshot` / `visual.*` / `elements.find` / `apps.list` / `windows.list` / `menu.list` / `dialog.inspect` 等）直接放行；普通突变与隐私敏感动作（`act.perform_action`、剪贴板读写、安全 `dock.select_menu` 等）弹审批；高危突变（`apps.quit`、`windows.close`、`dialog.accept`、危险菜单/dialog 词、`act.perform_action AXConfirm` 等）禁 AllowAlways。
+`mac_control` 的只读动作（`status` / `permissions` / `snapshot` / `visual.*` / `elements.find` / `apps.list` / `windows.list` / `background.inspect` / `menu.list` / `dialog.inspect` 等）直接放行。普通突变与隐私敏感动作（`background.set_value`、`act.perform_action`、剪贴板读写、安全 `dock.select_menu` 等）弹审批；高危突变（`apps.quit`、`windows.close`、`dialog.accept`、危险菜单/dialog 词、`act.perform_action AXConfirm` 等）禁 AllowAlways。
 
 外部连接器写动作由 `permission::engine::classify_external_connector_action` 识别：内置 Feishu / Lark 写工具走精确匹配；MCP / plugin 工具走保守启发——必须**同时**命中连接器名（Gmail、Calendar、Drive、Sheets、Slack、Notion、Jira、GitHub、Linear、Airtable、Salesforce、HubSpot、Feishu/Lark 等）**和** mutating 动词（send/create/update/delete/share/upload/submit/cancel/merge 等）。读类工具（search/list/get）不命中。
 

@@ -925,7 +925,7 @@ turn），调用方必须据此自行收敛本地活动状态，不得继续空�
 | `mac_control_list_displays` | `GET /api/mac-control/displays`（面板快捷条显示器下拉；server 模式返回空 + error） | ✅ |
 | `tool_recent_actions` | `GET /api/tool-actions?source=&sessionId=&limit=`（浏览器 / mac control 面板执行历史，读内存 ring buffer） | ✅ |
 
-这些是前端 Transport 层的桌面状态 / 权限 / 画面镜像入口；聊天里的 builtin tool 统一叫 `mac_control`，其 `wait/apps/windows/act/menu/dialog` 等动作在 ha-core 工具执行层分发，不按每个 op 增加 Tauri / HTTP command。HTTP/server 模式保持同形状响应，但本机桌面控制返回 `supported=false`。
+这些是前端 Transport 层的桌面状态 / 权限 / 画面镜像入口；聊天里的 builtin tool 统一叫 `mac_control`，其 `wait/apps/windows/background/act/menu/dialog` 等动作在 ha-core 工具执行层分发，不按每个 op 增加 Tauri / HTTP command。HTTP/server 模式保持同形状响应，但本机桌面控制返回 `supported=false`。
 
 ### Providers
 

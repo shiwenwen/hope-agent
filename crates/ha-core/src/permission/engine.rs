@@ -1175,6 +1175,7 @@ fn check_mac_control_action(ctx: &ResolveContext<'_>) -> Option<AskReason> {
         ("windows", Some("move")) => "windows.move",
         ("windows", Some("resize")) => "windows.resize",
         ("windows", Some("minimize")) => "windows.minimize",
+        ("background", Some("set_value")) => "background.set_value",
         ("act", Some("click")) => "act.click",
         ("act", Some("click_point")) => "act.click_point",
         ("act", Some("move_cursor")) => "act.move_cursor",
@@ -1876,6 +1877,31 @@ mod tests {
             Decision::Ask {
                 reason: AskReason::MacControlAction { .. }
             }
+        ));
+    }
+
+    #[test]
+    fn mac_control_background_write_requires_approval_but_inspection_is_read_only() {
+        let empty = Vec::new();
+        let mut args = json!({"action":"background", "op":"inspect",
+            "bundleId":"com.example.Editor", "windowTitle":"Draft"});
+        assert_eq!(
+            resolve(&ctx(
+                "mac_control",
+                &args,
+                SessionMode::Default,
+                &empty,
+                &empty
+            )),
+            Decision::Allow
+        );
+        args["op"] = json!("set_value");
+        args["fieldId"] = json!("bg_10c13e83d8684950afa10c202dfdf9ef");
+        args["value"] = json!("draft");
+        assert!(matches!(
+            resolve(&ctx("mac_control", &args, SessionMode::Default, &empty, &empty)),
+            Decision::Ask { reason: AskReason::MacControlAction { action } }
+                if action == "background.set_value"
         ));
     }
 
