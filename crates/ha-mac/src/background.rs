@@ -70,9 +70,9 @@ impl Request {
             }
             Some("set_value") => {
                 let field_id = text("fieldId")?;
-                if !field_id
+                if field_id
                     .strip_prefix("bg_")
-                    .is_some_and(|s| Uuid::parse_str(s).is_ok())
+                    .is_none_or(|s| Uuid::parse_str(s).is_err())
                 {
                     return Err("Use the fieldId returned by background.inspect.".into());
                 }
