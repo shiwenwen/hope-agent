@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest"
-import { cronAttention, cronSearchHaystack, runLogDotColor, runStatusDisplay } from "./cronHelpers"
+import {
+  buildCronFromVisual,
+  parseCronToVisual,
+  formatSchedule,
+  cronAttention,
+  cronSearchHaystack,
+  runLogDotColor,
+  runStatusDisplay,
+} from "./cronHelpers"
 import type { CronJob } from "./CronJobForm.types"
 
 describe("runLogDotColor (C21)", () => {
@@ -130,5 +138,58 @@ describe("cronAttention", () => {
     expect(haystack).toContain("ops channel")
     expect(haystack).toContain("provider rate limited")
     expect(haystack).toBe(haystack.toLowerCase())
+  })
+})
+
+describe("IM and desktop calendar round trips", () => {
+  const build = (raw: string, overrides: Partial<ReturnType<typeof parseCronToVisual>> = {}) => {
+    const v = { ...parseCronToVisual(raw), ...overrides }
+    return buildCronFromVisual(v.freq, v.hour, v.minute, v.weekdays, v.monthDay, raw)
+  }
+
+  it("uses the scheduler's Sunday-based ordinals and keeps weekday names on clock edits", () => {
+    const raw = "0 7 8 * * MON-FRI *"
+    for (const expr of [raw, "0 7 8 ? * 2-6", "0 7 8 * * mon,tue,wed,thu,fri"]) {
+      const v = parseCronToVisual(expr)
+      expect(v.freq).toBe("weekly")
+      expect(v.weekdays).toEqual([true, true, true, true, true, false, false])
+      expect(build(expr)).toBe(expr)
+    }
+    expect(build(raw, { hour: "20", minute: "15" })).toBe("0 15 20 * * MON-FRI *")
+    expect(build(raw, { weekdays: Array(7).fill(false) })).toBe("")
+    const days = [true, false, false, false, false, true, true]
+    const weekly = build("0 0 8 * * *", { freq: "weekly", weekdays: days })
+    expect(weekly).toBe("0 0 8 * * 2,7,1")
+    expect(parseCronToVisual(weekly).weekdays).toEqual(days)
+  })
+
+  it("keeps expressions outside the visual controls in custom mode", () => {
+    for (const raw of [
+      "30 0 8 * * MON-FRI",
+      "0 0 8,18 * * MON-FRI",
+      "0 */15 * * * *",
+      "0 0 8 * JAN MON",
+      "0 0 8 1,15 * *",
+      "0 0 8 * * * 2032",
+      "0 0 8 * * MON-WED/2",
+      "0 0 8 * * 1-9999999999999",
+      "0 0 8 * * 0",
+    ]) {
+      expect(parseCronToVisual(raw).freq).toBe("custom")
+      expect(build(raw)).toBe(raw)
+    }
+  })
+
+  it("shows a phone edit with the same time zone in the list, detail and chat card", () => {
+    const format = (expression: string, timezone?: string) =>
+      formatSchedule({ type: "cron", expression, timezone }, (k) => k)
+    expect(format("0 7 8 * * MON-FRI *", "Asia/Shanghai")).toBe(
+      "cron.mondayToFriday · 08:07 Asia/Shanghai",
+    )
+    expect(format("0 0 9 * * *")).toBe("cron.freq_daily · 09:00 UTC")
+    expect(format("0 0 8 * * 1")).toBe("cron.freq_weekly cron.weekSun · 08:00 UTC")
+    expect(format("0 0 8,18 * * MON-FRI", "Asia/Tokyo")).toBe(
+      "Cron: 0 0 8,18 * * MON-FRI · Asia/Tokyo",
+    )
   })
 })

@@ -149,7 +149,9 @@ In Feishu or Telegram, tap a page number or jump to the first or last page. Chec
 2. Send `/tasks` again and select a task delivered to this chat or bound to this session. In WeChat, copy the full command next to it. **Run history** lists recent runs. Previews are available for this session’s own results or results with a delivery receipt for this chat. Older runs may display only their status.
 3. Choose **Change time**, **Pause** or **Resume**. Check the time zone and next run, then confirm within five minutes. Changes affect every recipient. Pausing lets the current run finish. Changing the time keeps a paused task paused.
 
-For example, choose **Change time** and replace `HH:mm` in the suggested command with `08:30` to move a weekday report without changing its days. Use `YYYY-MM-DD HH:mm` for a one-time task in the Hope host’s local time. Use `90m` or `2h` for an interval while keeping the original start. Edit complex schedules with multiple times on desktop. Send `/tasks` again if the task changed or the confirmation expired.
+For example, choose **Change time** and replace `HH:mm` in the suggested command with `08:30` to move a weekday report without changing its days. Use `YYYY-MM-DD HH:mm` for a one-time task in the Hope host’s local time. Use `90m` or `2h` for an interval while keeping the original start. Edit complex schedules with multiple times on desktop. Send `/tasks` again if the task changed, you switched conversations, or the confirmation expired.
+
+After you confirm on your phone, the task list, calendar, task details and chat card refresh on desktop. Renaming the task there preserves its schedule and time zone.
 
 ---
 

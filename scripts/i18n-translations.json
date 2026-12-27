@@ -350,6 +350,8 @@
       "coreMemoryModelLimited": "このモデル向けに一時的に制限"
     },
     "cron": {
+      "mondayToFriday": "月〜金",
+      "weekdayRequired": "曜日を少なくとも1つ選んでください。",
       "addDeliveryTarget": "配信先を追加",
       "deliveryTargets": "結果を IM チャネルに送信",
       "deliveryTargetsDesc": "ジョブの最終出力を選択した IM 会話に一斉送信します（失敗時は短いエラー通知を送信）",
@@ -3352,6 +3354,8 @@
       "coreMemoryModelLimited": "현재 모델에 맞게 일시적으로 제한됨"
     },
     "cron": {
+      "mondayToFriday": "월~금",
+      "weekdayRequired": "요일을 하나 이상 선택하세요.",
       "addDeliveryTarget": "대상 추가",
       "deliveryTargets": "결과를 IM 채널로 전송",
       "deliveryTargetsDesc": "작업의 최종 출력을 선택한 IM 대화에 전달(실패 시 간단한 오류 알림 전송)",
@@ -6353,6 +6357,8 @@
       "coreMemoryModelLimited": "已針對目前模型暫時裁剪"
     },
     "cron": {
+      "mondayToFriday": "週一至週五",
+      "weekdayRequired": "請至少選擇一週中的一天。",
       "addDeliveryTarget": "新增目標",
       "deliveryTargets": "將結果傳送至 IM 頻道",
       "deliveryTargetsDesc": "任務完成後將最終輸出一次性傳送至選定 IM 對話（失敗時傳送簡短錯誤訊息）",
@@ -9325,6 +9331,8 @@
       "coreMemoryModelLimited": "bu model için geçici olarak sınırlandı"
     },
     "cron": {
+      "mondayToFriday": "Pzt–Cum",
+      "weekdayRequired": "Haftanın en az bir gününü seçin.",
       "addDeliveryTarget": "Hedef ekle",
       "deliveryTargets": "Sonucu IM kanalına gönder",
       "deliveryTargetsDesc": "Görevin nihai çıktısını seçilen IM konuşmalarına dağıt (hatalar kısa bir hata bildirimi gönderir)",
@@ -12322,6 +12330,8 @@
       "coreMemoryModelLimited": "tạm thời giới hạn cho mô hình này"
     },
     "cron": {
+      "mondayToFriday": "Thứ Hai–Thứ Sáu",
+      "weekdayRequired": "Hãy chọn ít nhất một ngày trong tuần.",
       "addDeliveryTarget": "Thêm đích",
       "deliveryTargets": "Gửi kết quả đến kênh IM",
       "deliveryTargetsDesc": "Phát kết quả cuối của tác vụ đến các cuộc trò chuyện IM đã chọn (thất bại sẽ gửi thông báo lỗi ngắn)",
@@ -15641,6 +15651,8 @@
       "viewSystemPrompt": "Instrução do sistema"
     },
     "cron": {
+      "mondayToFriday": "Seg–sex",
+      "weekdayRequired": "Selecione pelo menos um dia da semana.",
       "addDeliveryTarget": "Adicionar destino",
       "deliveryTargets": "Enviar resultado para canal IM",
       "deliveryTargetsDesc": "Distribuir a saída final da tarefa para as conversas IM selecionadas (falhas enviam um aviso curto de erro)",
@@ -18683,6 +18695,8 @@
       "coreMemoryModelLimited": "временно ограничено для этой модели"
     },
     "cron": {
+      "mondayToFriday": "Пн–Пт",
+      "weekdayRequired": "Выберите хотя бы один день недели.",
       "addDeliveryTarget": "Добавить цель",
       "deliveryTargets": "Отправить результат в IM-канал",
       "deliveryTargetsDesc": "Рассылать финальный вывод задачи в выбранные IM-переписки (при сбое отправляется краткое уведомление об ошибке)",
@@ -21711,6 +21725,8 @@
       "coreMemoryModelLimited": "محدودة مؤقتًا لهذا النموذج"
     },
     "cron": {
+      "mondayToFriday": "الاثنين – الجمعة",
+      "weekdayRequired": "اختر يومًا واحدًا على الأقل من أيام الأسبوع.",
       "addDeliveryTarget": "إضافة هدف",
       "deliveryTargets": "إرسال النتيجة إلى قناة IM",
       "deliveryTargetsDesc": "توزيع الناتج النهائي للمهمة إلى محادثات IM المحددة (عند الفشل تُرسل رسالة خطأ قصيرة)",
@@ -24812,6 +24828,8 @@
       "viewSystemPrompt": "Instrucción del sistema"
     },
     "cron": {
+      "mondayToFriday": "Lun–vie",
+      "weekdayRequired": "Selecciona al menos un día de la semana.",
       "addDeliveryTarget": "Añadir destino",
       "deliveryTargets": "Enviar resultado a canal IM",
       "deliveryTargetsDesc": "Repartir la salida final de la tarea a las conversaciones IM seleccionadas (los fallos envían un aviso corto de error)",
@@ -27863,6 +27881,8 @@
       "coreMemoryModelLimited": "dihadkan sementara untuk model ini"
     },
     "cron": {
+      "mondayToFriday": "Isn–Jum",
+      "weekdayRequired": "Pilih sekurang-kurangnya satu hari dalam seminggu.",
       "addDeliveryTarget": "Tambah sasaran",
       "deliveryTargets": "Hantar hasil ke saluran IM",
       "deliveryTargetsDesc": "Kongsi output akhir kerja ke perbualan IM terpilih (kegagalan hantar pemberitahuan ralat ringkas)",
@@ -30778,6 +30798,10 @@
       "response": "响应",
       "authMethod": "认证方式",
       "testSteps": "测试步骤"
+    },
+    "cron": {
+      "mondayToFriday": "周一至周五",
+      "weekdayRequired": "请至少选择一周中的一天。"
     },
     "dashboard": {
       "detail": {

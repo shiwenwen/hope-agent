@@ -34,6 +34,49 @@ pub(super) fn when(schedule: &CronSchedule, date: DateTime<Utc>) -> String {
     format!("{} {}", local.format(format), local.offset())
 }
 
+// Use the same Sunday-based numbers as the scheduler and the desktop form.
+// Other cron syntax remains literal: a range with a step must not look daily.
+fn weekday_text(field: &str) -> String {
+    let upper = field.to_ascii_uppercase();
+    if matches!(
+        upper.as_str(),
+        "MON-FRI" | "MON,TUE,WED,THU,FRI" | "2-6" | "2,3,4,5,6"
+    ) {
+        return weekdays().into();
+    }
+    let names = super::super::menu::tr([
+        "周日 周一 周二 周三 周四 周五 周六",
+        "週日 週一 週二 週三 週四 週五 週六",
+        "Sun Mon Tue Wed Thu Fri Sat",
+        "日 月 火 水 木 金 土",
+        "일 월 화 수 목 금 토",
+        "Dom Lun Mar Mié Jue Vie Sáb",
+        "Dom Seg Ter Qua Qui Sex Sáb",
+        "Вс Пн Вт Ср Чт Пт Сб",
+        "الأحد الاثنين الثلاثاء الأربعاء الخميس الجمعة السبت",
+        "Paz Pzt Sal Çar Per Cum Cmt",
+        "CN T2 T3 T4 T5 T6 T7",
+        "Ahd Isn Sel Rab Kha Jum Sab",
+    ]);
+    let labels = upper.split(',').map(|part| {
+        let day = match part {
+            "1" | "SUN" => 0,
+            "2" | "MON" => 1,
+            "3" | "TUE" => 2,
+            "4" | "WED" => 3,
+            "5" | "THU" => 4,
+            "6" | "FRI" => 5,
+            "7" | "SAT" => 6,
+            _ => return None,
+        };
+        names.split_whitespace().nth(day)
+    });
+    match labels.collect::<Option<Vec<_>>>() {
+        Some(days) => days.join(", "),
+        None => field.to_owned(),
+    }
+}
+
 pub(super) fn display(schedule: &CronSchedule) -> String {
     match schedule {
         CronSchedule::At { timestamp } => parse_flexible_timestamp(timestamp)
@@ -54,12 +97,7 @@ pub(super) fn display(schedule: &CronSchedule) -> String {
                     | ["*", "*", "*", "*"]
                     | ["*", "*", "?"]
                     | ["*", "*", "?", "*"] => daily().to_string(),
-                    ["*" | "?", "*", days] | ["*" | "?", "*", days, "*"]
-                        if days.eq_ignore_ascii_case("MON-FRI") =>
-                    {
-                        weekdays().to_string()
-                    }
-                    ["*" | "?", "*", days] | ["*" | "?", "*", days, "*"] => days.to_string(),
+                    ["*" | "?", "*", days] | ["*" | "?", "*", days, "*"] => weekday_text(days),
                     _ => parts[3..].join(" "),
                 };
                 let clock = time.format(if time.second() == 0 {
@@ -183,6 +221,37 @@ mod tests {
 
     fn now() -> DateTime<Utc> {
         "2026-12-20T01:00:00Z".parse().unwrap()
+    }
+
+    #[test]
+    fn desktop_weekdays_match_the_scheduler_and_phone_display() {
+        for (days, date) in [
+            ("1", "2026-12-20"),
+            ("2", "2026-12-21"),
+            ("7", "2026-12-26"),
+            ("2-6", "2026-12-21"),
+            ("2,3,4,5,6", "2026-12-21"),
+        ] {
+            let schedule = CronSchedule::Cron {
+                expression: format!("0 7 8 * * {days}"),
+                timezone: None,
+            };
+            assert_eq!(
+                compute_next_run(&schedule, &now()).unwrap().to_rfc3339(),
+                format!("{date}T08:07:00+00:00")
+            );
+            assert_eq!(
+                display(&schedule),
+                format!("{} · 08:07 UTC", weekday_text(days))
+            );
+        }
+        for days in ["MON-FRI", "2-6", "2,3,4,5,6"] {
+            assert_eq!(weekday_text(days), weekdays());
+        }
+        assert_eq!(weekday_text("1"), weekday_text("Sun"));
+        assert_eq!(weekday_text("2"), weekday_text("MON"));
+        assert_eq!(weekday_text("7"), weekday_text("sat"));
+        assert_eq!(weekday_text("MON-FRI/2"), "MON-FRI/2");
     }
 
     #[test]
