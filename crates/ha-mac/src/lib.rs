@@ -15,6 +15,7 @@
 #[macro_use]
 extern crate ha_base;
 
+pub mod background;
 mod tool;
 
 /// 装配入口（幂等）：
@@ -163,6 +164,9 @@ pub trait MacControlBridge: Send + Sync {
         request: MacControlWindowsRequest,
     ) -> Result<MacControlWindowsResult, String>;
     async fn act(&self, request: MacControlActRequest) -> Result<MacControlActResult, String>;
+    /// Check Accessibility in the native worker. Never invoke foreground
+    /// operations or screen capture on this path, including on failure.
+    async fn background(&self, call: background::Call) -> Result<background::Outcome, String>;
     async fn menu(&self, request: MacControlMenuRequest) -> Result<MacControlMenuResult, String>;
     async fn clipboard(
         &self,
@@ -1393,7 +1397,11 @@ fn sanitize_spaces_tool_args(args: &mut serde_json::Value) {
 
 pub fn preflight_tool_args(args: &serde_json::Value) -> Option<String> {
     let action = args.get("action").and_then(|value| value.as_str())?;
+    if action != "background" && args.get("fieldId").is_some_and(has_non_empty_string) {
+        return Some("A background fieldId is valid only for background.set_value.".into());
+    }
     match action {
+        "background" => background::Request::parse(args).err(),
         "apps" => {
             let request = match parse_preflight_request::<MacControlAppsRequest>(args, "apps") {
                 Ok(request) => request.clamped(),

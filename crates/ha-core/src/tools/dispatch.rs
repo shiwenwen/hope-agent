@@ -1091,6 +1091,7 @@ mod tests {
                 "dock",
                 "spaces",
                 "windows",
+                "background",
                 "act",
                 "menu",
                 "clipboard",
@@ -1146,6 +1147,21 @@ mod tests {
             .filter_map(|v| v.as_str())
             .collect::<Vec<_>>();
         assert_eq!(window_scopes, vec!["frontmost", "all"]);
+        let background = def
+            .to_compact_call_variant("background", crate::tools::ToolProvider::OpenAI)
+            .expect("background controls can be deferred");
+        for key in ["op", "bundleId", "windowTitle", "fieldId", "value"] {
+            assert!(background["parameters"]["properties"].get(key).is_some());
+        }
+        assert!(background["parameters"]["properties"].get("keys").is_none());
+        assert_eq!(
+            background["parameters"]["properties"]["op"]["enum"],
+            serde_json::json!(["inspect", "set_value"])
+        );
+        assert_eq!(
+            background["parameters"]["required"],
+            serde_json::json!(["op", "bundleId", "windowTitle"])
+        );
         assert!(def
             .parameters
             .pointer("/properties/includeSnapshot")
