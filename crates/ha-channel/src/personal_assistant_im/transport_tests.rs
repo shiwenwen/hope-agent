@@ -73,6 +73,13 @@ fn no_groups_other_apps_automated_senders_or_implicit_timestamps() {
         assert!(inbound::qq(&data).is_none());
     }
     let mut data = event(ImPlatform::Qqbot, 1, "do work");
+    data["d"]["message_reference"] = json!({"message_id": "native-ack"});
+    let quoted = inbound::qq(&data).unwrap();
+    assert_eq!(quoted.parent_id.as_deref(), Some("native-ack"));
+    assert_eq!(quoted.message_id, "m_1");
+    data["d"]["message_reference"] = json!({});
+    assert!(inbound::qq(&data).is_none());
+    data["d"]["message_reference"] = Value::Null;
     data["d"]["author"]["bot"] = json!(true);
     assert!(inbound::qq(&data).is_none());
     let (bot, user, _) = fixture(ImPlatform::Wechat);

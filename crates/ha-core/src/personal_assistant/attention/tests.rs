@@ -461,6 +461,50 @@ fn personal_assistant_im_direct_work_notifies_once_and_never_moves_to_another_pa
                     db.finish_assistant_attention_im(&notice.id, Some(receipt), at + 61)
                         .unwrap();
                     assert!(claim_notice(&db, "im", at + 122).is_none());
+                    if platform == ImPlatform::Qqbot {
+                        // A continuation quotes the outgoing notice. Its immediate
+                        // reply must reference the new C2C message, not that notice
+                        // or the original work request.
+                        let time = at + 123;
+                        let continuation = || DirectInput {
+                            peer: lease.peer.clone().unwrap(),
+                            message_id: "continue-c2c".into(),
+                            parent_id: Some("native-ack".into()),
+                            sent_at: time,
+                            text: "Continue this work".into(),
+                        };
+                        assert_eq!(
+                            db.receive_assistant_direct_update(&lease, continuation(), time)
+                                .unwrap(),
+                            IngressOutcome::Queued
+                        );
+                        assert_eq!(
+                            db.receive_assistant_direct_update(&lease, continuation(), time)
+                                .unwrap(),
+                            IngressOutcome::Duplicate
+                        );
+                        let pending = db.assistant_im_pending_commands().unwrap();
+                        assert_eq!(pending.len(), 1);
+                        let command = &pending[0].request_id;
+                        let next = db.prepare_assistant_im_context(command, time).unwrap();
+                        assert_eq!(next.text, "Continue this work");
+                        assert_eq!(next.targets.len(), 1);
+                        let reply = db
+                            .enqueue_assistant_im_dialog_reply(command, "Continuing", time)
+                            .unwrap();
+                        let delivery = db.prepare_assistant_im_delivery(time).unwrap().unwrap();
+                        assert_eq!(delivery.id, reply);
+                        assert_eq!(
+                            db.assistant_qq_reply_id(&lease, Some(&reply), time)
+                                .unwrap()
+                                .as_deref(),
+                            Some("continue-c2c")
+                        );
+                        assert!(db
+                            .assistant_qq_reply_id(&lease, Some(&reply), time + 3600)
+                            .unwrap()
+                            .is_none());
+                    }
                 }
             });
         }

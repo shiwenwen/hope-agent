@@ -1318,6 +1318,7 @@ fn consume_input(
                 if let Some(outcome) = crate::personal_assistant::attention::replies::consume_reply(
                     tx,
                     state,
+                    request_id,
                     input.update_id,
                     input.user_id,
                     input.chat_id,
