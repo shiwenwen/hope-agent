@@ -91,12 +91,12 @@ impl Request {
             "menu" => &["controlId", "path"],
             _ => return Err("Use inspect, set_value, click, scroll, menu_list or menu.".into()),
         };
-        if args.as_object().is_some_and(|o| {
-            o.iter().any(|(k, v)| {
-                !v.is_null()
-                    && !matches!(k.as_str(), "action" | "op" | "bundleId" | "windowTitle")
-                    && !(k == "foreground" && v == false)
-                    && !keys.contains(&k.as_str())
+        if !args.as_object().is_some_and(|o| {
+            o.iter().all(|(k, v)| {
+                v.is_null()
+                    || matches!(k.as_str(), "action" | "op" | "bundleId" | "windowTitle")
+                    || keys.contains(&k.as_str())
+                    || (k == "foreground" && v == false)
             })
         }) {
             return Err(
