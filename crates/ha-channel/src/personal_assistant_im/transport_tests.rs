@@ -16,7 +16,9 @@ use wiremock::{
 
 fn fixture(platform: ImPlatform) -> (&'static str, &'static str, &'static str) {
     match platform {
-        ImPlatform::Feishu => ("cli_synthetic", "ou_owner", "/open-apis/im/v1/messages"),
+        ImPlatform::Feishu | ImPlatform::Lark => {
+            ("cli_synthetic", "ou_owner", "/open-apis/im/v1/messages")
+        }
         ImPlatform::Wechat => (
             "synthetic@im.bot",
             "owner@im.wechat",
@@ -30,7 +32,7 @@ fn fixture(platform: ImPlatform) -> (&'static str, &'static str, &'static str) {
 fn event(platform: ImPlatform, id: i64, text: &str) -> Value {
     let (app, user, _) = fixture(platform);
     match platform {
-        ImPlatform::Feishu => {
+        ImPlatform::Feishu | ImPlatform::Lark => {
             json!({"header":{"event_type":"im.message.receive_v1","app_id":app,"tenant_key":"tenant"},"event":{
             "sender":{"sender_type":"user","sender_id":{"open_id":user},"tenant_key":"tenant"},
             "message":{"chat_id":"oc_personal","chat_type":"p2p","message_id":format!("m_{id}"),"message_type":"text","create_time":(now()*1000).to_string(),"content":json!({"text":text}).to_string()}}})
@@ -132,7 +134,7 @@ async fn local_client(server: &MockServer, platform: ImPlatform) -> DirectClient
         .build()
         .unwrap();
     match platform {
-        ImPlatform::Feishu => {
+        ImPlatform::Feishu | ImPlatform::Lark => {
             Mock::given(method("POST"))
                 .and(path("/open-apis/auth/v3/tenant_access_token/internal"))
                 .respond_with(ResponseTemplate::new(200).set_body_json(
@@ -142,7 +144,7 @@ async fn local_client(server: &MockServer, platform: ImPlatform) -> DirectClient
                 .await;
             let auth =
                 FeishuAuth::with_client("cli_synthetic", "test", &server.uri(), http.clone());
-            DirectClient::Feishu(FeishuApi::with_client(Arc::new(auth), http))
+            DirectClient::Feishu(FeishuApi::with_client(Arc::new(auth), http), ".feishu.cn")
         }
         ImPlatform::Qqbot => DirectClient::Qqbot(Box::new(QqBotApi::with_client(
             Arc::new(QqBotAuth::with_test_token()),
@@ -197,7 +199,7 @@ async fn gateway_event(inbox: &PrivateInbox, data: Value) {
     use tokio_tungstenite::tungstenite::Message;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let feishu = inbox.lease.platform == ImPlatform::Feishu;
+    let feishu = matches!(inbox.lease.platform, ImPlatform::Feishu | ImPlatform::Lark);
     let worker = async {
         let url = format!("ws://{addr}/?service_id=12");
         let mut socket = WsConnection::connect_pinned(&url, &[addr]).await.unwrap();
@@ -273,7 +275,7 @@ async fn sent(server: &MockServer, platform: ImPlatform) -> Vec<Value> {
 fn body(platform: ImPlatform, request: &Value) -> String {
     match platform {
         ImPlatform::Qqbot => request["content"].as_str().unwrap().into(),
-        ImPlatform::Feishu => {
+        ImPlatform::Feishu | ImPlatform::Lark => {
             assert_eq!(request["receive_id"], "oc_personal");
             serde_json::from_str::<Value>(request["content"].as_str().unwrap()).unwrap()["text"]
                 .as_str()
@@ -301,7 +303,9 @@ async fn exercise(platform: ImPlatform, root: &std::path::Path) {
             let index = count.fetch_add(1, Ordering::SeqCst);
             let id = format!("sent-{index}");
             let response = match (platform, index < 3) {
-                (ImPlatform::Feishu, true) => json!({"code":0,"msg":"ok","data":{"message_id":id}}),
+                (ImPlatform::Feishu | ImPlatform::Lark, true) => {
+                    json!({"code":0,"msg":"ok","data":{"message_id":id}})
+                }
                 (ImPlatform::Qqbot, true) => json!({"id":id}),
                 (ImPlatform::Wechat, true) => json!({"ret":0}),
                 (_, false) => json!({"ret":-1,"errcode":42,"code":42,"msg":"rejected"}),
@@ -313,7 +317,7 @@ async fn exercise(platform: ImPlatform, root: &std::path::Path) {
         .mount(&server)
         .await;
     let path = root.join(format!("{}.db", platform.key()));
-    let db = Arc::new(SessionDB::open(&path).unwrap());
+    let db = Arc::new(ha_core::test_support::create_im_test_database(&path));
     let secret = DirectSecret {
         platform,
         subject: app.into(),
@@ -379,19 +383,20 @@ async fn exercise(platform: ImPlatform, root: &std::path::Path) {
         PairingState::Active
     );
     let work = db.create_session("ha-main").unwrap();
-    db.set_assistant_im_grant(
-        SessionGrant {
-            session_id: work.id,
-            revision: 0,
-            query_status: true,
-            delegate: true,
-            stop: false,
-            completion_notice: true,
-            expires_at: now() + 3600,
-        },
-        now(),
-    )
-    .unwrap();
+    let grant = db
+        .set_assistant_im_grant(
+            SessionGrant {
+                session_id: work.id,
+                revision: 0,
+                query_status: true,
+                delegate: true,
+                stop: false,
+                completion_notice: true,
+                expires_at: now() + 3600,
+            },
+            now(),
+        )
+        .unwrap();
     db.set_assistant_im_notifications_paused(false).unwrap();
     ingest(&server, &cache, &inbox, 3, "Prepare release notes").await;
     ingest(&server, &cache, &inbox, 3, "Prepare release notes").await;
@@ -411,20 +416,19 @@ async fn exercise(platform: ImPlatform, root: &std::path::Path) {
     db.enqueue_assistant_im_dialog_reply(&command.request_id, "Accepted", now())
         .unwrap();
     deliver_once(&db, &mut cache).await.unwrap();
-    // Exercise the dedicated proactive transport without a model or real IM.
-    // Core tests separately drive the reminder claim and policy gates.
+    db.enqueue_assistant_im_reply(
+        &route,
+        "synthetic-complete",
+        &grant.session_id,
+        grant.revision,
+        true,
+        "Release notes ready",
+        now(),
+    )
+    .unwrap();
+    deliver_once(&db, &mut cache).await.unwrap();
     let client = &cache.as_ref().unwrap().client;
     let chat = view.chat_id.unwrap();
-    client
-        .submit(
-            &db,
-            &route,
-            chat,
-            "Release notes ready",
-            Submission::Attention("synthetic-notice"),
-        )
-        .await
-        .unwrap();
     let payloads = sent(&server, platform).await;
     assert_eq!(payloads.len(), 3);
     assert_eq!(body(platform, &payloads[1]), "Accepted");
@@ -484,12 +488,17 @@ async fn exercise(platform: ImPlatform, root: &std::path::Path) {
 use std::sync::atomic::AtomicUsize;
 
 #[tokio::test]
-async fn all_three_routes_pair_receive_delegate_reply_and_notify_the_same_private_recipient() {
+async fn app_and_qr_routes_pair_receive_delegate_reply_and_notify_the_same_private_recipient() {
     let temp = tempfile::tempdir().unwrap();
     ha_core::test_support::with_env_vars_async(&[("HA_DATA_DIR", temp.path())], || async {
         assert_eq!(ha_core::paths::root_dir().unwrap(), temp.path());
         std::fs::create_dir_all(ha_core::paths::credentials_dir().unwrap()).unwrap();
-        for platform in [ImPlatform::Feishu, ImPlatform::Wechat, ImPlatform::Qqbot] {
+        for platform in [
+            ImPlatform::Feishu,
+            ImPlatform::Lark,
+            ImPlatform::Wechat,
+            ImPlatform::Qqbot,
+        ] {
             exercise(platform, temp.path()).await;
         }
     })

@@ -17,7 +17,15 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex};
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use connection::Socket as PrivateSocket;
 use connection::{Actor, ConnectError, Credentials, Timing};
+
+pub(crate) async fn connect_private(bot_id: &str, secret: &str) -> Result<PrivateSocket> {
+    let credentials = Credentials::parse(&serde_json::json!({"botId":bot_id,"secret":secret}))?;
+    connection::connect(&credentials, &CancellationToken::new())
+        .await
+        .map_err(|_| anyhow!("WeCom authentication unavailable"))
+}
 
 pub(super) const MAX_TEXT: usize = 20_480;
 type Rejections = Arc<Mutex<HashMap<String, [u8; 32]>>>;
@@ -249,6 +257,7 @@ impl ChannelPlugin for WeComPlugin {
         inbound: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let _guard = self.lifecycle.lock().await;
         let credentials = Credentials::parse(&account.credentials)?;
         let fingerprint = credentials.fingerprint();
@@ -412,6 +421,8 @@ impl ChannelPlugin for WeComPlugin {
             .map(|runtime| runtime.health.lock().expect("WeCom health").clone()))
     }
     async fn validate_credentials(&self, value: &Value) -> Result<String> {
+        let _purpose =
+            crate::personal_assistant_im::direct_bot_guard(&ChannelId::WeCom, value).await?;
         let credentials = Credentials::parse(value)?;
         let cancel = CancellationToken::new();
         self.validate_with(&credentials, || connection::connect(&credentials, &cancel))

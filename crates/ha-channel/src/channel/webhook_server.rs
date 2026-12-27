@@ -15,6 +15,19 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
+/// Global webhook server instance, shared across all webhook-based channels.
+/// Same instance used by Google Chat, LINE, and any future webhook-based plugins.
+pub(crate) static WEBHOOK_SERVER: tokio::sync::OnceCell<Arc<WebhookServer>> =
+    tokio::sync::OnceCell::const_new();
+
+/// Get or start the global webhook server.
+pub(crate) async fn get_or_start_webhook_server() -> Result<Arc<WebhookServer>> {
+    let server = WEBHOOK_SERVER
+        .get_or_try_init(|| async { WebhookServer::start(DEFAULT_WEBHOOK_PORT).await })
+        .await?;
+    Ok(server.clone())
+}
+
 /// Default port for the webhook server (avoids conflict with OAuth callback on 1455).
 pub const DEFAULT_WEBHOOK_PORT: u16 = 1456;
 const MAX_WEBHOOK_BODY_BYTES: usize = 8 * 1024 * 1024;
@@ -73,6 +86,7 @@ impl WebhookServer {
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await?;
+        let port = listener.local_addr()?.port();
 
         app_info!(
             "webhook",
@@ -122,6 +136,24 @@ impl WebhookServer {
         let key = format!("{}/{}", channel, account_id);
         let mut handlers = self.state.handlers.lock().await;
         handlers.remove(&key);
+    }
+
+    // A disconnected worker can finish after its replacement has registered.
+    // Only retire our own handler, never the new one.
+    pub(crate) async fn unregister_if_current(
+        &self,
+        channel: &str,
+        account_id: &str,
+        expected: &WebhookHandlerFn,
+    ) {
+        let key = format!("{channel}/{account_id}");
+        let mut handlers = self.state.handlers.lock().await;
+        if handlers
+            .get(&key)
+            .is_some_and(|current| Arc::ptr_eq(current, expected))
+        {
+            handlers.remove(&key);
+        }
     }
 
     /// Check if any handlers are registered.

@@ -13022,10 +13022,23 @@
       "enableHint": "Tắt chế độ tạm dừng, chọn “{{route}}” làm kênh nhắc và cho phép thông báo hoàn thành với công việc đã chọn.",
       "qrFailed": "Không kiểm tra được đăng nhập WeChat. Hãy quét mã mới.",
       "verifyFailed": "Xác minh thất bại. Hãy kiểm tra thông tin xác thực, quyền của bot và kết nối mạng.",
+      "bridgeToken": "Mã truy cập cầu nối",
+      "saslPassword": "Mật khẩu SASL",
+      "webhook": "Chuyển tiếp webhook HTTPS công khai đến địa chỉ cục bộ này trên thiết bị chạy Hope. Cập nhật đích khi thay kết nối.",
       "setup": {
         "feishu": "Bật bot trong ứng dụng Feishu tự tạo. Đăng ký nhận tin nhắn qua kết nối liên tục, cấp quyền gửi và nhận tin nhắn riêng rồi phát hành ứng dụng.",
         "wechat": "Kiểm tra danh tính bot sau khi quét.",
-        "qqbot": "Dùng bot QQ chính thức hỗ trợ trò chuyện riêng."
+        "qqbot": "Dùng bot QQ chính thức hỗ trợ trò chuyện riêng.",
+        "lark": "Bật bot trong ứng dụng Lark tùy chỉnh. Đăng ký sự kiện nhận tin qua kết nối liên tục, cấp quyền gửi và nhận tin nhắn riêng rồi phát hành ứng dụng.",
+        "wecom": "Dùng bot AI WeCom riêng hỗ trợ kết nối liên tục và chủ động gửi tin. Mỗi bot chỉ dùng được một kết nối.",
+        "discord": "Dùng bot Discord riêng có bật tin nhắn trực tiếp. Gửi lệnh ghép đôi trong cuộc trò chuyện một đối một.",
+        "slack": "Bật Socket Mode và đăng ký message.im. Mã ứng dụng cần quyền connections:write. Bot cần im:history và chat:write.",
+        "whatsapp": "Dùng cầu nối WhatsApp riêng đã đăng nhập qua HTTPS hoặc http://127.0.0.1:cổng. Lời nhắc phải tuân theo khung thời gian gửi tin của nền tảng.",
+        "signal": "Chạy dịch vụ HTTP signal-cli nhiều tài khoản trên máy. Nhập số điện thoại kèm mã quốc gia và cổng trên 127.0.0.1.",
+        "imessage": "Cần máy Mac đã cài và cấp quyền cho imsg 0.16.0+. Hope chỉ dùng tài khoản Tin nhắn của máy Mac này cho các cuộc trò chuyện riêng trên iMessage. Ghép đôi từ tài khoản khác.",
+        "line": "Bật LINE Messaging API và tính năng gửi tin chủ động. Kết bạn với bot rồi thiết lập webhook HTTPS sau khi kết nối.",
+        "googlechat": "Dùng ứng dụng Chat và tài khoản dịch vụ trong cùng dự án Google Cloud. Chọn số dự án làm đối tượng xác thực và thiết lập điểm cuối HTTPS sau khi kết nối.",
+        "irc": "Dùng máy chủ IRCv3 bắt buộc bảo lưu biệt danh cho chủ tài khoản. Cần TLS trên cổng 6697, SASL PLAIN, thẻ tài khoản, giờ máy chủ, ID tin nhắn và phản hồi tin đã gửi. Cả hai biệt danh phải khớp với tên tài khoản."
       },
       "limits": {
         "wechat": "Lời nhắc dùng ngữ cảnh trò chuyện mới nhất. Nếu hết hạn, hãy gửi một tin nhắn mới.",

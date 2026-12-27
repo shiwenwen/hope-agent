@@ -4,12 +4,15 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ha_core::personal_assistant_im::{
-    AssistantImError, BotPurpose, ImPlatform, IngressOutcome, PollLease, QqReplySource,
+    AssistantImError, BotPurpose, DirectMessageSource, ImPlatform, IngressOutcome, PollLease,
 };
 use ha_core::session::SessionDB;
 
 use super::{credentials, direct::DirectClient, now, telegram, PrivateInbox, TelegramClient};
 
+#[cfg(test)]
+#[path = "private_tests.rs"]
+mod private_tests;
 #[cfg(test)]
 #[path = "transport_tests.rs"]
 mod transport_tests;
@@ -84,12 +87,13 @@ impl Transport {
             Submission::Activation(code) => Some(code),
             _ => None,
         };
+        let source = match kind {
+            Submission::Activation(_) => DirectMessageSource::Pairing,
+            Submission::Reply(id) => DirectMessageSource::Dialog(id.to_owned()),
+            Submission::Attention(id) => DirectMessageSource::Attention(id.to_owned()),
+        };
         let anchor = if lease.platform == ImPlatform::Qqbot {
-            let source = match kind {
-                Submission::Activation(_) => QqReplySource::Pairing,
-                Submission::Reply(id) => QqReplySource::Dialog(id.to_owned()),
-                Submission::Attention(id) => QqReplySource::Attention(id.to_owned()),
-            };
+            let source = source.clone();
             let route = lease.clone();
             db.run(move |db| db.assistant_qq_reply_id(&route, source, now()))
                 .await?
@@ -106,7 +110,9 @@ impl Transport {
         match self {
             Self::Telegram(api) => api.send(chat, text, activation).await,
             Self::Direct(api) => {
-                let native = api.send(lease, text, activation, anchor.as_deref()).await?;
+                let native = api
+                    .send(db, lease, text, activation, anchor.as_deref(), &source)
+                    .await?;
                 let route = lease.clone();
                 db.run(move |db| db.record_assistant_direct_receipt(&route, &native, now()))
                     .await
@@ -135,6 +141,10 @@ async fn client_for<'a>(
                 return Err(AssistantImError::StaleGeneration.into());
             }
             Transport::Telegram(client)
+        } else if super::private::uses_login(lease.platform) {
+            Transport::Direct(DirectClient::Private(Box::new(
+                super::private::PrivateClient::load(lease.clone()).await?,
+            )))
         } else {
             let route = lease.clone();
             let secret =
@@ -294,6 +304,11 @@ async fn deliver_once(db: &Arc<SessionDB>, cache: &mut Option<ClientCache>) -> R
         return Ok(());
     };
     let client = client_for(cache, &lease).await?;
+    // A transiently disconnected live session has not attempted a send.
+    // Leave activation and delivery markers untouched until it is ready.
+    if matches!(client,Transport::Direct(DirectClient::Private(api)) if !api.ready(&lease)) {
+        return Ok(());
+    }
     if let Some(activation) = db
         .run(|db| db.prepare_assistant_im_activation(now()))
         .await?

@@ -180,6 +180,7 @@ impl ChannelPlugin for IrcPlugin {
         inbound_tx: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let creds = Self::extract_credentials(&account.credentials)?;
         let account_id = account.id.clone();
 
@@ -284,6 +285,8 @@ impl ChannelPlugin for IrcPlugin {
     }
 
     async fn validate_credentials(&self, credentials: &serde_json::Value) -> Result<String> {
+        let _purpose =
+            crate::personal_assistant_im::direct_bot_guard(&ChannelId::Irc, credentials).await?;
         let creds = Self::extract_credentials(credentials)?;
         let nick = IrcClient::probe(&creds).await?;
         Ok(nick)
