@@ -12954,17 +12954,17 @@
     },
     "im": {
       "identityInUse": "Bu bot zaten iş konuşmalarında kullanılıyor. Asistan için ayrı bir bot oluşturun; mevcut bağlantı değiştirilmedi.",
-      "title": "Telegram bağla",
-      "separateBot": "Asistan için ayrı bir Telegram botu oluşturun ve özel sohbetinizi eşleştirin. Proje sohbetleri için iş botunu kullanın.",
+      "title": "Özel sohbet bağla",
+      "separateBot": "Tek seferde bir özel bot bağlayın. Kendi özel sohbetinizi eşleyin ve iş için ayrı bir bot kullanın.",
       "token": "Özel bot belirteci",
       "connect": "Doğrula ve bağla",
       "botId": "Bot kimliği",
-      "userId": "Telegram kullanıcı kimliği",
+      "userId": "Kullanıcı kimliği",
       "chatId": "Özel sohbet kimliği",
       "pair": "Eşleştirme kodu oluştur",
       "codeExpires": "Kodun sona erme zamanı",
       "restartPairing": "Eşleştirmeyi yeniden başlat",
-      "confirm": "Bu Telegram hesabını doğrula",
+      "confirm": "Hesabımı onayla",
       "unpair": "Özel sohbet eşleştirmesini kaldır",
       "remove": "Asistan botunu kaldır",
       "paused": "Proaktif bildirimleri duraklat",
@@ -12976,7 +12976,7 @@
       "stop": "Devredilen işi durdur",
       "completionNotice": "Tamamlanma bildirimleri al",
       "expires": "İznin sona erme zamanı",
-      "statusOnly": "Telegram yanıtları iş durumunu gösterir. Kaynak mesajları ve sonuçları incelemek için Hope uygulamasını açın.",
+      "statusOnly": "Özel sohbette işin durumu görünür. Kaynak mesajları ve sonuçları Hope üzerinden inceleyin.",
       "revoke": "Erişimi iptal et",
       "receipts": "Gönderim kayıtları",
       "openBot": "Botu Telegram içinde aç",
@@ -12985,7 +12985,7 @@
       "state": {
         "unpaired": "Özel sohbetinizi bu botla eşleştirin.",
         "awaiting_code": "Eşleştirme komutunu bu botun özel sohbetine gönderin.",
-        "awaiting_confirmation": "Bir özel sohbet kodu gönderdi. Yalnızca bu Telegram kimliğinin size ait olduğunu doğruladıktan sonra onaylayın.",
+        "awaiting_confirmation": "Eşleme kodu alındı. Onaylamadan önce aşağıdaki hesabın size ait olduğunu doğrulayın.",
         "awaiting_activation": "Botun özel sohbetine dönüp Etkinleştir düğmesine basın. Bundan sonra gönderilen yeni mesajlar kabul edilir.",
         "active": "Özel sohbetiniz etkinleştirildi. Erişebileceği işleri aşağıdan seçin."
       },
@@ -12998,11 +12998,28 @@
       },
       "notificationPolicy": "Proaktif bildirimler: {{start}}–{{end}} arasında sessiz saatler ve yerel gün başına en fazla {{limit}} bildirim. Bu politika mesajlarınıza verilen yanıtları sınırlamaz.",
       "notificationTimezone": "Sahibin saat dilimi: {{timezone}}",
-      "notificationTimezoneRequired": "Proaktif bildirimler devre dışı. Etkinleştirmek için sahip profilinde geçerli bir IANA saat dilimi ayarlayın.",
+      "notificationTimezoneRequired": "Otomatik bildirimler kapalı. Bildirim ayarlarında bir kanal seçin ve geçerli bir IANA saat dilimi belirleyin.",
       "deferred": {
         "timezone_required": "Geçerli bir sahip saat dilimi bekleniyor",
         "quiet_hours": "Sessiz saatlerin bitmesi bekleniyor",
         "daily_limit": "Günlük bildirim sınırına ulaşıldı"
+      },
+      "activateDirect": "Botun gönderdiği /ha_activate komutunun tamamını kopyalayıp aynı sohbette gönderin. Ardından iş verebilirsiniz.",
+      "feishu": "Feishu",
+      "tenant": "Kiracı kimliği",
+      "replace": "Botu değiştir",
+      "replaceHint": "Yeni bot bağlandığında eski eşleme ve iş izinleri iptal edilir. Yeni botu eşleyip yeniden izin verin.",
+      "enableHint": "Duraklatmayı kapatın, bildirim kanalı olarak “{{route}}” seçin ve ilgili iş için tamamlanma bildirimlerine izin verin.",
+      "qrFailed": "WeChat oturumu doğrulanamadı. Yeni bir kod tarayın.",
+      "verifyFailed": "Doğrulama başarısız. Kimlik bilgilerini, bot izinlerini ve ağı kontrol edin.",
+      "setup": {
+        "feishu": "Özel Feishu uygulamasında botu etkinleştirin. Kalıcı bağlantıyla gelen mesajlara abone olun, özel mesaj gönderme ve alma izni verip uygulamayı yayımlayın.",
+        "wechat": "Taramadan sonra bot kimliğini kontrol edin.",
+        "qqbot": "Özel sohbeti açık resmî QQ botu kullanın."
+      },
+      "limits": {
+        "wechat": "Hatırlatmalar son sohbetin bağlamını kullanır. Süresi biterse yeni bir mesaj gönderin.",
+        "qqbot": "Yanıtlar aynı sohbete gelir. Otomatik hatırlatmalar platformun izinlerine ve kotalarına bağlıdır."
       }
     },
     "stop": "İşi durdur",
@@ -13046,7 +13063,7 @@
         "heart": "Kalp avatarı"
       },
       "identityHint": "Bu profil kişisel asistanınıza aittir. Diğer Agents ve kendi profilinizden ayrı saklanır.",
-      "botIdentityHint": "Telegram Bot adı ve avatarı Telegram üzerinden ayrı yönetilir. Buradaki değişiklikler Bot profilini güncellemez."
+      "botIdentityHint": "Bot adı ve avatarını ilgili platform yönetir. Hope profili değişiklikleri yalnızca Hope için geçerlidir."
     },
     "welcomeTitle": "Ben {{name}}",
     "welcomeBody": "Ne yapmak istediğinizi söyleyin. Konuşmayı sürdürmek veya devredilen işleri kontrol etmek için buraya dönebilirsiniz.",

@@ -243,6 +243,7 @@ impl ChannelPlugin for FeishuPlugin {
         inbound_tx: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let (app_id, app_secret, domain) = Self::extract_credentials(&account.credentials)?;
 
         let auth = Arc::new(FeishuAuth::new(&app_id, &app_secret, &domain));

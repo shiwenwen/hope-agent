@@ -40,7 +40,7 @@ fn scope_is_current(
 
 // Authority loss is expected; database/corruption errors must remain retryable
 // errors instead of permanently suppressing a legitimate notification.
-fn authorization_valid(result: Result<()>) -> Result<bool> {
+pub(crate) fn authorization_valid(result: Result<()>) -> Result<bool> {
     match result {
         Ok(()) => Ok(true),
         Err(error) if error.downcast_ref::<AssistantImError>().is_some() => Ok(false),
@@ -560,7 +560,9 @@ impl SessionDB {
                     id: row.get(0)?,
                     request_id: row.get(1)?,
                     state,
-                    message_id: row.get(3)?,
+                    message_id: row
+                        .get::<_, Option<i64>>(3)?
+                        .filter(|value| *value < super::direct::HANDLE_BASE),
                     created_at: row.get(4)?,
                     deferred_reason: if state == DeliveryState::Pending
                         && row.get::<_, bool>(5)?
@@ -586,7 +588,9 @@ impl SessionDB {
                             id: row.get(0)?,
                             request_id: format!("pairing:{}", state.view.generation),
                             state: parse_state(&row.get::<_, String>(1)?)?,
-                            message_id: row.get(2)?,
+                            message_id: row
+                                .get::<_, Option<i64>>(2)?
+                                .filter(|value| *value < super::direct::HANDLE_BASE),
                             created_at: row.get(3)?,
                             deferred_reason: None,
                         })

@@ -567,6 +567,8 @@ AND NOT EXISTS (channel_conversations 绑定)
 
 项目会话与未归项目的普通顶层会话都包含。
 
+[个人助手的专属 IM](../agent/personal-assistant.md#专属-im-私聊)使用 `personal_assistant_im` 私人视图。飞书、微信、QQ 和 Telegram 都按连接、配对代际和授权版本隔离，切换连接后不复用旧历史。视图不参与普通会话与主对话的未读聚合。
+
 [个人助手](../agent/personal-assistant.md#主对话未读消息)在固定头像上按**未读消息条数**计数。主对话使用同一套会话已读位置和可见性条件，单独查询。普通对话的全部已读、项目汇总和 Dock 会话数都不包含它。
 
 ### 普通与 IM 互不清除，Scheduled 是普通域的投影

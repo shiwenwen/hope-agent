@@ -354,6 +354,63 @@ pub async fn run_feishu_gateway(
     }
 }
 
+/// The private path shares the wire protocol only. It never creates an IM
+/// account, processes card actions or hands unfiltered events to a worker.
+pub(crate) async fn receive_private(
+    conn: &mut ws::WsConnection,
+    endpoint: &super::api::WsEndpointInfo,
+    inbox: &crate::personal_assistant_im::PrivateInbox,
+) -> anyhow::Result<()> {
+    let service = parse_service_id(&endpoint.url);
+    let cache = DataCache::new();
+    let mut interval = endpoint
+        .ping_interval
+        .clamp(Duration::from_secs(1), Duration::from_secs(300));
+    let mut next = TokioInstant::now() + interval;
+    let mut awaiting_pong = false;
+    loop {
+        let bytes = tokio::select! {
+            biased;
+            _=tokio::time::sleep_until(next)=>{
+                anyhow::ensure!(!awaiting_pong,"Private gateway missed pong");
+                conn.send_binary(encode_frame(&build_ping_frame(service))).await?;
+                awaiting_pong=true;
+                next=TokioInstant::now()+interval;
+                continue;
+            }
+            bytes=conn.recv_binary()=>bytes.ok_or_else(||anyhow::anyhow!("Private gateway closed"))?,
+        };
+        let started = TokioInstant::now();
+        let mut frame = Frame::decode(&bytes[..])?;
+        match frame.method {
+            METHOD_CONTROL if find_header(&frame, HK_TYPE) == Some(TY_PONG) => {
+                awaiting_pong = false;
+                if let Some(updated) = handle_control_frame(&frame) {
+                    interval = updated.clamp(Duration::from_secs(1), Duration::from_secs(300));
+                    next = TokioInstant::now() + interval;
+                }
+            }
+            METHOD_DATA => {
+                if find_header(&frame, HK_TYPE) == Some(TY_EVENT) {
+                    let sum = header_num::<usize>(&frame, HK_SUM, 1);
+                    match resolve_payload(&mut frame, sum, &cache, "private") {
+                        ResolvedPayload::Ready(bytes) => {
+                            if let Ok(data) = serde_json::from_slice(&bytes) {
+                                // A transient DB failure must not acknowledge uncommitted work.
+                                inbox.dispatch(&data).await?;
+                            }
+                        }
+                        ResolvedPayload::Pending => continue,
+                        ResolvedPayload::Drop => (),
+                    }
+                }
+                send_ack(conn, frame, 200, None, started).await?;
+            }
+            _ => (),
+        }
+    }
+}
+
 /// Parse `service_id` from the WS endpoint URL's query string. Defaults to 1
 /// if unparseable — Feishu always sets it, but a sane default keeps the loop
 /// running rather than crashing on a malformed URL.

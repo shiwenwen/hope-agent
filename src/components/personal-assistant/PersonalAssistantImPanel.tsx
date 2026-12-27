@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Check, Loader2 } from "lucide-react"
+import { ArrowRight, Check, Copy, Loader2 } from "lucide-react"
 import { openExternalUrl } from "@/lib/openExternalUrl"
 import { useTransportRevision } from "@/lib/transport-provider"
 import { toast } from "sonner"
@@ -15,10 +15,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { AssistantImSetup, AssistantImPlatformLabel } from "./AssistantImSetup"
 import type { SessionMeta } from "@/types/chat"
 import {
   usePersonalAssistantIm,
   type AssistantImGrant,
+  type AssistantImConnection,
   type AssistantImPairingCode,
 } from "./usePersonalAssistantIm"
 
@@ -143,7 +145,7 @@ function GrantEditor({
       <p className="text-xs text-muted-foreground">
         {t(
           "personalAssistant.im.statusOnly",
-          "Telegram replies show work status. Open Hope to review source messages and results.",
+          "Private replies show work status. Open Hope to review source messages and results.",
         )}
       </p>
       <Button
@@ -160,22 +162,37 @@ function GrantEditor({
 export function PersonalAssistantImPanel({
   sessions,
   visible = true,
+  onNoticeSettings,
 }: {
   sessions: SessionMeta[]
   visible?: boolean
+  onNoticeSettings?: () => void
 }) {
   const revision = useTransportRevision()
-  return visible ? <PersonalAssistantImSettings key={revision} sessions={sessions} /> : null
+  return visible ? (
+    <PersonalAssistantImSettings
+      key={revision}
+      sessions={sessions}
+      onNoticeSettings={onNoticeSettings}
+    />
+  ) : null
 }
 
-function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) {
+function PersonalAssistantImSettings({
+  sessions,
+  onNoticeSettings,
+}: {
+  sessions: SessionMeta[]
+  onNoticeSettings?: () => void
+}) {
   const { t, i18n } = useTranslation()
   const state = usePersonalAssistantIm()
-  const [token, setToken] = useState("")
+  const [switching, setSwitching] = useState(false)
   const [pairingCode, setPairingCode] = useState<AssistantImPairingCode | null>(null)
   const [selectedSessionId, setSelectedSessionId] = useState("")
   const tokenId = useId()
   const connection = state.data?.connection
+  const platform = connection?.platform ?? "telegram"
   const busy = state.loading || state.pending !== null
   const currentCode =
     connection?.state === "awaiting_code" &&
@@ -218,12 +235,12 @@ function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) 
 
   return (
     <section
-      aria-label={t("personalAssistant.im.title", "Connect Telegram")}
+      aria-label={t("personalAssistant.im.title", "Connect a private chat")}
       className="space-y-4 p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-medium">
-          {t("personalAssistant.im.title", "Connect Telegram")}
+          {t("personalAssistant.im.title", "Connect a private chat")}
         </h2>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => void state.refresh()}>
           {t("common.refresh")}
@@ -232,7 +249,7 @@ function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) 
       <p className="text-sm text-muted-foreground">
         {t(
           "personalAssistant.im.separateBot",
-          "Create a dedicated Telegram bot for assistant chat, then pair your own private chat. Use your work bot for project conversations.",
+          "Pair one dedicated bot with your own private chat. Keep your work bot separate.",
         )}
       </p>
       {state.pending && (
@@ -254,7 +271,10 @@ function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) 
         <p role="alert" className="break-words text-sm text-destructive">
           {state.error.includes("assistant_im_identity_in_use")
             ? t("personalAssistant.im.identityInUse")
-            : state.error}
+            : state.error.includes("assistant_im_unavailable") ||
+                state.error.includes("assistant_im_invalid_input")
+              ? t("personalAssistant.im.verifyFailed")
+              : state.error}
         </p>
       )}
       {state.loading && !state.data && (
@@ -263,83 +283,85 @@ function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) 
         </p>
       )}
 
-      {state.data && !connection && (
-        <form
-          className="space-y-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!token.trim() || busy) return
-            void state.mutate("configure", { token: token.trim() }).finally(() => setToken(""))
+      {state.data && (!connection || switching) && (
+        <AssistantImSetup
+          key={connection ? `${connection.connectionId}:${connection.generation}` : "new"}
+          onChangePlatform={state.clearFeedback}
+          current={connection ? platform : undefined}
+          busy={busy}
+          onConnect={async (payload) => {
+            const next = await state.mutate<AssistantImConnection>("configure", payload)
+            if (next) {
+              setSwitching(false)
+              setSelectedSessionId("")
+              setPairingCode(null)
+            }
           }}
-        >
-          <Label htmlFor={tokenId}>{t("personalAssistant.im.token", "Dedicated bot token")}</Label>
-          <Input
-            id={tokenId}
-            type="password"
-            value={token}
-            autoComplete="new-password"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(event) => setToken(event.target.value)}
-            disabled={busy}
-          />
-          <div>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-auto whitespace-normal px-0 text-left"
-              onClick={() =>
-                openExternalUrl("https://t.me/BotFather", {
-                  onError: () => toast.error(t("common.unavailable")),
-                })
-              }
-            >
-              {t("channels.telegramTokenHint")}
-            </Button>
-          </div>
-          <Button type="submit" disabled={busy || !token.trim()}>
-            {t("personalAssistant.im.connect", "Verify and connect bot")}
-          </Button>
-        </form>
+          onCancel={() => {
+            state.clearFeedback()
+            setSwitching(false)
+          }}
+        />
       )}
 
       {connection && (
         <>
           <div className="rounded-md bg-muted/40 p-3 text-sm">
-            <p className="break-all font-medium">@{connection.botUsername}</p>
-            <p className="text-muted-foreground">
-              {t("personalAssistant.im.botId", "Bot ID")} {connection.botId}
+            <p className="break-all font-medium">
+              <AssistantImPlatformLabel platform={platform} /> ·{" "}
+              {platform === "telegram" ? "@" : ""}
+              {connection.botUsername}
             </p>
-            <p role="status">
-              {t(
-                `personalAssistant.im.state.${connection.state}`,
-                {
-                  unpaired: "Connect your private chat to this bot.",
-                  awaiting_code: "Send the pairing command to this bot in your own private chat.",
-                  awaiting_confirmation:
-                    "A private chat submitted the code. Confirm only after checking that this Telegram identity is yours.",
-                  awaiting_activation:
-                    "Return to the bot's private chat and press Enable. Only new messages after that step can be accepted.",
-                  active: "Your private chat is enabled. Choose the work it may access below.",
-                }[connection.state],
-              )}
-            </p>
-            {connection.userId !== null && connection.userId !== undefined && (
-              <p>
-                {t("personalAssistant.im.userId", "Telegram user ID")} {connection.userId}
+            {platform === "telegram" && (
+              <p className="text-muted-foreground">
+                {t("personalAssistant.im.botId")} {connection.botId}
               </p>
             )}
-            {connection.chatId !== null && connection.chatId !== undefined && (
-              <p>
-                {t("personalAssistant.im.chatId", "Private chat ID")} {connection.chatId}
+            <p role="status">
+              {connection.state === "awaiting_activation" && platform !== "telegram"
+                ? t("personalAssistant.im.activateDirect")
+                : t(`personalAssistant.im.state.${connection.state}`)}
+            </p>
+            {connection.userId != null && (
+              <p className="break-all">
+                {t("personalAssistant.im.userId")} {connection.peer?.user ?? connection.userId}
+              </p>
+            )}
+            {connection.chatId != null && (!connection.peer || platform === "feishu") && (
+              <p className="break-all">
+                {t("personalAssistant.im.chatId")} {connection.peer?.chat ?? connection.chatId}
+              </p>
+            )}
+            {connection.peer?.tenant && (
+              <p className="break-all">
+                {t("personalAssistant.im.tenant")} {connection.peer.tenant}
               </p>
             )}
           </div>
 
           {currentCode && (
             <div className="space-y-1 rounded-md border border-border-soft p-3 text-sm">
-              <code className="block select-all break-all">/ha_pair {currentCode.code}</code>
+              <div className="flex items-center justify-between gap-2">
+                <code className="min-w-0 select-all break-all">/ha_pair {currentCode.code}</code>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0 gap-1"
+                  onClick={async () => {
+                    if (Date.now() >= currentCode.expiresAt * 1000) return
+                    try {
+                      await navigator.clipboard.writeText(`/ha_pair ${currentCode.code}`)
+                      toast.success(t("common.copied"))
+                    } catch {
+                      toast.error(t("common.unavailable"))
+                    }
+                  }}
+                >
+                  <Copy className="size-3.5" aria-hidden="true" />
+                  {t("common.copy")}
+                </Button>
+              </div>
               <p className="text-xs text-muted-foreground">
                 {t("personalAssistant.im.codeExpires", "Pairing code expires")}{" "}
                 {formatTime(currentCode.expiresAt)}
@@ -347,17 +369,29 @@ function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) 
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                openExternalUrl("https://t.me/" + encodeURIComponent(connection.botUsername), {
-                  onError: () => toast.error(t("common.unavailable")),
-                })
-              }
-            >
-              {t("personalAssistant.im.openBot", "Open bot in Telegram")}
-            </Button>
+            {platform === "telegram" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  openExternalUrl("https://t.me/" + encodeURIComponent(connection.botUsername), {
+                    onError: () => toast.error(t("common.unavailable")),
+                  })
+                }
+              >
+                {t("personalAssistant.im.openBot", "Open bot in Telegram")}
+              </Button>
+            )}
+            {!switching && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setSwitching(true)}
+              >
+                {t("personalAssistant.im.replace")}
+              </Button>
+            )}
             {connection.state === "unpaired" && (
               <Button size="sm" disabled={busy} onClick={() => void beginPairing()}>
                 {t("personalAssistant.im.pair", "Generate pairing code")}
@@ -388,7 +422,7 @@ function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) 
                     })
                   }
                 >
-                  {t("personalAssistant.im.confirm", "Confirm this Telegram account")}
+                  {t("personalAssistant.im.confirm")}
                 </Button>
               )}
             {connection.state !== "unpaired" && (
@@ -431,6 +465,28 @@ function PersonalAssistantImSettings({ sessions }: { sessions: SessionMeta[] }) 
                     void state.mutate("set_notifications_paused", { paused })
                   }
                 />
+              </div>
+              <div className="space-y-2 text-xs text-muted-foreground">
+                <p>
+                  {t("personalAssistant.im.enableHint", {
+                    route: t("personalAssistant.noticePolicy.routes.im"),
+                  })}
+                </p>
+                {(platform === "wechat" || platform === "qqbot") && (
+                  <p>{t(`personalAssistant.im.limits.${platform}`)}</p>
+                )}
+                {onNoticeSettings && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-foreground"
+                    onClick={onNoticeSettings}
+                  >
+                    {t("personalAssistant.noticePolicy.route")}
+                    <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
+                  </Button>
+                )}
               </div>
               {notificationPolicy && (
                 <div className="space-y-1 text-xs text-muted-foreground">

@@ -2353,6 +2353,10 @@ fn build_router_with_cors(
                 .delete(routes::personal_assistant_im::personal_assistant_im_remove_connection),
         )
         .route(
+            "/personal-assistant/im/wechat/login",
+            post(routes::personal_assistant_im::personal_assistant_im_wechat_login),
+        )
+        .route(
             "/personal-assistant/im/pairing/code",
             post(routes::personal_assistant_im::personal_assistant_im_begin_pairing),
         )

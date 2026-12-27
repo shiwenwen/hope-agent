@@ -396,6 +396,7 @@ impl ChannelPlugin for WeChatPlugin {
         inbound_tx: tokio::sync::mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let token = Self::extract_token(&account.credentials)?;
         let base_url = Self::extract_base_url(&account.settings, &account.credentials);
         let api = Arc::new(WeChatApi::new(Some(token), base_url.clone()));

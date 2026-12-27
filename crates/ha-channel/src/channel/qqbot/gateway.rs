@@ -453,6 +453,58 @@ pub async fn run_qq_gateway(
     );
 }
 
+/// This socket has no ordinary resume file or worker callbacks. Subscribe
+/// only to the platform's combined group/C2C intent and drop every non-C2C
+/// event before processing. Durable message IDs protect reconnects.
+pub(crate) async fn receive_private(
+    ws: &mut WsConnection,
+    token: &str,
+    shard: u64,
+    count: u64,
+    inbox: &crate::personal_assistant_im::PrivateInbox,
+) -> anyhow::Result<()> {
+    let millis = recv_hello(ws, &CancellationToken::new())
+        .await
+        .ok_or_else(|| anyhow::anyhow!("Missing private gateway hello"))?;
+    anyhow::ensure!(
+        (1000..=300000).contains(&millis),
+        "Invalid heartbeat interval"
+    );
+    let mut identify = identify_payload(token, shard, count);
+    identify["d"]["intents"] = serde_json::json!(1_u64 << 25);
+    ws.send_json(&identify).await?;
+    let mut heartbeat = tokio::time::interval(std::time::Duration::from_millis(millis));
+    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut sequence = None::<u64>;
+    let mut pending = false;
+    loop {
+        let text = tokio::select! {
+            biased;
+            _=heartbeat.tick()=>{
+                anyhow::ensure!(!pending,"Private gateway missed heartbeat");
+                ws.send_json(&serde_json::json!({"op":opcode::HEARTBEAT,"d":sequence})).await?;
+                pending=true;
+                continue;
+            }
+            text=ws.recv_text()=>text.ok_or_else(||anyhow::anyhow!("Private gateway closed"))?,
+        };
+        let msg: serde_json::Value = serde_json::from_str(&text)?;
+        match msg["op"].as_u64() {
+            Some(opcode::RECONNECT | opcode::INVALID_SESSION) => {
+                anyhow::bail!("Private gateway reconnect")
+            }
+            Some(opcode::HEARTBEAT_ACK) => pending = false,
+            Some(opcode::DISPATCH) => {
+                if msg["t"] == "C2C_MESSAGE_CREATE" {
+                    inbox.dispatch(&msg).await?;
+                }
+                sequence = msg["s"].as_u64().or(sequence);
+            }
+            _ => (),
+        }
+    }
+}
+
 /// Receive the HELLO message (op=10) and extract heartbeat_interval.
 async fn recv_hello(ws: &mut WsConnection, cancel: &CancellationToken) -> Option<u64> {
     let timeout = std::time::Duration::from_secs(30);
@@ -1076,7 +1128,7 @@ fn convert_dms_message(
 }
 
 /// Parse a QQ Bot timestamp string (ISO 8601 format) into a DateTime<Utc>.
-fn parse_qq_timestamp(ts: Option<&str>) -> Option<chrono::DateTime<chrono::Utc>> {
+pub(crate) fn parse_qq_timestamp(ts: Option<&str>) -> Option<chrono::DateTime<chrono::Utc>> {
     let ts = ts?;
     // QQ Bot timestamps can be ISO 8601 format
     chrono::DateTime::parse_from_rfc3339(ts)

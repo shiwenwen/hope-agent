@@ -12954,17 +12954,17 @@
     },
     "im": {
       "identityInUse": "这个机器人已用于工作会话。请为个人助手新建一个机器人，现有连接没有改变。",
-      "title": "连接 Telegram",
-      "separateBot": "为个人助手配置专用 Telegram 机器人，并配对本人的私聊。项目工作对话使用工作机器人。",
+      "title": "连接个人私聊",
+      "separateBot": "一次可连接一个专用机器人。请用自己的账号配对，工作会话的机器人需分开使用。",
       "token": "专用机器人令牌",
       "connect": "核对身份并连接",
       "botId": "机器人 ID",
-      "userId": "Telegram 用户 ID",
+      "userId": "用户 ID",
       "chatId": "本人私聊 ID",
       "pair": "生成配对码",
       "codeExpires": "配对码到期时间",
       "restartPairing": "重新开始配对",
-      "confirm": "确认此 Telegram 账号",
+      "confirm": "确认是我的账号",
       "unpair": "解除本人私聊配对",
       "remove": "移除助手机器人",
       "paused": "暂停主动通知",
@@ -12976,7 +12976,7 @@
       "stop": "停止交办工作",
       "completionNotice": "接收完成提醒",
       "expires": "权限到期时间",
-      "statusOnly": "Telegram 回复展示工作状态。来源消息与结果可在 Hope 查看。",
+      "statusOnly": "私聊只显示工作状态，原消息和结果可在 Hope 查看。",
       "revoke": "撤回权限",
       "receipts": "投递回执",
       "openBot": "在 Telegram 打开机器人",
@@ -12985,7 +12985,7 @@
       "state": {
         "unpaired": "请连接此机器人的本人私聊。",
         "awaiting_code": "请在此机器人的本人私聊中发送配对命令。",
-        "awaiting_confirmation": "有个私聊提交了配对码。请核对这个 Telegram 身份确实属于你，再确认。",
+        "awaiting_confirmation": "有人提交了配对码。请先核对下方的账号，确认本人发送后再继续。",
         "awaiting_activation": "请回到此机器人的私聊中点「启用」。此后新发的消息才会受理。",
         "active": "本人私聊已启用，请在下方选择允许操作的工作。"
       },
@@ -12998,11 +12998,28 @@
       },
       "notificationPolicy": "主动通知：{{start}}–{{end}} 勿扰，每个当地日最多 {{limit}} 条。此策略不限制对你消息的即时回复。",
       "notificationTimezone": "主人时区：{{timezone}}",
-      "notificationTimezoneRequired": "主动通知已关闭。请在主人资料中设置有效的 IANA 时区后启用。",
+      "notificationTimezoneRequired": "主动通知已关闭。请在「主动关注」选择提醒渠道并设置有效的 IANA 时区。",
       "deferred": {
         "timezone_required": "等待有效的主人时区",
         "quiet_hours": "等待勿扰时段结束",
         "daily_limit": "已达到每日通知上限"
+      },
+      "activateDirect": "回到同一私聊，复制机器人发来的 /ha_activate 命令并整行发送。启用后即可交办。",
+      "feishu": "飞书",
+      "tenant": "租户 ID",
+      "replace": "切换机器人",
+      "replaceHint": "连接成功后，原私聊和工作授权将失效。新机器人需重新配对和授权。",
+      "enableHint": "要接收主动提醒，请关闭上方的暂停开关，选择「{{route}}」作为提醒渠道，并为目标工作开启完成提醒。",
+      "qrFailed": "无法读取微信登录状态，请重新扫码。",
+      "verifyFailed": "连接未通过验证。请检查凭据、机器人权限和网络后重试。",
+      "setup": {
+        "feishu": "用飞书自建应用启用机器人，通过长连接订阅接收消息事件，开通私聊收发权限并发布。",
+        "wechat": "扫码后请确认机器人身份。",
+        "qqbot": "请使用支持单聊的 QQ 官方机器人。"
+      },
+      "limits": {
+        "wechat": "提醒使用最近一次私聊的上下文，失效时请再发一条消息。",
+        "qqbot": "交办在私聊中回复，主动提醒受平台权限和额度限制。"
       }
     },
     "stop": "停止工作",
@@ -13046,7 +13063,7 @@
         "heart": "爱心头像"
       },
       "identityHint": "这是个人助手的独立资料，与其他 Agent 和你的个人资料分开保存。",
-      "botIdentityHint": "Telegram Bot 的名字和头像由平台单独管理，这里的修改不会同步到 Bot 资料。"
+      "botIdentityHint": "机器人名称和头像由各平台管理，修改 Hope 资料不会同步到机器人。"
     },
     "welcomeTitle": "我是{{name}}",
     "welcomeBody": "告诉我你想做什么。你可以随时回来继续对话，或查看交办工作的进展。",
