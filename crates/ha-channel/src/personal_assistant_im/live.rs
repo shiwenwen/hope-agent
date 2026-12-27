@@ -377,7 +377,7 @@ async fn start_imessage(id: String) -> Result<Messages> {
     .await?;
     let api = std::sync::Arc::new(
         IMessageClient::start(path.to_str().ok_or(AssistantImError::Unavailable)?, None)?
-            .with_attachment_metadata(),
+            .for_assistant_watch(),
     );
     let (tx, events) = mpsc::channel(64);
     let active = Messages {

@@ -135,7 +135,7 @@ type RpcResult = std::result::Result<Value, IMessageRpcError>;
 struct RpcHandle {
     // Keep this choice across recovery and resubscription. The assistant
     // needs metadata to reject mixed messages, never attachment contents.
-    watch_attachments: bool,
+    assistant_watch: bool,
     stdin_tx: mpsc::Sender<String>,
     pending: Arc<Mutex<HashMap<String, oneshot::Sender<RpcResult>>>>,
     next_id: Arc<Mutex<u64>>,
@@ -183,6 +183,8 @@ impl RpcHandle {
 struct RuntimeState {
     status: Option<IMessageStatus>,
     last_rowid: i64,
+    // Highest live insertion deferred while the assistant inbox is full.
+    deferred_until: i64,
     degraded_error: Option<String>,
 }
 
@@ -298,7 +300,7 @@ impl IMessageClient {
                 stdin_tx,
                 pending,
                 next_id: Arc::new(Mutex::new(1)),
-                watch_attachments: false,
+                assistant_watch: false,
             },
             cancel,
             process,
@@ -456,6 +458,7 @@ impl IMessageClient {
                                     &stdout_inbound_tx,
                                     &runtime,
                                     &deduper,
+                                    rpc.assistant_watch.then_some(&recovery_tx),
                                 )
                                 .await
                                 {
@@ -676,8 +679,8 @@ impl IMessageClient {
     }
 
     #[cfg(target_os = "macos")]
-    pub(crate) fn with_attachment_metadata(mut self) -> Self {
-        self.rpc.watch_attachments = true;
+    pub(crate) fn for_assistant_watch(mut self) -> Self {
+        self.rpc.assistant_watch = true;
         self
     }
 
@@ -905,6 +908,7 @@ async fn deliver_inbound_value(
     inbound_tx: &mpsc::Sender<InboundEvent>,
     runtime: &Arc<Mutex<RuntimeState>>,
     deduper: &Arc<Mutex<InboundDeduper>>,
+    assistant_recovery: Option<&mpsc::Sender<i64>>,
 ) -> bool {
     // Classify before touching insertion cursor/dedupe state, including catch-up
     // and a fresh cache after restart. Mutations cannot consume a later replay
@@ -912,6 +916,42 @@ async fn deliver_inbound_value(
     if inbound_kind(value) != IMessageInboundKind::Inserted {
         return true;
     }
+    // The assistant consumes from this same bounded channel while awaiting
+    // chats.get, watch.subscribe or send. Never block its RPC response reader
+    // behind a full queue. Leave the first deferred row out of both the
+    // cursor and the deduper, then recover it on the separate overflow task.
+    let permit = if let Some(recover) = assistant_recovery {
+        let Some(row) = message_rowid(value).filter(|id| *id > 0) else {
+            return true;
+        };
+        if inbound_tx.capacity() == 0 {
+            let cache = deduper.lock().await;
+            if message_dedupe_key(value).is_some_and(|key| cache.ids.contains(&key)) {
+                return true;
+            }
+        }
+        let mut state = runtime.lock().await;
+        if state.deferred_until > 0 {
+            state.deferred_until = state.deferred_until.max(row);
+            return true;
+        }
+        match inbound_tx.try_reserve() {
+            Ok(permit) => Some(permit),
+            Err(mpsc::error::TrySendError::Closed(_)) => return false,
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                // ROWIDs on new insertions are positive and messages.after
+                // is exclusive. Never request a page before this live gap.
+                state.deferred_until = row;
+                state.degraded_error = Some("iMessage inbox full; catching up".to_string());
+                return !matches!(
+                    recover.try_send(row - 1),
+                    Err(mpsc::error::TrySendError::Closed(_))
+                );
+            }
+        }
+    } else {
+        None
+    };
     if let Some(rowid) = message_rowid(value) {
         let mut state = runtime.lock().await;
         state.last_rowid = state.last_rowid.max(rowid);
@@ -922,6 +962,10 @@ async fn deliver_inbound_value(
     let Some(message) = IMessageClient::parse_notification(value, account_id) else {
         return true;
     };
+    if let Some(permit) = permit {
+        permit.send(InboundEvent::Message(message));
+        return true;
+    }
     if inbound_tx
         .send(InboundEvent::Message(message))
         .await
@@ -967,7 +1011,7 @@ async fn watch_subscribe(rpc: &RpcHandle, since_rowid: Option<i64>) -> RpcResult
     let mut params = since_rowid
         .map(|cursor| serde_json::json!({ "since_rowid": cursor }))
         .unwrap_or_else(|| serde_json::json!({}));
-    if rpc.watch_attachments {
+    if rpc.assistant_watch {
         params["attachments"] = Value::Bool(true);
     }
     rpc.call("watch.subscribe", params).await
@@ -1118,6 +1162,7 @@ async fn recovery_loop_with_backoff(
                             &inbound_tx,
                             &runtime,
                             &deduper,
+                            None,
                         )
                         .await
                         {
@@ -1126,22 +1171,32 @@ async fn recovery_loop_with_backoff(
                             ));
                         }
                     }
-                    cursor = page
+                    let next = page
                         .get("next_rowid")
                         .and_then(Value::as_i64)
+                        .filter(|next| *next >= cursor)
                         .ok_or_else(|| {
-                            IMessageRpcError::transport("messages.after result omitted next_rowid")
+                            IMessageRpcError::transport("messages.after returned an invalid cursor")
                         })?;
-                    {
-                        let mut state = runtime.lock().await;
-                        state.last_rowid = state.last_rowid.max(cursor);
-                    }
-                    if !page
+                    let previous = cursor;
+                    cursor = next;
+                    let mut state = runtime.lock().await;
+                    state.last_rowid = state.last_rowid.max(cursor);
+                    let more = page
                         .get("has_more")
                         .and_then(Value::as_bool)
-                        .unwrap_or(false)
-                    {
+                        .unwrap_or(false);
+                    // A new insert can arrive after this page was read, even
+                    // when has_more is false. Keep it behind the gap until
+                    // recovery has covered every deferred notification.
+                    if !more && cursor >= state.deferred_until {
+                        state.deferred_until = 0;
                         break;
+                    }
+                    if cursor <= previous {
+                        return Err(IMessageRpcError::transport(
+                            "messages.after did not advance the recovery cursor",
+                        ));
                     }
                 }
                 // Live watch notifications keep flowing while overflow
@@ -1402,7 +1457,9 @@ mod tests {
                     } else {
                         payload
                     };
-                    assert!(deliver_inbound_value(&value, "acc", &tx, &runtime, &deduper).await);
+                    assert!(
+                        deliver_inbound_value(&value, "acc", &tx, &runtime, &deduper, None).await
+                    );
                 }
             }
             assert!(rx.try_recv().is_err());
@@ -1416,7 +1473,7 @@ mod tests {
             "text": "original", "is_group": true, "chat_guid": "synthetic-group",
             "reply_to_id": "parent", "attachments": [{"original_path": "/synthetic/image.png"}],
         });
-        assert!(deliver_inbound_value(&insertion, "acc", &tx, &runtime, &deduper).await);
+        assert!(deliver_inbound_value(&insertion, "acc", &tx, &runtime, &deduper, None).await);
         let event = rx.try_recv().expect("original insertion");
         let ha_core::channel::types::InboundEvent::Message(message) = event else {
             panic!("expected new-message event");
@@ -1430,7 +1487,7 @@ mod tests {
             "/synthetic/image.png"
         );
         assert_eq!(runtime.lock().await.last_rowid, 100);
-        assert!(deliver_inbound_value(&insertion, "acc", &tx, &runtime, &deduper).await);
+        assert!(deliver_inbound_value(&insertion, "acc", &tx, &runtime, &deduper, None).await);
         assert!(rx.try_recv().is_err());
         // A fresh process/cache cannot turn an old mutation into a new turn.
         let fresh = Arc::new(Mutex::new(InboundDeduper::default()));
@@ -1439,10 +1496,120 @@ mod tests {
                 "id": 7, "guid": "G-7", "sender": "synthetic-sender",
                 "type": "unsent", "text": text,
             });
-            assert!(deliver_inbound_value(&mutation, "acc", &tx, &runtime, &fresh).await);
+            assert!(deliver_inbound_value(&mutation, "acc", &tx, &runtime, &fresh, None).await);
         }
         assert!(rx.try_recv().is_err());
         assert_eq!(runtime.lock().await.last_rowid, 100);
+    }
+
+    #[tokio::test]
+    async fn assistant_burst_dispatches_chat_lookup_before_draining_private_messages() {
+        use ha_core::channel::types::InboundEvent;
+        use serde_json::json;
+
+        // Exercise the production stdout demultiplexer, without launching a child or
+        // accessing Messages. Both watch events and replies use this one pipe.
+        let (stdin_tx, mut requests) = mpsc::channel(8);
+        let (lines, stdout) = mpsc::channel(128);
+        let (_stderr, stderr) = mpsc::channel(1);
+        let client = IMessageClient {
+            rpc: RpcHandle {
+                assistant_watch: true,
+                stdin_tx,
+                pending: Default::default(),
+                next_id: Arc::new(Mutex::new(1)),
+            },
+            cancel: CancellationToken::new(),
+            process: Default::default(),
+            stdout_rx: Arc::new(Mutex::new(stdout)),
+            stderr_rx: Arc::new(Mutex::new(stderr)),
+            binary: String::new(),
+            args: Vec::new(),
+            runtime: Default::default(),
+            deduper: Default::default(),
+            protocol_v1: Arc::new(true.into()),
+        };
+        let (tx, mut events) = mpsc::channel(64);
+        let (started, ready) = tokio::sync::oneshot::channel();
+        client
+            .run_notification_loop("assistant".into(), tx, CancellationToken::new(), started)
+            .await;
+        ready.await.unwrap();
+
+        let row = |id: i64| {
+            json!({
+                "id":id,"guid":format!("test-{id}"),"chat_id":42,"sender":"test@example.org",
+                "text":"synthetic private message","is_group":false,"is_from_me":false
+            })
+        };
+        let rpc = client.rpc.clone();
+        let lookup =
+            tokio::spawn(async move { rpc.call("chats.get", json!({"chat_id":42})).await });
+        let request: Value = serde_json::from_str(&requests.recv().await.unwrap()).unwrap();
+        assert_eq!(request["method"], "chats.get");
+        for id in 1..=68 {
+            let event = json!({"method":"message","params":{"message":row(id)}});
+            lines.send(event.to_string()).await.unwrap();
+        }
+        let response = json!({"id":request["id"],"result":{"id":42,"service":"iMessage"}});
+        lines.send(response.to_string()).await.unwrap();
+        let result = tokio::time::timeout(Duration::from_secs(2), lookup)
+            .await
+            .expect("chats.get must complete even when the assistant inbox is full")
+            .unwrap()
+            .unwrap();
+        assert_eq!(result["service"], "iMessage");
+        assert_eq!(client.runtime.lock().await.last_rowid, 64);
+        assert_eq!(client.deduper.lock().await.ids.len(), 64);
+
+        tokio::time::timeout(Duration::from_secs(2), async {
+            let page: Value = serde_json::from_str(&requests.recv().await.unwrap()).unwrap();
+            assert_eq!(page["method"], "messages.after");
+            assert_eq!(page["params"]["since_rowid"], 64);
+            // Capacity has returned, but this newer notification must not
+            // overtake the missing rows or be lost at the page boundary.
+            let Some(InboundEvent::Message(first)) = events.recv().await else {
+                panic!("missing first insertion");
+            };
+            assert_eq!(first.raw["id"], 1);
+            let newer = json!({"method":"message","params":{"message":row(69)}});
+            lines.send(newer.to_string()).await.unwrap();
+            // Include a duplicate. Each insertion must be admitted exactly once.
+            let replay = json!({"id":page["id"],"result":{
+                "messages":[row(65),row(66),row(66),row(67),row(68)],
+                "next_rowid":68,"has_more":false
+            }});
+            lines.send(replay.to_string()).await.unwrap();
+            for id in 2..=68 {
+                let Some(InboundEvent::Message(msg)) = events.recv().await else {
+                    panic!("missing insertion");
+                };
+                assert_eq!(msg.raw["id"], id);
+            }
+            let next: Value = serde_json::from_str(&requests.recv().await.unwrap()).unwrap();
+            assert_eq!(next["method"], "messages.after");
+            assert_eq!(next["params"]["since_rowid"], 68);
+            let last = json!({"id":next["id"],"result":{
+                "messages":[row(69)],"next_rowid":69,"has_more":false
+            }});
+            lines.send(last.to_string()).await.unwrap();
+            let Some(InboundEvent::Message(tail)) = events.recv().await else {
+                panic!("missing insertion at the page boundary");
+            };
+            assert_eq!(tail.raw["id"], 69);
+            let watch: Value = serde_json::from_str(&requests.recv().await.unwrap()).unwrap();
+            assert_eq!(watch["method"], "watch.subscribe");
+            assert_eq!(watch["params"]["since_rowid"], 69);
+            assert_eq!(watch["params"]["attachments"], true);
+            lines
+                .send(json!({"id":watch["id"],"result":{}}).to_string())
+                .await
+                .unwrap();
+            assert!(events.try_recv().is_err());
+        })
+        .await
+        .expect("the same bounded inbox must recover in row order");
+        client.stop().await;
     }
 
     #[tokio::test]
@@ -1453,7 +1620,7 @@ mod tests {
             stdin_tx,
             pending: pending.clone(),
             next_id: Arc::new(Mutex::new(1)),
-            watch_attachments: true,
+            assistant_watch: true,
         };
         let response_pending = pending.clone();
         let responder = tokio::spawn(async move {
@@ -1509,7 +1676,7 @@ mod tests {
             stdin_tx,
             pending: pending.clone(),
             next_id: Arc::new(Mutex::new(1)),
-            watch_attachments: false,
+            assistant_watch: false,
         };
         let response_pending = pending.clone();
         let responder = tokio::spawn(async move {
