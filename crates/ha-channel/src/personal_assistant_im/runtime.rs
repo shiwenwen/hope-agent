@@ -3,10 +3,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use ha_core::personal_assistant_im::{AssistantImError, BotPurpose, IngressOutcome, PollLease};
+use ha_core::personal_assistant_im::{
+    AssistantImError, BotPurpose, ImPlatform, IngressOutcome, PollLease,
+};
 use ha_core::session::SessionDB;
 
-use super::{credentials, now, telegram, TelegramClient};
+use super::{credentials, direct::DirectClient, now, telegram, PrivateInbox, TelegramClient};
+
+#[cfg(test)]
+#[path = "transport_tests.rs"]
+mod transport_tests;
 
 pub fn spawn() {
     static STARTED: AtomicBool = AtomicBool::new(false);
@@ -49,30 +55,133 @@ pub fn spawn() {
 
 struct ClientCache {
     credential_ref: String,
-    client: TelegramClient,
+    platform: ImPlatform,
+    bot_id: i64,
+    client: Transport,
+}
+
+enum Transport {
+    Telegram(TelegramClient),
+    Direct(DirectClient),
+}
+
+enum Submission<'a> {
+    Activation(&'a str),
+    Reply(&'a str),
+    Notice,
+}
+
+impl Transport {
+    async fn submit(
+        &self,
+        db: &Arc<SessionDB>,
+        lease: &PollLease,
+        chat: i64,
+        text: &str,
+        kind: Submission<'_>,
+    ) -> Result<i64> {
+        let activation = match kind {
+            Submission::Activation(code) => Some(code),
+            _ => None,
+        };
+        let anchor = match kind {
+            Submission::Notice => None,
+            _ if lease.platform == ImPlatform::Qqbot => {
+                let delivery = match kind {
+                    Submission::Reply(id) => Some(id.to_owned()),
+                    _ => None,
+                };
+                let route = lease.clone();
+                db.run(move |db| db.assistant_qq_reply_id(&route, delivery.as_deref(), now()))
+                    .await?
+            }
+            _ => None,
+        };
+        let current = db.run(|db| db.assistant_im_runtime_snapshot()).await?;
+        if !current
+            .as_ref()
+            .is_some_and(|current| same_route(current, lease) && current.peer == lease.peer)
+        {
+            return Err(AssistantImError::StaleGeneration.into());
+        }
+        match self {
+            Self::Telegram(api) => api.send(chat, text, activation).await,
+            Self::Direct(api) => {
+                let native = api.send(lease, text, activation, anchor.as_deref()).await?;
+                let route = lease.clone();
+                db.run(move |db| db.record_assistant_direct_receipt(&route, &native, now()))
+                    .await
+            }
+        }
+    }
 }
 
 async fn client_for<'a>(
     cache: &'a mut Option<ClientCache>,
     lease: &PollLease,
-) -> Result<&'a TelegramClient> {
+) -> Result<&'a Transport> {
     let matches = cache.as_ref().is_some_and(|cached| {
-        cached.credential_ref == lease.credential_ref && cached.client.bot_id == lease.bot_id
+        cached.credential_ref == lease.credential_ref
+            && cached.bot_id == lease.bot_id
+            && cached.platform == lease.platform
     });
     if !matches {
         *cache = None;
-        let reference = lease.credential_ref.clone();
-        let token = ha_core::blocking::run_blocking(move || credentials::read(&reference)).await?;
-        let client = TelegramClient::connect(&token).await?;
-        if client.bot_id != lease.bot_id {
-            return Err(AssistantImError::StaleGeneration.into());
-        }
+        let client = if lease.platform == ImPlatform::Telegram {
+            let reference = lease.credential_ref.clone();
+            let token =
+                ha_core::blocking::run_blocking(move || credentials::read(&reference)).await?;
+            let client = TelegramClient::connect(&token).await?;
+            if client.bot_id != lease.bot_id {
+                return Err(AssistantImError::StaleGeneration.into());
+            }
+            Transport::Telegram(client)
+        } else {
+            let route = lease.clone();
+            let secret =
+                ha_core::blocking::run_blocking(move || credentials::read_direct(&route)).await?;
+            Transport::Direct(DirectClient::create(&secret).await?)
+        };
         *cache = Some(ClientCache {
             credential_ref: lease.credential_ref.clone(),
+            platform: lease.platform,
+            bot_id: lease.bot_id,
             client,
         });
     }
     Ok(&cache.as_ref().ok_or(AssistantImError::Unavailable)?.client)
+}
+
+/// An account switch cancels the old socket/long poll. Each event also
+/// rechecks the generation in its own transaction before committing.
+async fn receive_direct(
+    db: &Arc<SessionDB>,
+    lease: PollLease,
+    client: &DirectClient,
+) -> Result<()> {
+    let inbox = PrivateInbox {
+        db: db.clone(),
+        lease,
+    };
+    let receiver = client.receive(&inbox);
+    tokio::pin!(receiver);
+    loop {
+        tokio::select! {
+            result = &mut receiver => return result,
+            _ = tokio::time::sleep(Duration::from_secs(2)) => {
+                let current = db.run(|db| {
+                    db.expire_assistant_im_state(now())?;
+                    db.assistant_im_runtime_snapshot()
+                }).await?;
+                let Some(current) = current else { return Ok(()) };
+                if !same_account(&current, &inbox.lease)
+                    || (current.platform == ImPlatform::Wechat && current.generation != inbox.lease.generation)
+                {
+                    return Ok(());
+                }
+            }
+        }
+    }
 }
 
 async fn poll_loop(db: Arc<SessionDB>) {
@@ -111,6 +220,10 @@ async fn poll_once(db: &Arc<SessionDB>, cache: &mut Option<ClientCache>) -> Resu
         return Ok(());
     };
     let client = client_for(cache, &lease).await?;
+    let client = match client {
+        Transport::Direct(api) => return receive_direct(db, lease, api).await,
+        Transport::Telegram(api) => api,
+    };
     let bot_id = lease.bot_id;
     let account_id = lease.connection_id.clone();
     db.run(move |db| db.claim_telegram_bot(bot_id, BotPurpose::PersonalAssistant, &account_id))
@@ -192,10 +305,12 @@ async fn deliver_once(db: &Arc<SessionDB>, cache: &mut Option<ClientCache>) -> R
                 .await;
         }
         let message_id = client
-            .send(
+            .submit(
+                db,
+                &activation.prompt.lease,
                 activation.prompt.chat_id,
                 "Hope 已确认此私聊。点击启用后开始接收新指令。",
-                Some(&activation.prompt.callback_data),
+                Submission::Activation(&activation.prompt.callback_data),
             )
             .await
             .ok();
@@ -232,7 +347,13 @@ async fn deliver_once(db: &Arc<SessionDB>, cache: &mut Option<ClientCache>) -> R
                     .await;
             }
             let message = client
-                .send(delivery.chat_id, &delivery.text, None)
+                .submit(
+                    db,
+                    &delivery.lease,
+                    delivery.chat_id,
+                    &delivery.text,
+                    Submission::Notice,
+                )
                 .await
                 .ok();
             return db
@@ -249,7 +370,13 @@ async fn deliver_once(db: &Arc<SessionDB>, cache: &mut Option<ClientCache>) -> R
             .await;
     }
     let message_id = client
-        .send(delivery.chat_id, &delivery.text, None)
+        .submit(
+            db,
+            &delivery.lease,
+            delivery.chat_id,
+            &delivery.text,
+            Submission::Reply(&delivery.id),
+        )
         .await
         .ok();
     db.run(move |db| db.finish_assistant_im_delivery(&delivery.id, message_id))
@@ -257,8 +384,13 @@ async fn deliver_once(db: &Arc<SessionDB>, cache: &mut Option<ClientCache>) -> R
 }
 
 fn same_route(left: &PollLease, right: &PollLease) -> bool {
-    left.credential_ref == right.credential_ref
+    left.generation == right.generation && same_account(left, right)
+}
+
+pub(super) fn same_account(left: &PollLease, right: &PollLease) -> bool {
+    left.platform == right.platform
+        && left.subject == right.subject
+        && left.credential_ref == right.credential_ref
         && left.bot_id == right.bot_id
-        && left.generation == right.generation
         && left.connection_id == right.connection_id
 }

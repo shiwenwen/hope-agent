@@ -471,10 +471,23 @@ pub(super) fn route_allowed(
     };
     let from_im: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM assistant_im_commands WHERE request_id=?1)",
-        [source_turn],
+        [&source_turn],
         |row| row.get(0),
     )?;
-    if !from_im {
+    if from_im {
+        // Work may finish after switching platforms or re-pairing. A fresh
+        // grant to the same target cannot redirect the previous owner's work.
+        if !crate::personal_assistant_im::delivery::authorization_valid(
+            crate::personal_assistant_im::revalidate_assistant_im_dispatch(
+                conn,
+                &source_turn,
+                &target,
+                now,
+            ),
+        )? {
+            return Ok(false);
+        }
+    } else {
         if !policy.settings.desktop_to_im_notices {
             return Ok(false);
         }

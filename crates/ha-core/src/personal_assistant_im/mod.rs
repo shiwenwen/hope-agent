@@ -6,6 +6,8 @@
 //! assertions about who sent a message.
 
 pub(crate) mod delivery;
+mod direct;
+pub use direct::{DirectInput, DirectPeer, ImPlatform};
 mod notification_policy;
 mod pairing_delivery;
 mod runner;
@@ -31,6 +33,8 @@ pub use view::{AssistantImContext, AssistantImTarget};
 pub const CHANGED_EVENT: &str = "personal_assistant_im:changed";
 pub const PAIR_COMMAND: &str = "/ha_pair ";
 pub const ACTIVATE_PREFIX: &str = "ha_private_activate:";
+pub const DIRECT_ACTIVATION_HINT: &str =
+    "Hope 已确认此私聊。请在 10 分钟内复制并发送下一行以启用个人助手。若非本人操作，请忽略。";
 pub const MAX_MESSAGE_BYTES: usize = 8_192;
 pub const MAX_REPLY_CHARS: usize = 3_500;
 
@@ -61,9 +65,15 @@ pub enum PairingState {
 }
 
 /// Deliberately excludes credential references, pairing hashes and raw updates.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionView {
+    #[serde(default)]
+    pub platform: ImPlatform,
+    /// The actual platform identifiers shown for owner confirmation. The
+    /// integer fields below remain generation-bound internal handles on non-TG routes.
+    #[serde(default)]
+    pub peer: Option<DirectPeer>,
     pub connection_id: String,
     pub bot_id: i64,
     pub bot_username: String,
@@ -90,6 +100,8 @@ pub(crate) struct Connection {
     pub last_poll_at: i64,
     #[serde(default)]
     pub last_expiry_event_at: i64,
+    #[serde(default)]
+    pub activated_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -107,6 +119,9 @@ pub struct SessionGrant {
 /// Runtime metadata is never returned through a public owner/status endpoint.
 #[derive(Clone)]
 pub struct PollLease {
+    pub platform: ImPlatform,
+    pub subject: String,
+    pub peer: Option<DirectPeer>,
     pub connection_id: String,
     pub bot_id: i64,
     pub generation: i64,

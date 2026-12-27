@@ -12954,17 +12954,17 @@
     },
     "im": {
       "identityInUse": "Bot này đã được dùng cho hội thoại công việc. Hãy tạo bot riêng cho trợ lý; kết nối hiện tại không thay đổi.",
-      "title": "Kết nối Telegram",
-      "separateBot": "Thiết lập bot Telegram riêng cho trợ lý rồi ghép đôi cuộc trò chuyện riêng của bạn. Dùng bot công việc cho các cuộc trò chuyện dự án.",
+      "title": "Kết nối trò chuyện riêng",
+      "separateBot": "Mỗi lần chỉ kết nối một bot chuyên dụng. Ghép đôi cuộc trò chuyện riêng của bạn và dùng bot khác cho công việc.",
       "token": "Token bot riêng",
       "connect": "Xác minh và kết nối",
       "botId": "ID bot",
-      "userId": "ID người dùng Telegram",
+      "userId": "ID người dùng",
       "chatId": "ID trò chuyện riêng",
       "pair": "Tạo mã ghép đôi",
       "codeExpires": "Mã ghép đôi hết hạn",
       "restartPairing": "Bắt đầu ghép đôi lại",
-      "confirm": "Xác nhận tài khoản Telegram này",
+      "confirm": "Xác nhận tài khoản của tôi",
       "unpair": "Hủy ghép đôi trò chuyện riêng",
       "remove": "Xóa bot trợ lý",
       "paused": "Tạm dừng thông báo chủ động",
@@ -12976,7 +12976,7 @@
       "stop": "Dừng công việc được giao",
       "completionNotice": "Nhận thông báo hoàn tất",
       "expires": "Quyền hết hạn",
-      "statusOnly": "Phản hồi Telegram hiển thị trạng thái công việc. Mở Hope để xem tin nhắn nguồn và kết quả.",
+      "statusOnly": "Tin nhắn riêng hiển thị trạng thái công việc. Xem tin nhắn gốc và kết quả trong Hope.",
       "revoke": "Thu hồi quyền",
       "receipts": "Xác nhận gửi",
       "openBot": "Mở bot trong Telegram",
@@ -12985,7 +12985,7 @@
       "state": {
         "unpaired": "Ghép đôi cuộc trò chuyện riêng của bạn với bot này.",
         "awaiting_code": "Gửi lệnh ghép đôi cho bot này trong cuộc trò chuyện riêng của bạn.",
-        "awaiting_confirmation": "Một cuộc trò chuyện riêng đã gửi mã. Chỉ xác nhận sau khi kiểm tra danh tính Telegram này là của bạn.",
+        "awaiting_confirmation": "Đã nhận mã ghép đôi. Hãy kiểm tra tài khoản dưới đây có phải của bạn trước khi xác nhận.",
         "awaiting_activation": "Quay lại trò chuyện riêng của bot và nhấn Bật. Chỉ tin nhắn mới gửi sau bước đó được tiếp nhận.",
         "active": "Trò chuyện riêng đã bật. Chọn công việc được phép truy cập bên dưới."
       },
@@ -12998,11 +12998,28 @@
       },
       "notificationPolicy": "Thông báo chủ động: giờ yên lặng từ {{start}} đến {{end}}, tối đa {{limit}} thông báo mỗi ngày theo giờ địa phương. Chính sách này không giới hạn phản hồi tin nhắn của bạn.",
       "notificationTimezone": "Múi giờ của chủ sở hữu: {{timezone}}",
-      "notificationTimezoneRequired": "Thông báo chủ động đang tắt. Hãy đặt múi giờ IANA hợp lệ trong hồ sơ chủ sở hữu để bật thông báo.",
+      "notificationTimezoneRequired": "Thông báo tự động đang tắt. Hãy chọn kênh nhắc và đặt múi giờ IANA hợp lệ trong phần cài đặt lời nhắc.",
       "deferred": {
         "timezone_required": "Đang chờ múi giờ hợp lệ của chủ sở hữu",
         "quiet_hours": "Đang chờ hết giờ yên lặng",
         "daily_limit": "Đã đạt giới hạn thông báo hằng ngày"
+      },
+      "activateDirect": "Sao chép toàn bộ lệnh /ha_activate do bot gửi rồi gửi lại trong cùng cuộc trò chuyện để bắt đầu giao việc.",
+      "feishu": "Feishu",
+      "tenant": "ID tổ chức",
+      "replace": "Đổi bot",
+      "replaceHint": "Kết nối bot mới sẽ hủy ghép đôi và thu hồi quyền hiện tại. Hãy ghép đôi và cấp quyền cho bot mới.",
+      "enableHint": "Tắt chế độ tạm dừng, chọn “{{route}}” làm kênh nhắc và cho phép thông báo hoàn thành với công việc đã chọn.",
+      "qrFailed": "Không kiểm tra được đăng nhập WeChat. Hãy quét mã mới.",
+      "verifyFailed": "Xác minh thất bại. Hãy kiểm tra thông tin xác thực, quyền của bot và kết nối mạng.",
+      "setup": {
+        "feishu": "Bật bot trong ứng dụng Feishu tự tạo. Đăng ký nhận tin nhắn qua kết nối liên tục, cấp quyền gửi và nhận tin nhắn riêng rồi phát hành ứng dụng.",
+        "wechat": "Kiểm tra danh tính bot sau khi quét.",
+        "qqbot": "Dùng bot QQ chính thức hỗ trợ trò chuyện riêng."
+      },
+      "limits": {
+        "wechat": "Lời nhắc dùng ngữ cảnh trò chuyện mới nhất. Nếu hết hạn, hãy gửi một tin nhắn mới.",
+        "qqbot": "Bot sẽ trả lời tại đây. Lời nhắc tự động tùy thuộc vào quyền và hạn mức của nền tảng."
       }
     },
     "stop": "Dừng công việc",
@@ -13046,7 +13063,7 @@
         "heart": "Ảnh đại diện trái tim"
       },
       "identityHint": "Đây là hồ sơ riêng của trợ lý cá nhân, được lưu tách biệt với các Agent khác và hồ sơ của bạn.",
-      "botIdentityHint": "Tên và ảnh đại diện của Telegram Bot được quản lý riêng trên Telegram. Thay đổi ở đây không cập nhật hồ sơ Bot."
+      "botIdentityHint": "Tên và ảnh đại diện của bot do từng nền tảng quản lý. Thay đổi hồ sơ Hope chỉ có hiệu lực trong Hope."
     },
     "welcomeTitle": "Tôi là {{name}}",
     "welcomeBody": "Hãy cho tôi biết bạn muốn làm gì. Bạn có thể quay lại để tiếp tục trò chuyện hoặc xem tiến độ công việc đã giao.",

@@ -43,7 +43,7 @@ struct TokenResponse {
 
 impl QqBotAuth {
     #[cfg(test)]
-    pub(super) fn with_test_token() -> Self {
+    pub(crate) fn with_test_token() -> Self {
         let mut auth = Self::new("synthetic-app", "synthetic-secret");
         auth.cached_token = Mutex::new(Some(CachedToken {
             token: "synthetic-token".into(),
@@ -54,10 +54,14 @@ impl QqBotAuth {
 
     /// Create a new auth manager with the given appId and clientSecret.
     pub fn new(app_id: &str, client_secret: &str) -> Self {
+        Self::with_client(app_id, client_secret, reqwest::Client::new())
+    }
+
+    pub(crate) fn with_client(app_id: &str, client_secret: &str, client: reqwest::Client) -> Self {
         Self {
             app_id: app_id.to_string(),
             client_secret: client_secret.to_string(),
-            client: reqwest::Client::new(),
+            client,
             cached_token: Mutex::new(None),
         }
     }

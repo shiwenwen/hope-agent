@@ -352,19 +352,27 @@ In Proactive help, choose Only in Hope, Desktop, or Assistant IM, and set your t
 
 Sending desktop work status to your phone requires a separate opt-in and the conversation’s status/completion grants. Source summaries instead require each source’s “Allow summaries in assistant IM” switch, off by default. Reading, disclosure and execution are separate permissions. Reply to the actual message for a source-scoped follow-up; for a combined notice use an explicit index, such as “2: prepare another option”. You can answer a pending question by replying, while tool approvals stay in Hope. Revoking a source or its summary permission invalidates old reply context.
 
-### Contact the assistant through a dedicated Telegram bot
+### Delegate work and receive reminders in a private chat
 
-When using a standalone server, update both the desktop and server to the same version. Open **Assistant settings → IM connection**, enter the token of a bot created for the assistant, and manage pairing, conversation permissions, and notifications there. Telegram manages the Bot name and avatar separately; changing the assistant’s HA profile does not update its Telegram profile. Existing work bots continue to serve project conversations. One bot cannot serve both purposes.
+Open **Assistant settings → IM connection**. Connect one dedicated bot and one private chat at a time. Use a separate bot for work conversations. If you use a standalone server, update the desktop and server to the same version.
 
-1. Generate a pairing code and send the displayed pairing command to the bot in your own Telegram private chat.
-2. Return to Hope, verify the candidate user and private chat IDs, confirm, then wait for the activation message in Telegram and press its button.
-3. Select each work conversation, allow status queries, and optionally enable delegation, stopping delegated work, and completion notices. Set an expiry date. To receive proactive notices, also turn off **Pause notifications**.
+| Channel | How to connect |
+| --- | --- |
+| Feishu | Enable a bot in a custom app. Subscribe to incoming messages over a persistent connection, enable sending and receiving private messages, and publish the app. Enter its App ID and App Secret in Hope. |
+| WeChat | Select **Connect WeChat**, scan the QR code with your account and confirm on your phone. Check the bot ID in Hope before connecting. |
+| QQ | Enable private chat events on an official QQ bot. Enter its App ID and Client Secret. Proactive messages depend on platform access and limits, even when replies work. |
+| Telegram | Create a dedicated bot with BotFather and enter its token. |
 
-Proactive notices use the timezone and quiet hours in Assistant settings → Proactive help, default to22:00–08:00, and are limited to two attempts per local day and per rolling 24 hours. Without a valid timezone they remain in HA, and Proactive help explains the deferral. Replies to explicit IM questions bypass this proactive limit while source, permission and execution limits still apply. Notices are not sent after their permission expires or after 24 hours.
+1. Generate a pairing code in Hope. Send the entire `/ha_pair` command in your private chat with the bot.
+2. Check the account shown in Hope before confirming. Feishu also shows the chat and tenant IDs. Copy the entire `/ha_activate` command from the activation message and send it in the same chat. On Telegram, press the enable button instead.
+3. Select a work conversation, allow status queries and choose whether the bot may delegate work, stop delegated work or send completion notices. Set an expiry date and save. Try asking “Have the release planning conversation prepare a launch checklist.”
+4. To receive reminders, turn off the pause switch. In **Assistant settings → Proactive help**, select the assistant IM route, set your timezone and quiet hours and save. Enable desktop-to-IM notices separately to include work requested on the desktop. If the WeChat context expires, send another message in the same chat.
 
-Once paired, ask about authorized work or delegate a follow-up through Telegram. Completion notices cover requests delegated through this bot. This first version shows status there; open Hope to read source messages and result contents. Handle tool approvals and questions in Hope too. Group messages, forwarded content, and commands accumulated before activation are not executed. Platform messages older than five minutes are not accepted as new commands either.
+Quiet hours default to 22:00–08:00. Hope attempts at most two proactive notifications per local day and per rolling 24 hours. Without a valid timezone, updates stay in Hope. Proactive help shows the reason for deferral. Direct replies do not use the reminder allowance. Reminders expire with the grant or after 24 hours.
 
-You can pause proactive notices, revoke one conversation's permissions, or remove the pairing. Changing permissions may cancel previously queued commands or replies; send a new command if needed. Replacing the connection or pairing again requires fresh grants. **Accepted by platform** means Telegram returned a message ID. For **Unknown**, check the private chat first: Hope does not automatically resend an uncertain delivery.
+Private work notices show authorized status. Open Hope for the original messages, full results and tool approvals. Group messages, pre-activation commands and messages over five minutes old cannot start new work. Switching bots or pairing again requires fresh grants. Pausing, revoking access or unpairing affects pending notices.
+
+**Platform accepted** confirms submission only. Delivery and reading remain unverified. If the outcome is **Unknown**, check the chat or open Hope to see progress. Hope does not automatically resend the message.
 
 ## Next steps
 

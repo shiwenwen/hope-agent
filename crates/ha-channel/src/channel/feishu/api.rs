@@ -102,9 +102,13 @@ struct WsClientConfig {
 impl FeishuApi {
     /// Create a new API client with the given auth manager.
     pub fn new(auth: Arc<FeishuAuth>) -> Self {
+        Self::with_client(auth, reqwest::Client::new())
+    }
+
+    pub(crate) fn with_client(auth: Arc<FeishuAuth>, client: reqwest::Client) -> Self {
         let base_url = auth.base_url().to_string();
         Self {
-            client: reqwest::Client::new(),
+            client,
             auth,
             base_url,
         }

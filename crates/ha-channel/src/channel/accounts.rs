@@ -150,6 +150,9 @@ pub async fn add_account(
         notify_session_eviction: parsed_channel_id != ChannelId::WeCom,
         notify_startup: parsed_channel_id != ChannelId::WeCom,
     };
+    let _direct_guard =
+        crate::personal_assistant_im::direct_bot_guard(&parsed_channel_id, &account.credentials)
+            .await?;
     let _telegram_guard = if parsed_channel_id == ChannelId::Telegram {
         Some(crate::personal_assistant_im::configuration_guard().await?)
     } else {
@@ -217,6 +220,15 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
         .find_account(account_id)
         .cloned()
         .ok_or_else(|| anyhow!("Account not found"))?;
+    let _direct_guard = if params.credentials.is_some() || params.enabled == Some(true) {
+        crate::personal_assistant_im::direct_bot_guard(
+            &snapshot.channel_id,
+            params.credentials.as_ref().unwrap_or(&snapshot.credentials),
+        )
+        .await?
+    } else {
+        None
+    };
     let check_identity = snapshot.channel_id == ChannelId::Telegram
         && (params.credentials.is_some()
             || params.settings.is_some()
@@ -238,6 +250,7 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
     } else {
         None
     };
+    let check_direct_identity = _direct_guard.is_some();
     let expected_credentials = snapshot.credentials;
     // All dup-check + patch application run inside `mutate_config_async` so a
     // concurrent write can't win the save race and clobber this update (config
@@ -254,7 +267,9 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
                 .position(|a| a.id == account_id_owned)
                 .ok_or_else(|| anyhow!("Account '{}' not found", account_id_owned))?;
             let channel_id = store.channels.accounts[idx].channel_id.clone();
-            if check_identity && store.channels.accounts[idx].credentials != expected_credentials {
+            if (check_identity || check_direct_identity)
+                && store.channels.accounts[idx].credentials != expected_credentials
+            {
                 return Err(
                     ha_core::personal_assistant_im::AssistantImError::StaleGeneration.into(),
                 );

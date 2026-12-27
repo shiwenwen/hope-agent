@@ -6,6 +6,11 @@ use sha2::{Digest, Sha256};
 
 use crate::session::SessionDB;
 
+enum Incoming {
+    Telegram(TelegramInput),
+    Direct(DirectInput),
+}
+
 pub(crate) fn migrate(conn: &SqlConnection) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS im_bot_purposes (
@@ -66,6 +71,7 @@ pub(crate) fn migrate(conn: &SqlConnection) -> Result<()> {
             UNIQUE(connection_id, generation, request_id)
          );",
     )?;
+    super::direct::migrate(conn)?;
     super::notification_policy::migrate(conn)?;
     super::pairing_delivery::migrate(conn)?;
     super::view::migrate(conn)?;
@@ -94,7 +100,9 @@ fn save(conn: &SqlConnection, state: &Connection) -> Result<()> {
 }
 
 pub(super) fn check_lease(state: &Connection, lease: &PollLease) -> Result<()> {
-    if state.view.connection_id != lease.connection_id
+    if state.view.platform != lease.platform
+        || state.view.bot_username != lease.subject
+        || state.view.connection_id != lease.connection_id
         || state.view.bot_id != lease.bot_id
         || state.view.generation != lease.generation
         || state.credential_ref != lease.credential_ref
@@ -107,6 +115,9 @@ pub(super) fn check_lease(state: &Connection, lease: &PollLease) -> Result<()> {
 
 pub(crate) fn lease(state: &Connection) -> PollLease {
     PollLease {
+        platform: state.view.platform,
+        subject: state.view.bot_username.clone(),
+        peer: state.view.peer.clone(),
         connection_id: state.view.connection_id.clone(),
         bot_id: state.view.bot_id,
         generation: state.view.generation,
@@ -285,6 +296,8 @@ pub(super) fn invalidate(conn: &SqlConnection, connection_id: &str) -> Result<()
 fn reset_pairing(state: &mut Connection) {
     state.view.generation += 1;
     state.view.state = PairingState::Unpaired;
+    state.view.peer = None;
+    state.activated_at = 0;
     state.view.user_id = None;
     state.view.chat_id = None;
     state.view.notifications_paused = true;
@@ -544,7 +557,6 @@ impl SessionDB {
         credential_ref: &str,
         now: i64,
     ) -> Result<ConnectionView> {
-        uuid::Uuid::parse_str(credential_ref).map_err(|_| AssistantImError::InvalidInput)?;
         if bot_username.is_empty()
             || bot_username.len() > 64
             || !bot_username
@@ -553,26 +565,69 @@ impl SessionDB {
         {
             return Err(AssistantImError::InvalidInput.into());
         }
+        self.save_im_connection(
+            ImPlatform::Telegram,
+            Some(bot_id),
+            bot_username,
+            credential_ref,
+            None,
+            now,
+        )
+    }
+
+    pub fn save_assistant_direct_connection(
+        &self,
+        platform: ImPlatform,
+        subject: &str,
+        credential_ref: &str,
+        expected: Option<&ConnectionView>,
+        now: i64,
+    ) -> Result<ConnectionView> {
+        self.save_im_connection(platform, None, subject, credential_ref, expected, now)
+    }
+
+    fn save_im_connection(
+        &self,
+        platform: ImPlatform,
+        telegram_id: Option<i64>,
+        bot_username: &str,
+        credential_ref: &str,
+        expected: Option<&ConnectionView>,
+        now: i64,
+    ) -> Result<ConnectionView> {
+        uuid::Uuid::parse_str(credential_ref).map_err(|_| AssistantImError::InvalidInput)?;
         let mut conn = self
             .conn
             .lock()
             .map_err(|_| AssistantImError::Unavailable)?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let previous = load(&tx)?;
+        // Credential verification and QR login can outlive the original
+        // pairing. Never publish their result over a newer owner decision.
+        if telegram_id.is_none() && previous.as_ref().map(|c| &c.view) != expected {
+            return Err(AssistantImError::StaleGeneration.into());
+        }
         let connection_id = previous
             .as_ref()
             .map(|state| state.view.connection_id.clone())
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        claim_bot(
-            &tx,
-            bot_id,
-            BotPurpose::PersonalAssistant,
-            &connection_id,
-            true,
-        )?;
+        let bot_id = if let Some(bot_id) = telegram_id {
+            claim_bot(
+                &tx,
+                bot_id,
+                BotPurpose::PersonalAssistant,
+                &connection_id,
+                true,
+            )?;
+            bot_id
+        } else {
+            super::direct::claim(&tx, platform, bot_username, BotPurpose::PersonalAssistant)?
+        };
         if let Some(previous) = &previous {
             invalidate(&tx, &connection_id)?;
-            if previous.view.bot_id != bot_id {
+            if previous.view.platform == ImPlatform::Telegram
+                && (platform != ImPlatform::Telegram || previous.view.bot_id != bot_id)
+            {
                 tx.execute(
                     "UPDATE im_bot_purposes SET account_id = NULL
                      WHERE platform = 'telegram' AND subject_id = ?1 AND account_id = ?2",
@@ -582,6 +637,8 @@ impl SessionDB {
         }
         let state = Connection {
             view: ConnectionView {
+                platform,
+                peer: None,
                 connection_id,
                 bot_id,
                 bot_username: bot_username.to_owned(),
@@ -602,6 +659,7 @@ impl SessionDB {
             last_update_at: now,
             last_poll_at: now,
             last_expiry_event_at: 0,
+            activated_at: 0,
         };
         save(&tx, &state)?;
         tx.commit()?;
@@ -714,11 +772,13 @@ impl SessionDB {
         let state = load(&tx)?;
         if let Some(state) = &state {
             invalidate(&tx, &state.view.connection_id)?;
-            tx.execute(
-                "UPDATE im_bot_purposes SET account_id = NULL
+            if state.view.platform == ImPlatform::Telegram {
+                tx.execute(
+                    "UPDATE im_bot_purposes SET account_id = NULL
                  WHERE platform = 'telegram' AND subject_id = ?1 AND account_id = ?2",
-                params![state.view.bot_id, state.view.connection_id],
-            )?;
+                    params![state.view.bot_id, state.view.connection_id],
+                )?;
+            }
             tx.execute("DELETE FROM assistant_im_connection", [])?;
         }
         tx.commit()?;
@@ -739,7 +799,9 @@ impl SessionDB {
         let mut pairing_reset = false;
         // Telegram may randomize update_id after a week without updates. Reset
         // before that window, without treating a lower ID as already consumed.
-        if now.saturating_sub(state.last_update_at) >= 6 * 86_400 {
+        if state.view.platform == ImPlatform::Telegram
+            && now.saturating_sub(state.last_update_at) >= 6 * 86_400
+        {
             state.cursor = 0;
             state.cursor_epoch += 1;
             state.last_update_at = now;
@@ -767,6 +829,10 @@ impl SessionDB {
         let Some(mut state) = load(&tx)? else {
             return Ok(());
         };
+        tx.execute(
+            "DELETE FROM assistant_im_direct_messages WHERE observed_at < ?1",
+            [now.saturating_sub(8 * 86_400)],
+        )?;
         let pairing_expired = (matches!(
             state.view.state,
             PairingState::AwaitingCode | PairingState::AwaitingConfirmation
@@ -831,9 +897,52 @@ impl SessionDB {
         input: TelegramInput,
         now: i64,
     ) -> Result<IngressOutcome> {
-        if input.update_id < 0 || input.update_id >= i64::from(i32::MAX) {
+        if expected.platform != ImPlatform::Telegram
+            || input.update_id < 0
+            || input.update_id >= i64::from(i32::MAX)
+        {
             return Err(AssistantImError::InvalidInput.into());
         }
+        self.receive_input(expected, Incoming::Telegram(input), now, || Ok(()))
+    }
+
+    /// Direct adapters supply opaque, authenticated platform IDs. Only this
+    /// transaction may translate them to the handles used by the shared ledger.
+    pub fn receive_assistant_direct_update(
+        &self,
+        expected: &PollLease,
+        input: DirectInput,
+        now: i64,
+    ) -> Result<IngressOutcome> {
+        if expected.platform == ImPlatform::Telegram {
+            return Err(AssistantImError::InvalidInput.into());
+        }
+        self.receive_input(expected, Incoming::Direct(input), now, || Ok(()))
+    }
+
+    /// Make the new iLink context durable before the command or candidate
+    /// becomes visible. Keep secrets outside the ledger. The callback runs
+    /// synchronously on the DB worker and may only publish the credential file.
+    pub fn receive_assistant_wechat_update(
+        &self,
+        expected: &PollLease,
+        input: DirectInput,
+        now: i64,
+        publish_context: impl FnOnce() -> Result<()>,
+    ) -> Result<IngressOutcome> {
+        if expected.platform != ImPlatform::Wechat {
+            return Err(AssistantImError::InvalidInput.into());
+        }
+        self.receive_input(expected, Incoming::Direct(input), now, publish_context)
+    }
+
+    fn receive_input(
+        &self,
+        expected: &PollLease,
+        input: Incoming,
+        now: i64,
+        publish_context: impl FnOnce() -> Result<()>,
+    ) -> Result<IngressOutcome> {
         let mut conn = self
             .conn
             .lock()
@@ -841,6 +950,16 @@ impl SessionDB {
         let tx = conn.transaction()?;
         let mut state = load(&tx)?.ok_or(AssistantImError::Unavailable)?;
         check_lease(&state, expected)?;
+        let request_id = uuid::Uuid::new_v4().to_string();
+        let (input, peer) = match input {
+            Incoming::Telegram(input) => (input, None),
+            Incoming::Direct(input) => {
+                match super::direct::normalize(&tx, &state, input, &request_id, now)? {
+                    super::direct::Normalized::Input(input, peer) => (input, Some(peer)),
+                    super::direct::Normalized::Skip(outcome) => return Ok(outcome),
+                }
+            }
+        };
         let inserted = tx.execute(
             "INSERT OR IGNORE INTO assistant_im_received
              (connection_id, generation, cursor_epoch, update_id, received_at)
@@ -857,7 +976,19 @@ impl SessionDB {
             return Ok(IngressOutcome::Duplicate);
         }
         let update_id = input.update_id;
-        let outcome = consume_input(&tx, &mut state, input, now)?;
+        let outcome = consume_input(&tx, &mut state, input, &request_id, now)?;
+        if outcome == IngressOutcome::PairingCandidate {
+            state.view.peer = peer;
+        }
+        if matches!(
+            outcome,
+            IngressOutcome::PairingCandidate
+                | IngressOutcome::Activated
+                | IngressOutcome::Queued
+                | IngressOutcome::Paused
+        ) {
+            publish_context()?;
+        }
         let answered:Option<(String,String)>=tx.query_row("SELECT question_id,home_session_id FROM assistant_attention_inbounds WHERE connection_id=?1 AND generation=?2 AND cursor_epoch=?3 AND update_id=?4 AND state='answered' AND question_id IS NOT NULL",params![expected.connection_id,expected.generation,expected.cursor_epoch,update_id],|row|Ok((row.get(0)?,row.get(1)?))).optional()?;
         state.last_update_at = now;
         state.last_poll_at = now;
@@ -1107,9 +1238,12 @@ fn consume_input(
     tx: &Transaction<'_>,
     state: &mut Connection,
     input: TelegramInput,
+    request_id: &str,
     now: i64,
 ) -> Result<IngressOutcome> {
-    state.cursor = state.cursor.max(input.update_id + 1);
+    if state.view.platform == ImPlatform::Telegram {
+        state.cursor = state.cursor.max(input.update_id + 1);
+    }
     if input.user_id <= 0 || input.chat_id <= 0 || input.user_id != input.chat_id {
         return Ok(IngressOutcome::Ignored);
     }
@@ -1141,6 +1275,7 @@ fn consume_input(
                 return Ok(IngressOutcome::Ignored);
             }
             state.activation_hash = None;
+            state.activated_at = now;
             state.view.state = PairingState::Active;
             Ok(IngressOutcome::Activated)
         }
@@ -1234,7 +1369,7 @@ fn consume_input(
                 "INSERT INTO assistant_im_commands(request_id, connection_id, generation, text, grant_revisions,
                  global_stop_epoch, home_stop_epoch, target_stop_epochs, source_view_id, view_stop_epoch, state, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', ?11)",
-                params![uuid::Uuid::new_v4().to_string(), state.view.connection_id,
+                params![request_id, state.view.connection_id,
                     state.view.generation, text, serde_json::to_string(&revisions)?,
                     current_global_epoch(tx)?, current_home_epoch(tx)?, serde_json::to_string(&target_epochs)?, source_view_id, view_epoch, now],
             )?;

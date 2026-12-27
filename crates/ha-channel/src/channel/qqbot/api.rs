@@ -124,6 +124,14 @@ impl QqBotApi {
             .timeout(Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
+        Self::with_client(auth, base_url, client)
+    }
+
+    pub(crate) fn with_client(
+        auth: Arc<QqBotAuth>,
+        base_url: impl Into<String>,
+        client: reqwest::Client,
+    ) -> Self {
         let base_url = base_url.into().trim_end_matches('/').to_string();
 
         Self {

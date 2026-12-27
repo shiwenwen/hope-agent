@@ -274,6 +274,200 @@ fn finish_item_run(db: &SessionDB, execution: &str, turn: &str) {
 }
 
 #[test]
+fn personal_assistant_im_direct_work_notifies_once_and_never_moves_to_another_pairing() {
+    use crate::personal_assistant_im::{
+        CommandTerminal, DirectInput, DirectPeer, ImPlatform, ACTIVATE_PREFIX,
+    };
+    use crate::session::{ChatTurnStatus, NewMessage};
+    for (platform, subject) in [
+        (ImPlatform::Feishu, "cli_test"),
+        (ImPlatform::Wechat, "bound@im.bot"),
+        (ImPlatform::Qqbot, "123456"),
+    ] {
+        for phase in ["no_change", "switch_before_report", "switch_before_send"] {
+            isolated(|db, _| {
+                configure(&db, super::super::policy::AssistantNoticeRoute::Im);
+                let at = now();
+                db.save_assistant_direct_connection(
+                    platform,
+                    subject,
+                    &uuid::Uuid::new_v4().to_string(),
+                    db.assistant_im_connection().unwrap().as_ref(),
+                    at,
+                )
+                .unwrap();
+                let pairing = db.begin_assistant_im_pairing(at).unwrap();
+                let expected = db.assistant_im_poll_lease(at).unwrap().unwrap();
+                let feishu = platform == ImPlatform::Feishu;
+                let send = |id: &str, text: String| {
+                    db.receive_assistant_direct_update(
+                        &expected,
+                        DirectInput {
+                            peer: DirectPeer {
+                                user: "ou_owner".into(),
+                                chat: if feishu { "oc_chat" } else { "ou_owner" }.into(),
+                                tenant: feishu.then(|| "tenant".to_owned()),
+                            },
+                            message_id: id.into(),
+                            parent_id: None,
+                            sent_at: at,
+                            text,
+                        },
+                        at,
+                    )
+                    .unwrap()
+                };
+                assert_eq!(
+                    send("pair", format!("/ha_pair {}", pairing.code)),
+                    IngressOutcome::PairingCandidate
+                );
+                let chat = db
+                    .assistant_im_connection()
+                    .unwrap()
+                    .unwrap()
+                    .chat_id
+                    .unwrap();
+                let prompt = db
+                    .confirm_assistant_im_pairing(expected.generation, chat, chat, at)
+                    .unwrap();
+                assert_eq!(
+                    send(
+                        "activate",
+                        format!(
+                            "/ha_activate {}",
+                            prompt.callback_data.strip_prefix(ACTIVATE_PREFIX).unwrap()
+                        )
+                    ),
+                    IngressOutcome::Activated
+                );
+                db.set_assistant_im_notifications_paused(false).unwrap();
+                db.conn
+                    .lock()
+                    .unwrap()
+                    .execute(
+                        "UPDATE assistant_attention_boundary SET im_eligible_after=?1",
+                        [at - 1],
+                    )
+                    .unwrap();
+                seed_target(&db, "target");
+                let grant = || {
+                    db.set_assistant_im_grant(
+                        SessionGrant {
+                            session_id: "target".into(),
+                            revision: 0,
+                            query_status: true,
+                            delegate: true,
+                            stop: false,
+                            completion_notice: true,
+                            expires_at: at + 3600,
+                        },
+                        at,
+                    )
+                    .unwrap()
+                };
+                grant();
+                assert_eq!(
+                    send("task", "Ask the release team for a report".into()),
+                    IngressOutcome::Queued
+                );
+                let command = db.assistant_im_pending_commands().unwrap().remove(0);
+                let ctx = db
+                    .prepare_assistant_im_context(&command.request_id, at)
+                    .unwrap();
+                db.claim_assistant_im_command(&command.request_id, at)
+                    .unwrap()
+                    .unwrap();
+                let mut user = NewMessage::user(&ctx.text);
+                user.source = Some("channel".into());
+                db.append_message_and_create_chat_turn_with_id_surface_dispatch(
+                    &ctx.request_id,
+                    &ctx.view_session_id,
+                    "channel",
+                    None,
+                    &user,
+                    None,
+                    None,
+                    None,
+                    Some(
+                        db.foreground_stop_admission(Some(&ctx.view_session_id))
+                            .unwrap(),
+                    ),
+                )
+                .unwrap();
+                let mut input = item_input("target");
+                input.source_turn_id = ctx.request_id.clone();
+                input.global_stop_epoch = db.global_stop_epoch().unwrap();
+                let request = db
+                    .enqueue_personal_assistant_request(input.clone())
+                    .unwrap();
+                assert_eq!(
+                    db.enqueue_personal_assistant_request(input).unwrap().id,
+                    request.id
+                );
+                let home = db.ensure_personal_assistant_home().unwrap();
+                admit_item(&db, &home, &request, "worker-turn").unwrap();
+                db.create_assistant_work_stream(&CreateStreamRun {
+                    run_id: "worker-stream".into(),
+                    session_id: "target".into(),
+                    source: "session_tool".into(),
+                    stream_id: None,
+                    turn_id: Some("worker-turn".into()),
+                    provider_shape: None,
+                })
+                .unwrap();
+                db.finish_chat_turn_once(
+                    &ctx.request_id,
+                    ChatTurnStatus::Completed,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+                db.settle_assistant_im_command(&ctx.request_id, CommandTerminal::Completed)
+                    .unwrap();
+                if phase == "switch_before_report" {
+                    connected(&db, at);
+                    grant();
+                    let error = db
+                        .report_assistant_item("target", "worker-stream", "done", "late", None)
+                        .unwrap_err();
+                    assert_eq!(
+                        error.downcast_ref::<crate::personal_assistant_im::AssistantImError>(),
+                        Some(&crate::personal_assistant_im::AssistantImError::PermissionDenied)
+                    );
+                    assert!(claim_notice(&db, "im", at + 61).is_none());
+                    return;
+                }
+                verified(&db);
+                if phase == "switch_before_send" {
+                    connected(&db, at);
+                    grant();
+                }
+                assert!(!db
+                    .enqueue_assistant_im_request_completion(&request.id, at)
+                    .unwrap());
+                let notice = claim_notice(&db, "im", at + 61);
+                if phase == "switch_before_send" {
+                    assert!(notice.is_none(), "old work must never follow a new pairing");
+                } else {
+                    let notice = notice.expect("granted IM work has a completion notice");
+                    assert!(db
+                        .assistant_attention_im_send_current(&notice.id, at + 61)
+                        .unwrap());
+                    let lease = db.assistant_im_runtime_snapshot().unwrap().unwrap();
+                    let receipt = db
+                        .record_assistant_direct_receipt(&lease, "native-ack", at + 61)
+                        .unwrap();
+                    db.finish_assistant_attention_im(&notice.id, Some(receipt), at + 61)
+                        .unwrap();
+                    assert!(claim_notice(&db, "im", at + 122).is_none());
+                }
+            });
+        }
+    }
+}
+
+#[test]
 fn reopened_delegation_recovers_its_check_and_notifies_only_the_verified_result() {
     isolated(|db, root| {
         configure(&db, super::super::policy::AssistantNoticeRoute::Desktop);

@@ -1086,6 +1086,10 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
     method: "POST",
     path: "/api/personal-assistant/im/connection",
   },
+  personal_assistant_im_wechat_login: {
+    method: "POST",
+    path: "/api/personal-assistant/im/wechat/login",
+  },
   personal_assistant_im_begin_pairing: {
     method: "POST",
     path: "/api/personal-assistant/im/pairing/code",

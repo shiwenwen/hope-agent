@@ -1254,6 +1254,7 @@ pub fn run() {
             commands::personal_assistant::unwatch_personal_goal,
             commands::personal_assistant_im::personal_assistant_im_status,
             commands::personal_assistant_im::personal_assistant_im_configure,
+            commands::personal_assistant_im::personal_assistant_im_wechat_login,
             commands::personal_assistant_im::personal_assistant_im_begin_pairing,
             commands::personal_assistant_im::personal_assistant_im_confirm_pairing,
             commands::personal_assistant_im::personal_assistant_im_set_grant,
