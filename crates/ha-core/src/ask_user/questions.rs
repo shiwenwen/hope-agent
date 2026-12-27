@@ -175,8 +175,16 @@ impl Drop for ToolQuestionPersistenceGuard {
     }
 }
 
+/// In-process only. Cancellation must be delivered through the same channel as
+/// answers. An empty set of answers is distinct from explicit cancellation.
+#[derive(Debug)]
+pub enum QuestionReply {
+    Answered(Vec<AskUserQuestionAnswer>),
+    Cancelled,
+}
+
 struct PendingAskUserQuestion {
-    sender: tokio::sync::oneshot::Sender<Vec<AskUserQuestionAnswer>>,
+    sender: tokio::sync::oneshot::Sender<QuestionReply>,
     session_id: String,
     persistence: Option<Arc<ToolQuestionPersistenceTarget>>,
 }
@@ -202,11 +210,11 @@ fn get_pending_questions() -> &'static TokioMutex<HashMap<String, PendingAskUser
     PENDING_ASK_USER_QUESTIONS.get_or_init(|| TokioMutex::new(HashMap::new()))
 }
 
-/// Register a pending question and return the receiver.
+/// Register the sending end of a live question. The caller owns the receiver.
 pub async fn register_ask_user_question(
     request_id: String,
     session_id: String,
-    sender: tokio::sync::oneshot::Sender<Vec<AskUserQuestionAnswer>>,
+    sender: tokio::sync::oneshot::Sender<QuestionReply>,
 ) {
     let mut pending = get_pending_questions().lock().await;
     pending.insert(
@@ -222,7 +230,7 @@ pub async fn register_ask_user_question(
 pub(crate) async fn register_tool_ask_user_question(
     request_id: String,
     session_id: String,
-    sender: tokio::sync::oneshot::Sender<Vec<AskUserQuestionAnswer>>,
+    sender: tokio::sync::oneshot::Sender<QuestionReply>,
     persistence: Arc<ToolQuestionPersistenceTarget>,
 ) {
     let mut pending = get_pending_questions().lock().await;
@@ -314,7 +322,7 @@ async fn submit_response(
         } else {
             None
         };
-        let delivered = entry.sender.send(answers).is_ok();
+        let delivered = entry.sender.send(QuestionReply::Answered(answers)).is_ok();
         drop(pending);
         mark_live_question_answered(request_id.to_owned(), persistence, legacy_db).await;
         // The tool can drop its receiver before timeout cleanup takes the
@@ -333,15 +341,15 @@ async fn submit_response(
 /// Release the waiter before database or IM cleanup. An already-closed
 /// receiver cannot acknowledge a late cancel button or a racing Stop.
 fn close_question_waiter(
-    sender: tokio::sync::oneshot::Sender<Vec<AskUserQuestionAnswer>>,
+    sender: tokio::sync::oneshot::Sender<QuestionReply>,
     source: &str,
 ) -> &'static str {
     if source == "timeout" {
         "timed_out"
-    } else if sender.is_closed() {
-        DISMISSED
-    } else {
+    } else if sender.send(QuestionReply::Cancelled).is_ok() {
         "cancelled"
+    } else {
+        DISMISSED
     }
 }
 
@@ -1028,12 +1036,15 @@ mod tests {
             cancel_pending_ask_user_questions_for_session(&session_a, "user_stop").await,
             1
         );
-        assert!(receiver_a.await.is_err(), "Stop must wake the blocked tool");
+        assert!(
+            matches!(receiver_a.await, Ok(QuestionReply::Cancelled)),
+            "Stop must wake the blocked tool"
+        );
         assert!(is_ask_user_question_live(&request_b).await);
 
         assert!(cancel_pending_ask_user_question_with_source(&request_b, "test_cleanup").await);
         assert!(!cancel_pending_ask_user_question_with_source(&request_b, "cancelled").await);
-        assert!(receiver_b.await.is_err());
+        assert!(matches!(receiver_b.await, Ok(QuestionReply::Cancelled)));
     }
 
     #[tokio::test]
@@ -1078,7 +1089,14 @@ mod tests {
                     );
                 }
             }
-            assert_eq!(receiver.await.is_ok(), expected == "answered");
+            match receiver.await {
+                Ok(QuestionReply::Answered(answers)) => {
+                    assert_eq!(expected, "answered");
+                    assert!(answers.is_empty());
+                }
+                Ok(QuestionReply::Cancelled) => assert_eq!(expected, "cancelled"),
+                Err(_) => assert!(closed),
+            }
             assert!(!is_ask_user_question_live(&request).await);
             let states = std::iter::from_fn(|| events.try_recv().ok())
                 .filter(|event| {

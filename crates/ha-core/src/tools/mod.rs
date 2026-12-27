@@ -46,6 +46,7 @@ pub(crate) mod image;
 mod assistant_report;
 mod assistant_research;
 pub mod image_markers;
+mod interaction_wait;
 mod issue_report;
 pub(crate) mod job_status;
 mod loop_tool;

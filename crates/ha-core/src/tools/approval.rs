@@ -1179,15 +1179,7 @@ pub(crate) async fn check_and_request_approval(
     notify_bg_park(&request_id);
     let mut resume_guard = BgResumeGuard::new();
 
-    let wait_result = if timeout_secs == 0 {
-        rx.await.map_err(|_| "cancelled")
-    } else {
-        match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), rx).await {
-            Ok(Ok(response)) => Ok(response),
-            Ok(Err(_)) => Err("cancelled"),
-            Err(_) => Err("timeout"),
-        }
-    };
+    let wait_result = super::interaction_wait::wait(rx, timeout_secs).await;
 
     crate::personal_assistant::attention::signals::close_handoff_later(&request_id);
     match wait_result {
@@ -1224,7 +1216,7 @@ pub(crate) async fn check_and_request_approval(
             }
             Ok(response)
         }
-        Err("cancelled") => {
+        Err(super::interaction_wait::WaitError::Closed) => {
             // Drop any IM-side pending entry — if this approval was being
             // surfaced on a channel without buttons, the user would
             // otherwise see the prompt linger forever.
@@ -1242,7 +1234,7 @@ pub(crate) async fn check_and_request_approval(
             }
             Err(ApprovalCheckError::Cancelled)
         }
-        Err("timeout") => {
+        Err(super::interaction_wait::WaitError::TimedOut) => {
             // Timeout — clean up
             {
                 let mut pending = get_pending_approvals().lock().await;
@@ -1312,7 +1304,6 @@ pub(crate) async fn check_and_request_approval(
                 action: effective_timeout_action,
             })
         }
-        Err(_) => unreachable!(),
     }
 }
 

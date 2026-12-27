@@ -217,19 +217,19 @@ flowchart TD
     E --> F["路由父 session<br/>(plan → subagent → self)"]
     F --> G["算有效 timeout<br/>(受全局开关控制)"]
     G --> H["构造 Group (owner_response=None)"]
-    H --> I["persist_pending_group 写 DB"]
-    I --> J["register_ask_user_question 注册 oneshot"]
+    H --> I["绑定持久化目标并保存问题"]
+    I --> J["register_tool_ask_user_question 注册通道"]
     J --> K["EventBus emit ask_user_request<br/>+ fire_elicitation hook"]
-    K --> L{"rx.await<br/>(可选 timeout)"}
-    L -->|Answered| M["format_answers_for_llm"]
-    L -->|Cancelled| N["返回 cancelled 字符串"]
-    L -->|TimedOut| O["synthesize_default_answers"]
-    M --> P["mark_group_answered 翻 DB 行"]
+    K --> L{"interaction_wait::wait"}
+    L -->|Answered| M["保留用户答案"]
+    L -->|Cancelled| N["已取消，答案为空"]
+    L -->|TimedOut| O["清理超时请求，默认方案仅供参考"]
+    M --> P["关闭对应数据库中的问题"]
     N --> P
     O --> P
     P --> Q["channel_hooks::drop_ask_user_by_request_id<br/>清 IM pending"]
     Q --> R["fire_elicitation_result hook"]
-    R --> S["返回 JSON 给 LLM"]
+    R --> S["format_question_result 返回 JSON"]
 ```
 
 几个非显然的实现点：
@@ -306,11 +306,15 @@ static OWNER_ASK_USER_TERMINAL_GATES: OnceLock<Mutex<HashMap<String, Arc<TokioMu
 
 ### 工具侧 oneshot map 的操作
 
+问答工具和进入计划模式共用进程内的 `QuestionReply`。回答发送 `Answered(answers)`，取消和 Stop 发送 `Cancelled`，空答案列表仍是回答。只有投递成功，提交端才报告对应结果。工具输出、持久化数据和前端提交格式保持不变。
+
+[交互等待](../../../crates/ha-core/src/tools/interaction_wait.rs)统一处理问答、计划模式和审批的截止时间。计时器到期后先关闭接收端，再读取关闭前已送达的唯一结果。若没有已送达的值，等待端按超时处理，后续提交无法成功。关闭状态快照不能用来确认取消。
+
 | 调用点 | 动作 |
 |--------|------|
 | `register_ask_user_question(request_id, session_id, sender)` | 工具执行期间插入 |
 | `submit_ask_user_question_response(request_id, answers)` | 回传答案：命中则移除并 `send`；**未命中则回落 owner 侧** |
-| `cancel_pending_ask_user_question(request_id)` | 单请求取消：移除并 drop sender（触发 `rx.await` 返 `Err`） |
+| `cancel_pending_ask_user_question(request_id)` | 移除单个请求并投递 `QuestionReply::Cancelled`，只有送达才确认取消 |
 | `cancel_pending_ask_user_questions_for_session(session_id, source)` | Stop / 删会话时定向 drain 该 session 的 live 工具请求 |
 | `cancel_all_pending_ask_user_questions(source)` | 全局 Stop 时 drain 全部 live 工具请求 |
 | `is_ask_user_question_live(request_id)` | 过滤僵尸 DB 行时查是否仍有内存接收端 |
@@ -615,7 +619,7 @@ pub ask_user_question_timeout_secs: u64,               // 默认 0 = 永不超�
 
 ## 安全与边界条件
 
-**工具结果注入**。回给 LLM 的 JSON 由 `format_answers_for_llm` 用 `serde_json` 构造，label 和 custom input 都正确转义，用户伪造的 `"` / `}` 破坏不了结构。自由文本是用户输入，模型应视为不受信内容——系统提示词对本工具的定位（"用户答复是输入数据"）保证了这点。
+**工具结果注入**。回给 LLM 的 JSON 由 `format_question_result` 用 `serde_json` 构造，label 和 custom input 都正确转义，用户伪造的 `"` / `}` 破坏不了结构。自由文本是用户输入，模型应视为不受信内容——系统提示词对本工具的定位（"用户答复是输入数据"）保证了这点。
 
 **超时不等于同意（红线）**。判断用户是否点了「确认」，看的是 `selected` 里有没有命中肯定 label，而且**只要 `timedOut: true` 就一律不算同意**——哪怕某个 default 恰好等于肯定 label，把超时当 consent 也是静默提权。这条肯定 / 否定判定目前是两份各自独立的实现：通用的 `was_affirmative(raw, labels)` 带 `timedOut` 守卫（目前没有生产调用方）；`app_update install/rollback` 用 `ha-updater` 私有的 `is_confirm`（肯定 label 为 `upgrade now` / `roll back now`），它不检查 `timedOut`，超时安全靠把 `default_values` 设成 `cancel`、超时就合成取消。owner 超时同理，永不把 `default_values` 记成用户决策。`control.evaluate` 那类危险动作的确认走 SSRF 扫描 + 权限审批，不经这条 label 判定。
 
@@ -625,7 +629,7 @@ pub ask_user_question_timeout_secs: u64,               // 默认 0 = 永不超�
 
 **会话级隔离**。前端查 `group.sessionId !== currentSessionId`；IM listener 用 `get_conversation_by_session` 精确路由回原发渠道，非 IM / 不存在的 session 静默跳过。
 
-**Cancel / Stop 语义**。单请求 cancel 与 session / 全局 drain 都先从内存 map 移 sender 让 `rx.await` 立即返回，再 best-effort 翻 DB 行、清 IM pending、发 `ask_user:resolved`；工具执行的最终清理保留为幂等兜底。Stop、删会话、purge 因而不遗留永不结束的工具调用；session 删除同时 abort owner timer、drain 工具 oneshot、清 IM pending。
+**Cancel / Stop 语义**。单请求 cancel 与 session / 全局 drain 都先从内存表取出发送端并投递显式取消结果，唤醒等待工具，再 best-effort 翻 DB 行、清 IM pending、发 `ask_user:resolved`；工具执行的最终清理保留为幂等兜底。Stop、删会话、purge 因而不遗留永不结束的工具调用；session 删除同时 abort owner timer、drain 工具 oneshot、清 IM pending。
 
 **callback 字符串长度**。Telegram 限 `callback_data` 64 字节、Discord 100 字节。工具行 `request_id` 只有 8 字符（短 UUID），`ask_user:` 前缀 + `:select:` + `question_id` + `option_value` 的**主要预算压力在 `question_id` 和 `option_value`**。若模型生成过长的两者，Telegram 会拒收按钮；目前无前置长度校验，靠 schema description 提示 + 模型自律。
 
