@@ -7,7 +7,7 @@
 
 pub(crate) mod delivery;
 mod direct;
-pub use direct::{DirectInput, DirectPeer, ImPlatform};
+pub use direct::{DirectInput, DirectPeer, ImPlatform, QqReplySource};
 mod notification_policy;
 mod pairing_delivery;
 mod runner;

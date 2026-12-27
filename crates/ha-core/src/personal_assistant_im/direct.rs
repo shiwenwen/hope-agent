@@ -60,6 +60,13 @@ pub struct DirectPeer {
     pub tenant: Option<String>,
 }
 
+/// The host selects the kind of delivery. Native message IDs come from the ledger.
+pub enum QqReplySource {
+    Pairing,
+    Dialog(String),
+    Attention(String),
+}
+
 pub struct DirectInput {
     pub peer: DirectPeer,
     pub message_id: String,
@@ -339,12 +346,13 @@ impl SessionDB {
         })
     }
 
-    /// Anchor activation to its pair message and ordinary replies to their
-    /// exact command. A scheduled notice never borrows a recent incoming ID.
+    /// Resolve a passive C2C source by the exact pairing or delivery. Only
+    /// interactive attention items have im_reply_id. A scheduled notice cannot
+    /// borrow the ID of a recent command, even in the same private chat.
     pub fn assistant_qq_reply_id(
         &self,
         expected: &PollLease,
-        delivery: Option<&str>,
+        source: QqReplySource,
         now: i64,
     ) -> Result<Option<String>> {
         let conn = self.read_conn()?;
@@ -354,13 +362,51 @@ impl SessionDB {
             return Err(AssistantImError::StaleGeneration.into());
         }
         let chat = state.view.chat_id.ok_or(AssistantImError::Unavailable)?;
-        Ok(conn.query_row(
-            "SELECT m.native_id FROM assistant_im_direct_messages m WHERE m.connection_id=?1 AND m.generation=?2
-             AND m.direction='in' AND m.observed_at>?3 AND ((?4 IS NULL AND m.id=?5)
-             OR EXISTS(SELECT 1 FROM assistant_im_deliveries d WHERE d.id=?4 AND d.state='submitting'
-             AND d.completion_notice=0 AND d.request_id=m.request_id))",
-            params![expected.connection_id,expected.generation,now.saturating_sub(3300),delivery,chat-HANDLE_BASE],
+        let peer = expected
+            .peer
+            .as_ref()
+            .ok_or(AssistantImError::Unavailable)?;
+        let key = store::hash(&serde_json::to_string(peer)?);
+        let row: Option<i64> = match source {
+            QqReplySource::Pairing => Some(chat - HANDLE_BASE),
+            QqReplySource::Dialog(id) => conn.query_row(
+                "SELECT m.id FROM assistant_im_deliveries d
+                 JOIN assistant_im_direct_messages m ON m.request_id=d.request_id
+                 WHERE d.id=?1 AND d.state='submitting' AND d.completion_notice=0
+                   AND d.connection_id=?2 AND d.generation=?3 AND d.expires_at>?4 AND m.direction='in'",
+                params![id, expected.connection_id, expected.generation, now], |r| r.get(0)
+            ).optional()?,
+            QqReplySource::Attention(id) => conn.query_row(
+                "SELECT i.update_id-?1 FROM assistant_attention_deliveries d
+                 JOIN assistant_attention_delivery_items item ON item.delivery_id=d.id AND item.ordinal=1
+                 JOIN assistant_attention_inbounds i ON i.id=item.im_reply_id
+                 WHERE d.id=?2 AND d.route='im' AND d.state='submitting' AND d.expires_at>?3
+                   AND d.connection_id=?4 AND d.generation=?5 AND d.chat_id=?6
+                   AND i.connection_id=d.connection_id AND i.generation=d.generation
+                   AND i.chat_id=d.chat_id AND i.user_id=d.chat_id AND i.cursor_epoch=?7
+                   AND i.expires_at>?3 AND i.state IN ('active','selection_required')
+                   AND NOT EXISTS(SELECT 1 FROM assistant_attention_delivery_items other
+                                  WHERE other.delivery_id=d.id AND other.ordinal<>1)",
+                params![HANDLE_BASE,id,now,expected.connection_id,expected.generation,chat,expected.cursor_epoch],
+                |r| r.get(0)
+            ).optional()?,
+        };
+        let Some(row) = row else { return Ok(None) };
+        conn.query_row(
+            "SELECT native_id FROM assistant_im_direct_messages
+             WHERE id=?1 AND bot_id=?2 AND connection_id=?3 AND generation=?4
+               AND direction='in' AND peer_key=?6 AND observed_at>?5",
+            params![
+                row,
+                expected.bot_id,
+                expected.connection_id,
+                expected.generation,
+                now.saturating_sub(3300),
+                key
+            ],
             |r| r.get(0),
-        ).optional()?)
+        )
+        .optional()
+        .map_err(Into::into)
     }
 }

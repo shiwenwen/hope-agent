@@ -63,7 +63,7 @@ fn pair(db: &SessionDB, platform: ImPlatform, subject: &str) -> PollLease {
         .unwrap();
     if platform == ImPlatform::Qqbot {
         assert_eq!(
-            db.assistant_qq_reply_id(&activation.lease, None, NOW)
+            db.assistant_qq_reply_id(&activation.lease, QqReplySource::Pairing, NOW)
                 .unwrap()
                 .as_deref(),
             Some("pair")
@@ -206,7 +206,7 @@ fn direct_channels_preserve_grants_and_identity_through_restart_and_cancel_on_sw
         assert_eq!(delivery.lease.peer, current.peer);
         if platform == ImPlatform::Qqbot {
             assert_eq!(
-                db.assistant_qq_reply_id(&current, Some(&reply), NOW + 1)
+                db.assistant_qq_reply_id(&current, QqReplySource::Dialog(reply.clone()), NOW + 1)
                     .unwrap()
                     .as_deref(),
                 Some("native.123")
@@ -241,7 +241,7 @@ fn direct_channels_preserve_grants_and_identity_through_restart_and_cancel_on_sw
         assert_eq!(sent.lease.platform, platform);
         if platform == ImPlatform::Qqbot {
             assert!(db
-                .assistant_qq_reply_id(&current, Some(&notice), notice_time)
+                .assistant_qq_reply_id(&current, QqReplySource::Dialog(notice.clone()), notice_time)
                 .unwrap()
                 .is_none());
         }

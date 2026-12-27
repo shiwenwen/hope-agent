@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ha_core::personal_assistant_im::{
-    AssistantImError, BotPurpose, ImPlatform, IngressOutcome, PollLease,
+    AssistantImError, BotPurpose, ImPlatform, IngressOutcome, PollLease, QqReplySource,
 };
 use ha_core::session::SessionDB;
 
@@ -68,7 +68,7 @@ enum Transport {
 enum Submission<'a> {
     Activation(&'a str),
     Reply(&'a str),
-    Notice,
+    Attention(&'a str),
 }
 
 impl Transport {
@@ -84,18 +84,17 @@ impl Transport {
             Submission::Activation(code) => Some(code),
             _ => None,
         };
-        let anchor = match kind {
-            Submission::Notice => None,
-            _ if lease.platform == ImPlatform::Qqbot => {
-                let delivery = match kind {
-                    Submission::Reply(id) => Some(id.to_owned()),
-                    _ => None,
-                };
-                let route = lease.clone();
-                db.run(move |db| db.assistant_qq_reply_id(&route, delivery.as_deref(), now()))
-                    .await?
-            }
-            _ => None,
+        let anchor = if lease.platform == ImPlatform::Qqbot {
+            let source = match kind {
+                Submission::Activation(_) => QqReplySource::Pairing,
+                Submission::Reply(id) => QqReplySource::Dialog(id.to_owned()),
+                Submission::Attention(id) => QqReplySource::Attention(id.to_owned()),
+            };
+            let route = lease.clone();
+            db.run(move |db| db.assistant_qq_reply_id(&route, source, now()))
+                .await?
+        } else {
+            None
         };
         let current = db.run(|db| db.assistant_im_runtime_snapshot()).await?;
         if !current
@@ -352,7 +351,7 @@ async fn deliver_once(db: &Arc<SessionDB>, cache: &mut Option<ClientCache>) -> R
                     &delivery.lease,
                     delivery.chat_id,
                     &delivery.text,
-                    Submission::Notice,
+                    Submission::Attention(&delivery.id),
                 )
                 .await
                 .ok();

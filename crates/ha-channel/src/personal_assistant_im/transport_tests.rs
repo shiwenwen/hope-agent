@@ -416,7 +416,13 @@ async fn exercise(platform: ImPlatform, root: &std::path::Path) {
     let client = &cache.as_ref().unwrap().client;
     let chat = view.chat_id.unwrap();
     client
-        .submit(&db, &route, chat, "Release notes ready", Submission::Notice)
+        .submit(
+            &db,
+            &route,
+            chat,
+            "Release notes ready",
+            Submission::Attention("synthetic-notice"),
+        )
         .await
         .unwrap();
     let payloads = sent(&server, platform).await;
@@ -446,12 +452,24 @@ async fn exercise(platform: ImPlatform, root: &std::path::Path) {
         .iter()
         .any(|r| r.state == DeliveryState::Accepted));
     assert!(client
-        .submit(&db, &route, chat, "Rejected", Submission::Notice)
+        .submit(
+            &db,
+            &route,
+            chat,
+            "Rejected",
+            Submission::Attention("synthetic-notice")
+        )
         .await
         .is_err());
     db.revoke_assistant_im_pairing().unwrap();
     assert!(client
-        .submit(&db, &route, chat, "Revoked", Submission::Notice)
+        .submit(
+            &db,
+            &route,
+            chat,
+            "Revoked",
+            Submission::Attention("synthetic-notice")
+        )
         .await
         .is_err());
     assert_eq!(sent(&server, platform).await.len(), 4);
