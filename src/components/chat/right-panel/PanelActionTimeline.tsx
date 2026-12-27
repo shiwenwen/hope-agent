@@ -50,6 +50,7 @@ const TimelineRow = memo(function TimelineRow({
 }: TimelineRowProps) {
   const { t } = useTranslation()
   const op = entry.op ?? entry.action
+  const submitted = entry.action === "background" && entry.ok && (op === "click" || op === "menu")
   const label = t(`chat.controlPanel.actions.${op}`, op)
   const description = entry.target || entry.detail || entry.url || entry.app || ""
   return (
@@ -67,6 +68,9 @@ const TimelineRow = memo(function TimelineRow({
       {entryIcon(entry)}
       <span className="min-w-0 flex-1 truncate text-xs">
         <span className="font-medium">{label}</span>
+        {submitted && (
+          <span className="text-muted-foreground"> · {t("chat.controlPanel.background.submitted")}</span>
+        )}
         {description && <span className="text-muted-foreground"> · {description}</span>}
         {!entry.ok && entry.error && (
           <span className="text-destructive"> · {entry.error}</span>
@@ -78,7 +82,7 @@ const TimelineRow = memo(function TimelineRow({
       <span
         className={cn(
           "h-1.5 w-1.5 shrink-0 rounded-full",
-          entry.ok ? "bg-emerald-500" : "bg-destructive",
+          submitted ? "bg-muted-foreground" : entry.ok ? "bg-emerald-500" : "bg-destructive",
         )}
       />
       {entry.thumbJpegBase64 && (

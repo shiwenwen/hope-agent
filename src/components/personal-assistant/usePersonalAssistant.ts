@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { getTransportRevision, useTransport, useTransportRevision } from "@/lib/transport-provider"
 import { TRANSPORT_EVENT_RESYNC_REQUIRED } from "@/lib/transport"
+import type { AskUserQuestionGroup } from "@/components/chat/ask-user/AskUserQuestionBlock"
 import type { SessionMeta } from "@/types/chat"
 
 export interface AssistantProfile {
@@ -51,7 +52,16 @@ export interface AssistantItem {
   expiresAt: number
   completionCriteria?: string
   waitingFor?: string
-  nextCheck?: { dueAt: number; instruction: string }
+  nextCheck?: { dueAt: number; instruction: string; checkVersion?: string }
+  pendingQuestion?: AskUserQuestionGroup
+}
+
+export type AssistantCheckTime = { kind: "now" } | { kind: "at"; dueAt: number }
+
+export interface AssistantCheckChange {
+  itemRevision: number
+  checkVersion: string
+  when: AssistantCheckTime
 }
 
 export interface AssistantUpdate {
@@ -81,6 +91,33 @@ export function requestNeedsResponse(request: AssistantRequest): boolean {
     (request.status === "running" || request.status === "cancellation_requested") &&
     (request.pendingInteractionCount ?? 0) > 0
   )
+}
+
+export function itemNeedsResponse(item: AssistantItem) {
+  return (
+    item.state === "waiting" &&
+    item.reason !== "external_dependency" &&
+    item.reason !== "background_work"
+  )
+}
+
+// A question remains actionable after its originating execution ends. The
+// request, item and unread notice can all refer to that same decision.
+export function assistantAttentionCounts({
+  items,
+  requests,
+  watches,
+  updates,
+}: Pick<PersonalAssistantState, "items" | "requests" | "watches" | "updates">) {
+  const pending = new Set(requests.filter(requestNeedsResponse).map((request) => request.id))
+  const represented = new Set<string>()
+  for (const item of items) {
+    if (itemNeedsResponse(item)) pending.add(item.requestId)
+    if (pending.has(item.requestId)) represented.add(item.id)
+  }
+  const actionable = pending.size + watches.filter((watch) => watch.needsAttention).length
+  const unread = updates.filter((update) => !update.viewedAt && !represented.has(update.itemId))
+  return { actionable, total: actionable + unread.length }
 }
 
 const emptyData = {
@@ -251,6 +288,20 @@ export function usePersonalAssistant() {
     [transport, revision, refresh],
   )
 
+  const rescheduleCheck = useCallback(
+    async (id: string, change: AssistantCheckChange) => {
+      if (revision !== getTransportRevision()) throw new Error("Assistant connection changed")
+      try {
+        await transport.call("reschedule_personal_assistant_check", { id, change })
+      } finally {
+        // A second client or the coordinator may have got here first. Never retry a stale edit.
+        if (revision === getTransportRevision()) await refresh()
+      }
+      if (revision !== getTransportRevision()) throw new Error("Assistant connection changed")
+    },
+    [transport, revision, refresh],
+  )
+
   const getResultLocation = useCallback(
     async (id: string) => {
       if (revision !== getTransportRevision()) return null
@@ -287,6 +338,7 @@ export function usePersonalAssistant() {
     cancel,
     saveProfile,
     itemAction,
+    rescheduleCheck,
     getResultLocation,
   }
 }

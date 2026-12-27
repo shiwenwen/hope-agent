@@ -1,7 +1,132 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use ha_core::personal_assistant_im::AssistantImError;
+use ha_core::personal_assistant_im::{AssistantImError, ImPlatform, PollLease};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DirectSecret {
+    pub platform: ImPlatform,
+    pub subject: String,
+    pub token: String,
+    pub wechat_base: Option<String>,
+    pub wechat_owner: Option<String>,
+}
+
+impl DirectSecret {
+    pub fn validate(&self) -> Result<()> {
+        if super::private::uses_login(self.platform)
+            || !self.platform.valid_subject(&self.subject)
+            || self.token.is_empty()
+            || self.token.len() > 4096
+            || !self.token.bytes().all(|b| b.is_ascii_graphic())
+            || self.wechat_base.is_some() != (self.platform == ImPlatform::Wechat)
+            || self.wechat_owner.is_some() != (self.platform == ImPlatform::Wechat)
+            || self
+                .wechat_owner
+                .as_ref()
+                .is_some_and(|id| !ImPlatform::Wechat.valid_subject(id))
+            || (matches!(self.platform, ImPlatform::Feishu | ImPlatform::Lark)
+                && self.subject != self.subject.to_ascii_lowercase())
+        {
+            return Err(AssistantImError::InvalidInput.into());
+        }
+        Ok(())
+    }
+}
+
+fn direct_path(dir: &Path, reference: &str, suffix: &str) -> Result<PathBuf> {
+    let id = uuid::Uuid::parse_str(reference).map_err(|_| AssistantImError::InvalidInput)?;
+    Ok(dir.join(format!("personal-assistant-im-{id}.{suffix}")))
+}
+
+pub(super) fn publish_private(secret: &super::private::PrivateSecret) -> Result<String> {
+    let reference = uuid::Uuid::new_v4().to_string();
+    let file = direct_path(&ha_core::paths::credentials_dir()?, &reference, "json")?;
+    let bytes = serde_json::to_vec(secret)?;
+    if bytes.len() > 32768 {
+        return Err(AssistantImError::InvalidInput.into());
+    }
+    ha_core::platform::write_secure_file(&file, &bytes)?;
+    Ok(reference)
+}
+
+pub(super) fn read_private(lease: &PollLease) -> Result<super::private::PrivateSecret> {
+    let file = direct_path(
+        &ha_core::paths::credentials_dir()?,
+        &lease.credential_ref,
+        "json",
+    )?;
+    if std::fs::metadata(&file)?.len() > 32768 {
+        return Err(AssistantImError::Unavailable.into());
+    }
+    let secret: super::private::PrivateSecret = serde_json::from_slice(&std::fs::read(file)?)?;
+    if secret.login.platform() != lease.platform || secret.subject != lease.subject {
+        return Err(AssistantImError::StaleGeneration.into());
+    }
+    Ok(secret)
+}
+
+pub(super) fn publish_direct(secret: &DirectSecret) -> Result<String> {
+    secret.validate()?;
+    let reference = uuid::Uuid::new_v4().to_string();
+    let file = direct_path(&ha_core::paths::credentials_dir()?, &reference, "json")?;
+    ha_core::platform::write_secure_file(&file, &serde_json::to_vec(secret)?)?;
+    Ok(reference)
+}
+
+pub(super) fn read_direct(lease: &PollLease) -> Result<DirectSecret> {
+    let file = direct_path(
+        &ha_core::paths::credentials_dir()?,
+        &lease.credential_ref,
+        "json",
+    )?;
+    if std::fs::metadata(&file)?.len() > 16384 {
+        return Err(AssistantImError::Unavailable.into());
+    }
+    let secret: DirectSecret = serde_json::from_slice(&std::fs::read(file)?)?;
+    secret.validate()?;
+    if secret.platform != lease.platform || secret.subject != lease.subject {
+        return Err(AssistantImError::StaleGeneration.into());
+    }
+    Ok(secret)
+}
+
+/// Stored outside sessions.db, config, ordinary account state and owner DTOs.
+/// One file per immutable credential. Only the inbound worker updates it.
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct WechatState {
+    pub cursor: String,
+    pub generation: i64,
+    pub user: String,
+    pub context_token: String,
+    pub observed_at: i64,
+}
+
+impl WechatState {
+    pub fn read(reference: &str) -> Result<Self> {
+        let file = direct_path(&ha_core::paths::credentials_dir()?, reference, "context")?;
+        match std::fs::metadata(&file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Ok(m) if m.len() <= 262144 => Ok(serde_json::from_slice(&std::fs::read(file)?)?),
+            _ => Err(AssistantImError::Unavailable.into()),
+        }
+    }
+
+    pub fn save(&self, reference: &str) -> Result<()> {
+        let dir = ha_core::paths::credentials_dir()?;
+        if !direct_path(&dir, reference, "json")?.is_file() {
+            return Err(AssistantImError::StaleGeneration.into());
+        }
+        let bytes = serde_json::to_vec(self)?;
+        if bytes.len() > 262144 {
+            return Err(AssistantImError::InvalidInput.into());
+        }
+        ha_core::platform::write_secure_file(&direct_path(&dir, reference, "context")?, &bytes)?;
+        Ok(())
+    }
+}
 
 fn path(directory: &Path, reference: &str) -> Result<PathBuf> {
     uuid::Uuid::parse_str(reference).map_err(|_| AssistantImError::InvalidInput)?;
@@ -54,12 +179,19 @@ fn read_in(directory: &Path, reference: &str) -> Result<String> {
 }
 
 pub(super) fn remove(reference: &str) -> Result<()> {
-    let file = path(&ha_core::paths::credentials_dir()?, reference)?;
-    match std::fs::remove_file(file) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
+    let dir = ha_core::paths::credentials_dir()?;
+    for file in [
+        path(&dir, reference)?,
+        direct_path(&dir, reference, "json")?,
+        direct_path(&dir, reference, "context")?,
+    ] {
+        match std::fs::remove_file(file) {
+            Ok(()) => (),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error.into()),
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]

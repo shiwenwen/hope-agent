@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { MessageSquareText, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -49,7 +49,14 @@ export interface SideChatSeed {
   quote?: PendingMessageQuote
 }
 
+export interface ChatStopControl {
+  sessionId: string
+  pending: boolean
+  stop: () => void
+}
+
 interface SideChatPanelProps {
+  onStopControlChange?: (control: ChatStopControl | null) => void
   sessionId: string
   /** Parent Conversations view visibility; the panel stays mounted across App views. */
   isViewVisible: boolean
@@ -82,6 +89,7 @@ export default function SideChatPanel({
   onDeleted,
   onPreviewFile,
   onFileQuoteHandlerChange,
+  onStopControlChange,
   onOpenDiff,
   onOpenSubagentRun,
   onViewChildSession,
@@ -144,6 +152,27 @@ export default function SideChatPanel({
     incognitoEnabled: false,
     parentInjectionDeltasViaChatStream: true,
   })
+
+  // Share the side chat's own stop path with its workbench. Reusing the main
+  // composer callback here would cancel the wrong turn.
+  const stopRef = useRef(stream.handleStop)
+  useLayoutEffect(() => {
+    stopRef.current = stream.handleStop
+  })
+  const owner = session.currentSessionIdRef
+  const pending = stream.stopPendingSessions.has(sessionId)
+  const running = session.loading && session.currentSessionId === sessionId
+  useEffect(() => {
+    if (!running || !onStopControlChange) return
+    onStopControlChange({
+      sessionId,
+      pending,
+      stop: () => {
+        if (owner.current === sessionId) void stopRef.current()
+      },
+    })
+    return () => onStopControlChange(null)
+  }, [onStopControlChange, owner, pending, running, sessionId])
 
   useChatStreamReattach({
     currentSessionId: session.currentSessionId,

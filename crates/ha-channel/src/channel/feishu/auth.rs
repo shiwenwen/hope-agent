@@ -43,12 +43,21 @@ impl FeishuAuth {
     /// - `"lark"` → `https://open.larksuite.com`
     /// - A URL starting with `"http"` → used as-is (custom private deployment)
     pub fn new(app_id: &str, app_secret: &str, domain: &str) -> Self {
+        Self::with_client(app_id, app_secret, domain, reqwest::Client::new())
+    }
+
+    pub(crate) fn with_client(
+        app_id: &str,
+        app_secret: &str,
+        domain: &str,
+        client: reqwest::Client,
+    ) -> Self {
         let base_url = resolve_base_url(domain);
         Self {
             app_id: app_id.to_string(),
             app_secret: app_secret.to_string(),
             base_url,
-            client: reqwest::Client::new(),
+            client,
             cached_token: RwLock::new(None),
         }
     }

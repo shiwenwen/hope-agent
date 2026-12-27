@@ -60,26 +60,6 @@ fn build_button_card_v2(
     text: Option<&str>,
     buttons: &[Vec<ha_core::channel::types::InlineButton>],
 ) -> serde_json::Value {
-    let columns: Vec<_> = buttons
-        .iter()
-        .flatten()
-        .map(|b| {
-            serde_json::json!({
-                "tag": "column",
-                "width": "auto",
-                "elements": [{
-                    "tag": "button",
-                    "text": {"tag": "plain_text", "content": &b.text},
-                    "type": "primary",
-                    "behaviors": [{
-                        "type": "callback",
-                        "value": {HOPE_CALLBACK_KEY: b.callback_id()},
-                    }],
-                }],
-            })
-        })
-        .collect();
-
     let mut body_elements: Vec<serde_json::Value> = Vec::new();
     if let Some(t) = text.filter(|s| !s.is_empty()) {
         body_elements.push(serde_json::json!({
@@ -87,11 +67,34 @@ fn build_button_card_v2(
             "content": t,
         }));
     }
-    body_elements.push(serde_json::json!({
-        "tag": "column_set",
-        "horizontal_align": "left",
-        "columns": columns,
-    }));
+    // Keep the caller's rows distinct (#785). On narrow screens Feishu
+    // stacks the columns within each row so long options have room.
+    for row in buttons {
+        let columns: Vec<_> = row
+            .iter()
+            .map(|button| {
+                serde_json::json!({
+                    "tag": "column",
+                    "width": "auto",
+                    "elements": [{
+                        "tag": "button",
+                        "text": {"tag": "plain_text", "content": &button.text},
+                        "type": "primary",
+                        "behaviors": [{
+                            "type": "callback",
+                            "value": {HOPE_CALLBACK_KEY: button.callback_id()},
+                        }],
+                    }],
+                })
+            })
+            .collect();
+        body_elements.push(serde_json::json!({
+            "tag": "column_set",
+            "horizontal_align": "left",
+            "flex_mode": "stretch",
+            "columns": columns,
+        }));
+    }
 
     serde_json::json!({
         "schema": "2.0",
@@ -240,6 +243,7 @@ impl ChannelPlugin for FeishuPlugin {
         inbound_tx: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let (app_id, app_secret, domain) = Self::extract_credentials(&account.credentials)?;
 
         let auth = Arc::new(FeishuAuth::new(&app_id, &app_secret, &domain));
@@ -502,6 +506,22 @@ impl ChannelPlugin for FeishuPlugin {
                     return false;
                 }
 
+                // Apply the same exact-group / wildcard policy to messages
+                // and button operators. Admins cannot re-enable a disabled group.
+                if let Some(group) = security
+                    .groups
+                    .get(&msg.chat_id)
+                    .or_else(|| security.groups.get("*"))
+                {
+                    if group.enabled == Some(false)
+                        || (!group.allow_from.is_empty()
+                            && !group.allow_from.contains(&msg.sender_id)
+                            && !security.admin_ids.contains(&msg.sender_id))
+                    {
+                        return false;
+                    }
+                }
+
                 // Account-level user allowlist
                 if !security.user_allowlist.is_empty()
                     && !security.user_allowlist.contains(&msg.sender_id)
@@ -586,6 +606,7 @@ mod tests {
         assert_eq!(elements[0]["tag"], "markdown");
         assert_eq!(elements[0]["content"], "approve?");
         assert_eq!(elements[1]["tag"], "column_set");
+        assert_eq!(elements[1]["flex_mode"], "stretch");
 
         let columns = elements[1]["columns"].as_array().unwrap();
         assert_eq!(columns.len(), 2);
@@ -606,6 +627,40 @@ mod tests {
             second_button["behaviors"][0]["value"]["hope_callback"],
             "approval:abc:deny"
         );
+    }
+
+    #[test]
+    fn model_picker_preserves_rows_and_action_order_on_narrow_screens() {
+        let buttons = (0..10)
+            .map(|row| {
+                (row * 2..row * 2 + 2)
+                    .map(|index| InlineButton {
+                        text: format!("Model with a long display name {index}"),
+                        callback_data: Some(format!("slash:model model-{index}")),
+                        url: None,
+                    })
+                    .collect()
+            })
+            .collect::<Vec<Vec<_>>>();
+        assert!(validate_feishu_buttons(&buttons).is_ok());
+        let card = build_button_card_v2(Some("Select a model"), &buttons);
+        let elements = card["body"]["elements"].as_array().unwrap();
+        assert_eq!(elements.len(), 11);
+        assert_eq!(elements[0]["tag"], "markdown");
+        for (index, row) in elements[1..].iter().enumerate() {
+            assert_eq!(row["tag"], "column_set");
+            assert_eq!(row["flex_mode"], "stretch");
+            let columns = row["columns"].as_array().unwrap();
+            assert_eq!(columns.len(), 2);
+            for (column, button) in columns.iter().zip(&buttons[index]) {
+                let component = &column["elements"][0];
+                assert_eq!(component["text"]["content"], button.text);
+                assert_eq!(
+                    component["behaviors"][0]["value"][HOPE_CALLBACK_KEY],
+                    button.callback_id()
+                );
+            }
+        }
     }
 
     #[test]

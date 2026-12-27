@@ -25,13 +25,13 @@
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a> · <a href="https://hopeagent.ai">Website</a>
 </p>
 
-### Watch Hope Agent in 3 minutes
+### Hope Agent product tour · 04:10
 
-English narration and captions. Explore goals, tools, memory, knowledge, and design in one desktop workflow.
+Watch Hope Agent fix a reader, compare quotes with Intelligent UI, and coordinate three agents to rebuild a cinema schedule. Switch to a remote server for testing, approve on a phone, then see how Personal Agent handles a change of plans.
 
-https://github.com/user-attachments/assets/e1728465-0f5b-47a6-8af8-b9806067a6b4
+https://github.com/user-attachments/assets/92b18813-577d-4521-bc4f-0fc860c93f89
 
-<p align="center"><sub>Product presentation built with real Hope Agent components and fixed demo data.</sub></p>
+<p align="center"><sub>Real UI and isolated tools with sample data and scripted model replies. Remote control uses local instances. Lark messages are illustrated.</sub></p>
 
 <p align="center">
   <a href="assets/screenshots/chat-home.png">

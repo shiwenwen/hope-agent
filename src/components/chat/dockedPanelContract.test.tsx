@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import BrowserPanel from "./BrowserPanel"
+import { MacControlPanelContent } from "./MacControlPanelContent"
+import { primeMacControlFrame } from "@/hooks/useMacControlFrame"
 import CanvasPanel from "./CanvasPanel"
 import { FileBrowserPanel } from "./FileBrowserPanel"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -97,6 +99,47 @@ function renderPanel(ui: React.ReactNode) {
 }
 
 describe("docked panel contract", () => {
+  test.each(["docked", "floating"] as const)("scopes and expands a %s background preview", async (variant) => {
+    const sessionId = `test-${variant}`
+    const stop = vi.fn()
+    primeMacControlFrame({
+      sessionId, snapshotId: "window-preview", backgroundState: "live", target: "window",
+      windowTitle: "Synthetic window", jpegBase64: "eA==", widthPx: 500, heightPx: 392, capturedAt: 1,
+    }, sessionId)
+    renderPanel(<MacControlPanelContent
+      variant={variant}
+      sessionId={sessionId}
+      onClose={vi.fn()}
+      stopControl={{ sessionId, pending: false, stop }}
+    />)
+    expect(screen.getByText("chat.controlPanel.background.windowOnly")).toBeTruthy()
+    expect(screen.queryByText("chat.controlPanel.quick.captureNow")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "chat.controlPanel.background.expand" }))
+    const dialog = await screen.findByRole("dialog", { name: "Synthetic window" })
+    expect(within(dialog).getByRole("img").getAttribute("src")).toBe("data:image/jpeg;base64,eA==")
+    fireEvent.click(within(dialog).getByRole("button", { name: "chat.controlPanel.background.stop" }))
+    expect(stop).toHaveBeenCalledOnce()
+    expect(screen.getByText("chat.controlPanel.background.paused")).toBeTruthy()
+    expect(screen.queryByRole("img")).toBeNull()
+    expect(transportMock.call.mock.calls.map(([name]) => name)).toEqual(["tool_recent_actions"])
+  })
+
+  test("never offers another turn's stop button or a display capture for an unavailable preview", () => {
+    primeMacControlFrame({
+      sessionId: "side", snapshotId: "missing", backgroundState: "unavailable", target: "window",
+      jpegBase64: "", widthPx: 0, heightPx: 0, capturedAt: 2,
+    }, "side")
+    renderPanel(<MacControlPanelContent
+      variant="docked" sessionId="side" onClose={vi.fn()}
+      stopControl={{ sessionId: "main", pending: false, stop: vi.fn() }}
+    />)
+    expect(screen.getByText("chat.controlPanel.background.unavailable")).toBeTruthy()
+    expect(screen.queryByRole("img")).toBeNull()
+    expect(screen.queryByText("chat.controlPanel.background.stop")).toBeNull()
+    expect(screen.queryByText("chat.controlPanel.quick.captureNow")).toBeNull()
+    expect(screen.queryByRole("button", { name: "chat.browserPanel.refresh" })).toBeNull()
+  })
+
   test("BrowserPanel keeps refresh but delegates float and close to the workbench", () => {
     renderPanel(<BrowserPanel onClose={() => {}} onFloat={() => {}} />)
 

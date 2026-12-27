@@ -440,6 +440,16 @@
       "frameAlt": "瀏覽器畫面"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "背景操作 · 僅此視窗",
+        "stop": "停止任務",
+        "expand": "放大視窗預覽",
+        "unavailable": "暫時無法預覽此視窗。請檢查螢幕錄製權限和視窗狀態。",
+        "paused": "預覽已暫停。再次檢查目標視窗後可繼續。",
+        "expired": "預覽已過期。再次檢查目標視窗可重新整理。",
+        "waiting": "正在等候視窗畫面。也可以手動擷取顯示器。",
+        "submitted": "已送出"
+      },
       "floatWindow": "懸浮視窗",
       "dockPanel": "停靠回面板",
       "resizeWindow": "調整懸浮視窗大小",
@@ -704,7 +714,7 @@
     "newChat": "新建對話",
     "newIncognitoChat": "開啟無痕對話",
     "noMatchingSessions": "沒有匹配的會話",
-    "noSearchResults": "沒有匹配的訊息",
+    "noSearchResults": "找不到相符的會話或訊息",
     "openFile": "點選開啟檔案",
     "outputTokens": "輸出",
     "pendingDelete": "刪除排隊訊息",
@@ -904,7 +914,13 @@
     "roundLimitResumeButton": "繼續",
     "roundLimitResumeMessage": "繼續",
     "scrollToBottom": "回到底部",
-    "searchPlaceholder": "搜尋會話…",
+    "searchConversations": "搜尋會話",
+    "searchQuickActions": "快速操作",
+    "searchTitles": "會話標題",
+    "searchMessages": "訊息內容",
+    "searchScope": "搜尋範圍",
+    "searchFailed": "搜尋失敗，請再試一次",
+    "searchPlaceholder": "搜尋會話標題和訊息…",
     "searchTruncatedHint": "已顯示前 {{count}} 條匹配，請細化關鍵詞檢視更多。",
     "searching": "搜尋中…",
     "selectModel": "選擇模型",
@@ -12941,19 +12957,28 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "交辦回報偏好",
+      "hint": "Hope 回報你從主對話交辦的工作時會使用此偏好。選擇「無偏好」並儲存即可刪除。",
+      "unset": "無偏好",
+      "concise": "簡明",
+      "detailed": "詳細",
+      "save": "儲存偏好",
+      "loadFailed": "無法讀取回報偏好。請重新開啟助理設定再試。"
+    },
     "im": {
       "identityInUse": "這個機器人已用於工作對話。請為個人助理新建一個機器人，現有連線沒有變更。",
-      "title": "連接 Telegram",
-      "separateBot": "為個人助理配置專用 Telegram 機器人，並配對本人的私聊。專案工作對話使用工作機器人。",
+      "title": "連接私人對話",
+      "separateBot": "一次可連接一個專用機器人。請以自己的帳號配對，工作對話使用另一個機器人。",
       "token": "專用機器人權杖",
       "connect": "核對身分並連接",
       "botId": "機器人 ID",
-      "userId": "Telegram 使用者 ID",
+      "userId": "使用者 ID",
       "chatId": "本人私聊 ID",
       "pair": "產生配對碼",
       "codeExpires": "配對碼到期時間",
       "restartPairing": "重新開始配對",
-      "confirm": "確認此 Telegram 帳號",
+      "confirm": "確認是我的帳號",
       "unpair": "解除本人私聊配對",
       "remove": "移除助理機器人",
       "paused": "暫停主動通知",
@@ -12965,7 +12990,7 @@
       "stop": "停止交辦工作",
       "completionNotice": "接收完成提醒",
       "expires": "權限到期時間",
-      "statusOnly": "Telegram 回覆顯示工作狀態。來源訊息與結果可在 Hope 檢視。",
+      "statusOnly": "私人對話顯示工作狀態，原始訊息和結果可在 Hope 查看。",
       "revoke": "撤回權限",
       "receipts": "傳送回執",
       "openBot": "在 Telegram 開啟機器人",
@@ -12974,7 +12999,7 @@
       "state": {
         "unpaired": "請連接此機器人的本人私聊。",
         "awaiting_code": "請在此機器人的本人私聊中傳送配對命令。",
-        "awaiting_confirmation": "有個私聊提交了配對碼。請核對這個 Telegram 身分確實屬於你，再確認。",
+        "awaiting_confirmation": "有人提交了配對碼。請先核對下方帳號，確認由本人傳送再繼續。",
         "awaiting_activation": "請回到此機器人的私聊中點「啟用」。此後新傳送的訊息才會受理。",
         "active": "本人私聊已啟用，請在下方選擇允許操作的工作。"
       },
@@ -12987,11 +13012,41 @@
       },
       "notificationPolicy": "主動通知：{{start}}–{{end}} 勿擾，每個當地日最多 {{limit}} 則。此策略不限制對你訊息的即時回覆。",
       "notificationTimezone": "主人時區：{{timezone}}",
-      "notificationTimezoneRequired": "主動通知已關閉。請在主人資料中設定有效的 IANA 時區後啟用。",
+      "notificationTimezoneRequired": "主動通知已關閉。請在提醒設定選擇通知管道並設定有效的 IANA 時區。",
       "deferred": {
         "timezone_required": "等待有效的主人時區",
         "quiet_hours": "等待勿擾時段結束",
         "daily_limit": "已達每日通知上限"
+      },
+      "activateDirect": "回到同一個私人對話，複製機器人傳來的整行 /ha_activate 指令並送出。啟用後即可交辦。",
+      "feishu": "飛書",
+      "tenant": "租戶 ID",
+      "replace": "切換機器人",
+      "replaceHint": "連接成功後，原本的配對與工作授權將失效。請為新機器人重新配對並授權。",
+      "enableHint": "如要接收主動提醒，請關閉上方的暫停開關，選擇「{{route}}」作為提醒管道，並為指定工作開啟完成通知。",
+      "qrFailed": "無法取得微信登入狀態，請重新掃碼。",
+      "verifyFailed": "連線驗證失敗。請檢查憑證、機器人權限及網路後重試。",
+      "bridgeToken": "橋接服務權杖",
+      "saslPassword": "SASL 密碼",
+      "webhook": "請將公開 HTTPS 回呼轉送至執行 Hope 裝置上的這個本機位址。更換連線後請更新轉送位址。",
+      "setup": {
+        "feishu": "請使用飛書自建應用。啟用機器人，以長連線訂閱接收訊息事件，開通私人訊息收發權限並發佈。",
+        "wechat": "掃碼後請確認機器人身分。",
+        "qqbot": "請使用支援私人對話的 QQ 官方機器人。",
+        "lark": "在 Lark 自建應用程式啟用機器人，透過長連線訂閱收訊事件，開通私訊收發權限後發佈。",
+        "wecom": "請使用支援長連線及主動傳送的企業微信智慧機器人。每個機器人僅供一個連線使用。",
+        "discord": "請使用允許私訊的專用 Discord 機器人，在一對一私訊中傳送配對指令。",
+        "slack": "啟用 Socket Mode 並訂閱 message.im。應用程式權杖需有 connections:write，機器人需有 im:history 和 chat:write。",
+        "whatsapp": "使用已登入的獨立 WhatsApp 橋接服務，填入 HTTPS 位址或含連接埠的本機位址（如 http://127.0.0.1:3000）。提醒受平台傳送時限約束。",
+        "signal": "在本機執行 signal-cli 多帳號 HTTP 背景服務。填入含國碼的電話號碼與 127.0.0.1 的連接埠。",
+        "imessage": "僅限已安裝並授權 imsg 0.16.0+ 的 Mac。使用這台 Mac 的「訊息」帳號，僅收發 iMessage 私訊。請以另一帳號配對。",
+        "line": "啟用 LINE Messaging API 與推播。請加入機器人為好友，連線後設定 HTTPS 回呼。",
+        "googlechat": "使用同一 Google Cloud 專案的 Chat 應用程式與服務帳戶。將驗證對象設為專案編號，連線後設定 HTTPS 回呼。",
+        "irc": "限強制保留帳號暱稱的 IRCv3 伺服器。需支援 TLS 6697、SASL PLAIN、帳號標籤、伺服器時間、訊息 ID 和回顯。雙方暱稱須與帳號相符。"
+      },
+      "limits": {
+        "wechat": "提醒使用最近一次對話的上下文，失效時請再傳一則訊息。",
+        "qqbot": "交辦會在對話中回覆，主動提醒受平台權限與額度限制。"
       }
     },
     "stop": "停止工作",
@@ -13005,7 +13060,7 @@
     "opening": "正在開啟個人助理…",
     "source": "開啟來源",
     "unavailable": "此事項已無法使用。",
-    "attention": "待處理（{{count}}）",
+    "attention": "未讀訊息和待處理事項共 {{count}} 則",
     "blocked": "新的阻礙",
     "awaiting_acceptance": "等待你驗收",
     "status": {
@@ -13035,7 +13090,7 @@
         "heart": "愛心頭像"
       },
       "identityHint": "這是個人助手的獨立資料，與其他 Agent 和你的個人資料分開儲存。",
-      "botIdentityHint": "Telegram Bot 的名字和頭像由平台單獨管理，這裡的修改不會同步到 Bot 資料。"
+      "botIdentityHint": "機器人名稱和頭像由各平台管理，修改 Hope 個人資料不會同步到機器人。"
     },
     "welcomeTitle": "我是{{name}}",
     "welcomeBody": "告訴我你想做什麼。你可以隨時回來繼續對話，或查看交辦工作的進度。",
@@ -13044,6 +13099,25 @@
     "completionCriteria": "完成標準",
     "waitingFor": "目前在等",
     "nextCheck": "下次檢查",
+    "answerHere": "在這裡回答問題",
+    "groups": {
+      "attention": "等你處理",
+      "scheduled": "已安排複查",
+      "active": "進行中",
+      "finished": "已結束"
+    },
+    "check": {
+      "now": "現在複查",
+      "change": "調整時間",
+      "localTime": "複查時間（本機時間）",
+      "window": "請選擇現在之後、{{time}} 之前的時間。原有額度和期限不變。",
+      "due": "已到複查時間，正在等待排程。",
+      "expired": "這項交辦已到期。",
+      "unscheduled": "尚未安排自動複查。",
+      "requested": "已要求盡快複查。",
+      "updated": "已更新複查時間。",
+      "failed": "無法確認變更，請重新整理事項後再試。"
+    },
     "openResult": "開啟原始結果",
     "executionHistory": "執行歷史",
     "emptyItems": "把事情交給 Hope，它會持續跟進。",

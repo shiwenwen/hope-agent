@@ -1006,8 +1006,17 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
   // -- Goals --
   get_active_goal: { method: "GET", path: "/api/sessions/{sessionId}/goal" },
   ensure_personal_assistant_home: { method: "POST", path: "/api/personal-assistant/home" },
+  get_personal_assistant_unread: { method: "GET", path: "/api/personal-assistant/unread" },
   get_personal_assistant_profile: { method: "GET", path: "/api/personal-assistant/profile" },
   update_personal_assistant_profile: { method: "PUT", path: "/api/personal-assistant/profile" },
+  get_personal_assistant_report_style: {
+    method: "GET",
+    path: "/api/personal-assistant/report-style",
+  },
+  update_personal_assistant_report_style: {
+    method: "PUT",
+    path: "/api/personal-assistant/report-style",
+  },
   get_execution_notification_ownership: {
     method: "POST",
     path: "/api/chat/notification-ownership",
@@ -1058,6 +1067,10 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
     path: "/api/personal-assistant/updates/{id}/view",
   },
   stop_personal_assistant_item: { method: "POST", path: "/api/personal-assistant/items/{id}/stop" },
+  reschedule_personal_assistant_check: {
+    method: "POST",
+    path: "/api/personal-assistant/items/{id}/reschedule",
+  },
   continue_personal_assistant_item: {
     method: "POST",
     path: "/api/personal-assistant/items/{id}/continue",
@@ -1072,6 +1085,10 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
   personal_assistant_im_configure: {
     method: "POST",
     path: "/api/personal-assistant/im/connection",
+  },
+  personal_assistant_im_wechat_login: {
+    method: "POST",
+    path: "/api/personal-assistant/im/wechat/login",
   },
   personal_assistant_im_begin_pairing: {
     method: "POST",
@@ -1909,6 +1926,7 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
   mac_control_snapshot: { method: "POST", path: "/api/mac-control/snapshot" },
   mac_control_elements: { method: "POST", path: "/api/mac-control/elements" },
   mac_control_capture_frame: { method: "POST", path: "/api/mac-control/capture-frame" },
+  mac_control_preview_window: { method: "POST", path: "/api/mac-control/preview-window" },
   mac_control_list_displays: { method: "GET", path: "/api/mac-control/displays" },
   tool_recent_actions: { method: "GET", path: "/api/tool-actions" },
   get_tool_result_disk_threshold: { method: "GET", path: "/api/config/tool-result-threshold" },

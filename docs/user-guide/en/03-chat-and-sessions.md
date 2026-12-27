@@ -142,14 +142,14 @@ A side chat inherits the Agent, model, project, working directory, permissions, 
 
 ### Search
 
-- **Global search** (sidebar): full-text search across all sessions, with matched snippets highlighted.
+- **Global search** opens when you click the magnifying glass next to Chats or press `Cmd+Shift+F` / `Ctrl+Shift+F`. Open a recent chat or type a keyword and filter by session, sub-agent, or channel. Select a title to open the chat or a message to jump to the highlighted match. Use ↑ / ↓ to select, Enter to open, and `Esc` to close.
 - **In-session search** (`Cmd+F` / `Ctrl+F`): searches only the current session, scrolling to and highlighting each match.
 
 ### How unread is counted
 
-- **No matter how many unread messages a session has, it counts as just "1 unread session"**. A session row shows a small dot; the numbers shown for projects, globally, and on the Dock are the **count** of unread sessions; the system tray only shows whether there is a red dot at all.
+- **Each ordinary conversation counts as one unread session**, regardless of the number of unread messages. A session row shows a small dot; the numbers shown for projects, globally, and on the Dock are the **count** of unread sessions; the system tray only shows whether there is a red dot at all.
 - A session is normally considered read only when it is selected in the main chat view, the window is in the foreground, the page is visible, and the message list is at the latest position. Ready and Blocked previews in Desktop Pet are the explicit exception: only the viewing or actions described below advance through the message boundary actually shown in the bubble.
-- Scheduled tasks and IM channels each keep their own separate unread counts; "Mark all as read" for ordinary conversations does not clear them.
+- The personal assistant counts individual messages on its avatar. **Mark all as read** in ordinary conversations leaves the assistant, scheduled tasks and IM unread counts intact.
 
 ---
 
@@ -320,7 +320,11 @@ Type `/` in the chat input box or in any IM channel to trigger a slash command. 
 
 Open the assistant’s pinned avatar at the top of the sidebar to return to the same ongoing conversation. Ask it to find existing work conversations, check their progress, or delegate separate tasks. Open **More actions → Items** when you need delegated work and followed goals, shown in a right panel on wide windows or a dialog on smaller windows. Items needing attention also have a direct header entry. Open a source conversation to take over or cancel a single delegation.
 
+Each new chat message from Hope adds one to the sidebar badge, alongside unseen updates and pending items. For example, two new messages and one pending item show a badge of 3. When you return to the foreground and see the latest messages at the bottom of the chat, the badge drops to 1. If you only had chat messages, it disappears. Messages stay unread while the window is in the background or you are scrolling through older messages.
+
 Hope follows delegated work as lightweight items; creating a Goal is unnecessary. Results and questions remain as independent updates in the Hope conversation without interrupting your current chat. When a delivery card offers **Open result**, it jumps to the corresponding message in the work conversation. Items show In progress, Waiting, Delivered, or Stopped. An item shows any completion criteria recorded when Hope accepted it and what an active external wait depends on. A scheduled check shows its planned time and what Hope will verify. A finished execution round is not a completed assignment, and unverified results remain waiting. Questions persist across service restarts and resume a new execution only after your answer.
+
+**Items** puts work that needs your attention first. Expand **Answer here** to choose an option or write your own response. Submit it to continue the original assignment. **Scheduled checks** are sorted by the next check time. If a reply arrives early, choose **Check now** on the original item. Hope will check as soon as it can. To move the check, choose **Change time**, pick a future time before the assignment expires in your device’s local time, and select **Apply**. Only this check changes. The allowance and deadline stay the same. Once a check starts, it can no longer be moved. If another device changed the plan, refresh to see the new time. An external wait without a plan shows **No automatic check scheduled**.
 
 Each item defaults to eight turns, 64 tool calls, 30 minutes of active execution and seven days of follow-up. Waiting for your answer does not use active time. Explicitly choose **Continue** to add another bounded allowance, or stop the item; silence never resumes it. The owner's combined background allowance defaults to 16 turns, 128 tools and 60 active minutes over a rolling 24 hours. Deleting old conversations does not refund usage. A deliberate **Read update** action records reading; opening the window does not.
 
@@ -334,6 +338,8 @@ The composer keeps attachments, voice, and Send / Stop visible. Expand **Chat op
 
 Click the avatar in the conversation header or **Assistant settings**, then use **Profile** to set a name, upload and crop an avatar, choose a preset, or restore the default. The default name is Hope, and custom names contain 1–32 characters. Saving updates the entry tooltip, header, and greeting without replacing the home conversation, clearing history, or changing delegated work and permissions. This identity is separate from other Agents and your own profile.
 
+Under **Profile → Delegated work reports**, choose **Concise** or **Detailed**, then click **Save preference**. Hope uses your selection when reporting work you delegate from its chat. You can still ask for a different format on a particular task. Return here to check or change the selection. Choose **No preference** and save to remove it. Future runs read your latest selection. Earlier reports keep their original text.
+
 Assistant history cannot be edited and resent, so delegation instructions remain linked to their receipts. Send a new message to correct an instruction, or stop the relevant delegation in the work panel.
 
 For paused work, explicitly ask the personal assistant to continue the named conversation. It resumes only the goals, workflows, and other work captured by the Stop receipt available to this turn. A later Stop requires a new instruction. Interrupted ordinary tasks are not automatically rerun; inspect existing progress before delegating a follow-up.
@@ -346,19 +352,38 @@ In Proactive help, choose Only in Hope, Desktop, or Assistant IM, and set your t
 
 Sending desktop work status to your phone requires a separate opt-in and the conversation’s status/completion grants. Source summaries instead require each source’s “Allow summaries in assistant IM” switch, off by default. Reading, disclosure and execution are separate permissions. Reply to the actual message for a source-scoped follow-up; for a combined notice use an explicit index, such as “2: prepare another option”. You can answer a pending question by replying, while tool approvals stay in Hope. Revoking a source or its summary permission invalidates old reply context.
 
-### Contact the assistant through a dedicated Telegram bot
+### Delegate work and receive reminders in a private chat
 
-When using a standalone server, update both the desktop and server to the same version. Open **Assistant settings → IM connection**, enter the token of a bot created for the assistant, and manage pairing, conversation permissions, and notifications there. Telegram manages the Bot name and avatar separately; changing the assistant’s HA profile does not update its Telegram profile. Existing work bots continue to serve project conversations. One bot cannot serve both purposes.
+Open **Assistant settings → IM connection**. Connect one dedicated account and one private chat at a time. Use a separate bot for work conversations. If you use a standalone server, update the desktop and server to the same version.
 
-1. Generate a pairing code and send the displayed pairing command to the bot in your own Telegram private chat.
-2. Return to Hope, verify the candidate user and private chat IDs, confirm, then wait for the activation message in Telegram and press its button.
-3. Select each work conversation, allow status queries, and optionally enable delegation, stopping delegated work, and completion notices. Set an expiry date. To receive proactive notices, also turn off **Pause notifications**.
+| Channel | How to connect |
+| --- | --- |
+| Feishu or Lark | Select the service that hosts the app. Enable a bot in a custom app. Subscribe to incoming messages over a persistent connection, enable sending and receiving private messages, and publish the app. Enter its App ID and App Secret in Hope. |
+| WeChat | Select **Connect WeChat**, scan the QR code with your account and confirm on your phone. Check the bot ID in Hope before connecting. |
+| QQ | Enable private chat events on an official QQ bot. Enter its App ID and Client Secret. Proactive messages depend on platform access and limits, even when replies work. |
+| Telegram | Create a dedicated bot with BotFather and enter its token. |
+| WeCom | Use an AI bot with persistent connections and proactive sending enabled. Enter the Bot ID and Secret. Disconnect other clients from this bot. |
+| Discord | Enter the dedicated Bot Token. Enable direct messages and pair in a one-to-one DM. |
+| Slack | Enable Socket Mode and subscribe to `message.im`. Enter an app token with `connections:write` and a bot token with `im:history` and `chat:write`. |
+| WhatsApp | Enter the URL and token of a dedicated, signed-in bridge. Use HTTPS or `http://127.0.0.1:port`. The bridge must report its phone number and message receipts. Platform messaging windows apply to reminders. |
+| Signal | Use an existing multi-account signal-cli HTTP daemon on the device running Hope. Enter the phone number with country code and the local port. |
+| iMessage | Requires a Mac with imsg 0.16.0 or later installed and authorized. Hope uses this Mac’s Messages account. Pair from another account in a private iMessage chat. Only iMessage is supported. |
+| LINE | Enable the Messaging API and push messages. Enter the Channel Access Token and Channel Secret. Add the bot as a friend and configure the HTTPS webhook after connecting. |
+| Google Chat | Use a Chat app and service account from the same Google Cloud project. Enter the project number and service account JSON. Set the authentication audience to the project number and configure the HTTPS endpoint after connecting. |
+| IRC | Use an IRCv3 network with strict nickname ownership. Enter the hostname, nickname and SASL password. It must support TLS on port 6697, SASL PLAIN, account tags, server time, message IDs, WHOIS account information and message echo. Each nickname must match its account. |
 
-Proactive notices use the timezone and quiet hours in Assistant settings → Proactive help, default to22:00–08:00, and are limited to two attempts per local day and per rolling 24 hours. Without a valid timezone they remain in HA, and Proactive help explains the deferral. Replies to explicit IM questions bypass this proactive limit while source, permission and execution limits still apply. Notices are not sent after their permission expires or after 24 hours.
+For LINE and Google Chat, forward the platform’s public HTTPS webhook to the local URL displayed after connecting. Expose only that path. Set up forwarding on the device running the Hope service and check the address again after replacing a connection.
 
-Once paired, ask about authorized work or delegate a follow-up through Telegram. Completion notices cover requests delegated through this bot. This first version shows status there; open Hope to read source messages and result contents. Handle tool approvals and questions in Hope too. Group messages, forwarded content, and commands accumulated before activation are not executed. Platform messages older than five minutes are not accepted as new commands either.
+1. Generate a pairing code in Hope. Send the entire pairing command in your private chat. Keep the `Hope` prefix in `Hope /ha_pair` on Slack, Discord, Google Chat and IRC.
+2. Check the account shown in Hope before confirming. Feishu, Lark and Slack also show the chat and tenant IDs. Copy the entire line containing `/ha_activate` from the activation message and send it in the same chat. On Telegram, press the enable button instead.
+3. Select a work conversation, allow status queries and choose whether the bot may delegate work, stop delegated work or send completion notices. Set an expiry date and save. Try asking “Have the release planning conversation prepare a launch checklist.”
+4. To receive reminders, turn off the pause switch. In **Assistant settings → Proactive help**, select the assistant IM route, set your timezone and quiet hours and save. Enable desktop-to-IM notices separately to include work requested on the desktop. If the WeChat context expires, send another message in the same chat.
 
-You can pause proactive notices, revoke one conversation's permissions, or remove the pairing. Changing permissions may cancel previously queued commands or replies; send a new command if needed. Replacing the connection or pairing again requires fresh grants. **Accepted by platform** means Telegram returned a message ID. For **Unknown**, check the private chat first: Hope does not automatically resend an uncertain delivery.
+Quiet hours default to 22:00–08:00. Hope attempts at most two proactive notifications per local day and per rolling 24 hours. Without a valid timezone, updates stay in Hope. Proactive help shows the reason for deferral. Direct replies do not use the reminder allowance. Reminders expire with the grant or after 24 hours.
+
+Private work notices show authorized status. Open Hope for the original messages, full results and tool approvals. Group messages, pre-activation commands and messages over five minutes old cannot start new work. Switching bots or pairing again requires fresh grants. Pausing, revoking access or unpairing affects pending notices.
+
+**Platform accepted** confirms submission only. Delivery and reading remain unverified. If the outcome is **Unknown**, check the chat or open Hope to see progress. Hope does not automatically resend the message.
 
 ## Next steps
 

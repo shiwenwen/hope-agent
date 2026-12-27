@@ -29,7 +29,7 @@ const runtimeDefaults: ChatRuntimeDefaults = {
   reasoningEffort: "medium",
 }
 
-function setup() {
+function setup(overrides: Partial<Parameters<typeof useChatSession>[0]> = {}) {
   const setActiveModel = vi.fn()
   const applyModelForDisplay = vi.fn()
   const options = {
@@ -51,7 +51,11 @@ function setup() {
     activeSessionReadable: false,
     activeSessionReadableRef: { current: false },
   }
-  return { ...renderHook(() => useChatSession(options)), setActiveModel, applyModelForDisplay }
+  return {
+    ...renderHook(() => useChatSession({ ...options, ...overrides })),
+    setActiveModel,
+    applyModelForDisplay,
+  }
 }
 
 describe("new chat model selection", () => {
@@ -135,6 +139,70 @@ describe("new chat model selection", () => {
     })
 
     expect(applyModelForDisplay.mock.calls).toEqual([["enabled-provider::enabled-model"]])
+  })
+})
+
+describe("personal assistant read receipts", () => {
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  test("an unseen remote reply waits for the visible tail and a successful receipt", async () => {
+    const home = { id: "home", kind: "personal_assistant", agentId: DEFAULT_AGENT_ID }
+    const row = (id: number) => ({
+      id,
+      sessionId: home.id,
+      role: "assistant",
+      content: `Message ${id}`,
+      timestamp: "2026-01-01T00:00:00Z",
+    })
+    let rows = [row(1)]
+    const receipts: number[] = []
+    let acknowledge!: () => void
+    mocks.transport.call
+      .mockReset()
+      .mockImplementation(async (command: string, args?: { throughMessageId: number }) => {
+        if (command === "list_sessions_cmd") return [[home], 1]
+        if (command === "get_session_cmd") return home
+        if (command === "regular_unread_total_cmd") return 0
+        if (command === "list_agents") return [{ id: DEFAULT_AGENT_ID, name: "Main" }]
+        if (command === "load_session_messages_latest_cmd") return [rows, rows.length, false]
+        if (command === "get_agent_config") return { model: { primary: null } }
+        if (command === "mark_session_read_cmd") {
+          receipts.push(args!.throughMessageId)
+          return new Promise<void>((done) => {
+            acknowledge = done
+          })
+        }
+        return null
+      })
+    const options = {
+      activeSessionReadable: false,
+      activeSessionReadableRef: { current: false },
+      assistantLatestUnreadId: 1,
+      onAssistantRead: vi.fn(),
+    }
+    const { result, rerender } = setup(options)
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => {
+      await result.current.handleSwitchSession(home.id)
+    })
+    rows = [row(1), row(2)]
+    options.assistantLatestUnreadId = 2
+    rerender()
+    expect(result.current.messages.map((msg) => msg.dbId)).toEqual([1])
+    expect(receipts).toEqual([])
+    options.activeSessionReadable = true
+    options.activeSessionReadableRef.current = true
+    rerender()
+    await waitFor(() => expect(result.current.messages.map((msg) => msg.dbId)).toEqual([1, 2]))
+    await waitFor(() => expect(receipts).toContain(2))
+    expect(options.onAssistantRead).not.toHaveBeenCalled()
+    rows.push(row(3))
+    await act(async () => acknowledge())
+    expect(options.onAssistantRead).toHaveBeenCalledTimes(1)
+    expect(receipts).not.toContain(3)
   })
 })
 

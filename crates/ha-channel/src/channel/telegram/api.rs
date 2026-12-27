@@ -2,19 +2,37 @@ use crate::channel::types::{InlineButton, ReplyStreamError, ReplyStreamErrorKind
 
 use anyhow::{Context, Result};
 use ha_core::security::http_stream::read_bytes_capped;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use teloxide::adaptors::{throttle::Limits, Throttle};
+use teloxide::payloads::GetUpdates;
 use teloxide::prelude::*;
-use teloxide::requests::RequesterExt;
+use teloxide::requests::{JsonRequest, Payload, RequesterExt};
 use teloxide::types::{
     BotCommand, CallbackQueryId, ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup,
-    InputFile, Me, MessageId, ParseMode as TgParseMode, ReplyParameters, ThreadId,
+    InputFile, Me, MessageId, ParseMode as TgParseMode, ReplyParameters, ThreadId, Update,
+    UpdateKind,
 };
 
 type ThrottledBot = Throttle<Bot>;
+
+/// Keep the SDK's transport and request fields while adapting newer Bot API
+/// formatting annotations before the SDK decodes an update.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct RawGetUpdates(GetUpdates);
+
+impl Payload for RawGetUpdates {
+    type Output = Vec<Value>;
+    const NAME: &'static str = GetUpdates::NAME;
+
+    fn timeout_hint(&self) -> Option<Duration> {
+        self.0.timeout_hint()
+    }
+}
 
 /// `sendRichMessage` returns a complete `Message`, including the accepted rich
 /// document. A legal 32,768-character payload can exceed 128 KiB after UTF-8,
@@ -541,12 +559,9 @@ impl TelegramBotApi {
         offset: i32,
         timeout: u32,
         allowed_updates: &[&str],
-    ) -> Result<Vec<teloxide::types::Update>> {
+    ) -> Result<Vec<Update>> {
         use teloxide::types::AllowedUpdate;
 
-        let mut req = self.bot.get_updates().offset(offset).timeout(timeout);
-
-        // Map string allowed_updates to teloxide enum
         let updates: Vec<AllowedUpdate> = allowed_updates
             .iter()
             .filter_map(|s| match *s {
@@ -558,11 +573,48 @@ impl TelegramBotApi {
             })
             .collect();
 
-        if !updates.is_empty() {
-            req = req.allowed_updates(updates);
+        let request = RawGetUpdates(GetUpdates {
+            offset: Some(offset),
+            timeout: Some(timeout),
+            allowed_updates: (!updates.is_empty()).then_some(updates),
+            ..GetUpdates::default()
+        });
+        let wire_updates = JsonRequest::new(self.bot().clone(), request)
+            .await
+            .map_err(|error| match error {
+                teloxide::RequestError::InvalidJson { .. } => {
+                    anyhow::anyhow!("getUpdates returned an invalid JSON response")
+                }
+                other => self.request_error("getUpdates", other),
+            })?;
+        let updates = wire_updates
+            .into_iter()
+            .map(decode_poll_update)
+            .collect::<Result<Vec<_>>>()?;
+        let unhandled = updates
+            .iter()
+            .filter(|update| matches!(update.kind, UpdateKind::Error(_)))
+            .count();
+        if unhandled > 0 {
+            app_debug!(
+                "channel",
+                "telegram::api",
+                "getUpdates contained {unhandled} unsupported updates"
+            );
         }
+        Ok(updates)
+    }
 
-        req.await.map_err(|e| self.request_error("getUpdates", e))
+    #[cfg(test)]
+    pub(super) fn isolated(server: &wiremock::MockServer) -> Self {
+        Self {
+            bot: Bot::new("100:isolated-test-token")
+                .set_api_url(server.uri().parse().unwrap())
+                .throttle(Limits::default()),
+            http_client: reqwest::Client::new(),
+            draft_preview_enabled: AtomicBool::new(true),
+            prefers_rich_blocks: false,
+        }
     }
 
     /// POST answerCallbackQuery — acknowledge a callback query (dismisses loading spinner).
@@ -582,8 +634,30 @@ impl TelegramBotApi {
         Ok(())
     }
 
-    /// POST editMessageReplyMarkup — remove inline keyboard from a message.
-    pub async fn remove_inline_keyboard(&self, chat_id: i64, message_id: i32) -> Result<()> {
+    /// Update a prompt and clear its inline keyboard in one edit. If an
+    /// approval was already at the text limit, keep it intact and clear
+    /// only the keyboard; the result was also sent via answerCallbackQuery.
+    pub(super) async fn finish_interaction(
+        &self,
+        chat_id: i64,
+        message_id: i32,
+        text: &str,
+    ) -> Result<()> {
+        if text.encode_utf16().count() <= 4096 {
+            self.bot
+                .edit_message_text(ChatId(chat_id), MessageId(message_id), text)
+                .reply_markup(InlineKeyboardMarkup::default())
+                .link_preview_options(teloxide::types::LinkPreviewOptions {
+                    is_disabled: true,
+                    url: None,
+                    prefer_small_media: false,
+                    prefer_large_media: false,
+                    show_above_text: false,
+                })
+                .await
+                .map_err(|e| self.request_error("editMessageText", e))?;
+            return Ok(());
+        }
         self.bot
             .edit_message_reply_markup(ChatId(chat_id), MessageId(message_id))
             .await
@@ -776,6 +850,58 @@ impl TelegramBotApi {
             operation,
             ha_core::truncate_utf8(&message, 1000)
         )
+    }
+}
+
+fn decode_poll_update(mut update: Value) -> Result<Update> {
+    // Work and private assistant bots share this reader. Keep the envelope,
+    // identity, topic, callback and reply fields for their usual checks.
+    for key in [
+        "message",
+        "edited_message",
+        "channel_post",
+        "edited_channel_post",
+    ] {
+        if let Some(message) = update.get_mut(key) {
+            normalize_message_entities(message);
+        }
+    }
+    if let Some(message) = update
+        .get_mut("callback_query")
+        .and_then(|callback| callback.get_mut("message"))
+    {
+        normalize_message_entities(message);
+    }
+    // The SDK's flattened UpdateKind visitor expects a borrowed event key.
+    // Decoding directly from an owned Value can turn even known events into Error.
+    let json = serde_json::to_vec(&update)?;
+    serde_json::from_slice(&json)
+        .map_err(|_| anyhow::anyhow!("getUpdates contained an invalid update envelope"))
+}
+
+fn normalize_message_entities(message: &mut Value) {
+    remove_unhandled_entities(message, "entities");
+    remove_unhandled_entities(message, "caption_entities");
+    if let Some(quote) = message.get_mut("quote") {
+        remove_unhandled_entities(quote, "entities");
+    }
+    for key in ["reply_to_message", "pinned_message"] {
+        if let Some(nested) = message.get_mut(key) {
+            normalize_message_entities(nested);
+        }
+    }
+}
+
+fn remove_unhandled_entities(object: &mut Value, field: &str) {
+    if let Some(entities) = object.get_mut(field).and_then(Value::as_array_mut) {
+        // teloxide 0.17 can decode the enclosing message as empty when any
+        // of these Bot API entity variants appear. The plain text is intact.
+        entities.retain(|entity| {
+            !matches!(
+                entity.get("type").and_then(Value::as_str),
+                Some("date_time" | "bank_card_number" | "ton_address")
+            )
+        });
     }
 }
 
@@ -1178,12 +1304,125 @@ fn build_inline_keyboard(buttons: &[Vec<InlineButton>]) -> Result<InlineKeyboard
 mod tests {
     use super::{
         build_inline_keyboard, build_send_message_draft_body, collect_attach_names,
-        decode_telegram_rich_envelope, parse_api_root, redact_telegram_error,
-        rich_multipart_text_fields, send_message_draft_soft_degrades,
-        validate_api_root_with_policy, validate_rich_upload_contract, RichUpload,
+        decode_poll_update, decode_telegram_rich_envelope, parse_api_root, redact_telegram_error,
+        rich_multipart_text_fields, send_message_draft_soft_degrades, telegram_thread_id,
+        validate_api_root_with_policy, validate_rich_upload_contract, RichUpload, TelegramBotApi,
     };
-    use crate::channel::types::InlineButton;
-    use crate::channel::types::ReplyStreamErrorKind;
+    use crate::channel::types::{InlineButton, ReplyStreamErrorKind};
+    use serde_json::Value;
+    use teloxide::types::{Update, UpdateKind};
+
+    fn newer_entity_message() -> Value {
+        serde_json::json!({
+            "message_id": 12,
+            "date": 1700000000,
+            "chat": {"id": 42, "type": "private", "first_name": "Owner"},
+            "from": {"id": 42, "is_bot": false, "first_name": "Owner"},
+            "text": "08:00 test-id",
+            "entities": [
+                {"type": "date_time", "offset": 0, "length": 5, "unix_time": 1700000000},
+                {"type": "bold", "offset": 6, "length": 7},
+                {"type": "ton_address", "offset": 6, "length": 7}
+            ]
+        })
+    }
+
+    #[tokio::test]
+    async fn polling_keeps_text_media_thread_and_next_update_with_newer_entities() {
+        use wiremock::matchers::{body_json, method};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let mut message = newer_entity_message();
+        message["reply_to_message"] = serde_json::json!({
+            "message_id": 8, "date": 1699999900,
+            "chat": {"id": 42, "type": "private", "first_name": "Owner"},
+            "caption": "example",
+            "caption_entities": [{"type": "bank_card_number", "offset": 0, "length": 7}],
+            "photo": [{"file_id":"photo-id", "file_unique_id":"unique-id", "width":32, "height":32}]
+        });
+        message["message_thread_id"] = serde_json::json!(6);
+        message["is_topic_message"] = serde_json::json!(true);
+        let first = serde_json::json!({"update_id": 21, "message": message});
+        let previous: Update = serde_json::from_str(&first.to_string()).unwrap();
+        assert!(matches!(previous.kind, UpdateKind::Message(message) if message.text().is_none()));
+        Mock::given(method("POST"))
+            .and(body_json(serde_json::json!({
+                "offset": 21, "timeout": 20, "allowed_updates": ["message", "callback_query"]
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "ok": true, "result": [
+                    first,
+                    {"update_id": 22, "message": {
+                        "message_id": 13, "date": 1700000001,
+                        "chat":{"id":42, "type":"private", "first_name":"Owner"},
+                        "text":"Thanks"
+                    }}
+                ]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let api = TelegramBotApi::isolated(&server);
+        let result = api
+            .get_updates(21, 20, &["message", "callback_query"])
+            .await
+            .unwrap();
+        let [first, next] = result.as_slice() else {
+            panic!("expected both updates");
+        };
+        assert_eq!(first.id.0, 21);
+        let UpdateKind::Message(message) = &first.kind else {
+            panic!("expected the original message");
+        };
+        assert_eq!(message.text(), Some("08:00 test-id"));
+        assert_eq!(message.entities().unwrap().len(), 1);
+        assert_eq!(message.thread_id, Some(telegram_thread_id(6)));
+        let reply = message.reply_to_message().unwrap();
+        assert_eq!(reply.id.0, 8);
+        assert_eq!(reply.caption(), Some("example"));
+        assert!(reply.photo().is_some());
+        assert_eq!(next.id.0, 22);
+        assert!(matches!(&next.kind, UpdateKind::Message(m) if m.text() == Some("Thanks")));
+    }
+
+    #[test]
+    fn a_callback_passes_through_the_same_decoder_without_losing_its_source() {
+        let update = decode_poll_update(serde_json::json!({
+            "update_id": 23,
+            "callback_query": {
+                "id":"button-1", "chat_instance":"42",
+                "from":{"id": 42, "is_bot":false, "first_name":"Owner"},
+                "data":"ask_user:prompt:answer",
+                "message": newer_entity_message()
+            }
+        }))
+        .unwrap();
+        let UpdateKind::CallbackQuery(query) = update.kind else {
+            panic!("expected callback with a regular source message");
+        };
+        assert_eq!(query.from.id.0, 42);
+        assert_eq!(query.data.as_deref(), Some("ask_user:prompt:answer"));
+        let source = query
+            .message
+            .as_ref()
+            .and_then(|msg| msg.regular_message())
+            .unwrap();
+        assert_eq!((source.chat.id.0, source.id.0), (42, 12));
+    }
+
+    #[test]
+    fn unsupported_update_does_not_lose_its_offset_or_become_a_message() {
+        let update = decode_poll_update(serde_json::json!({
+            "update_id": 24, "new_event": {"message": newer_entity_message()}
+        }))
+        .unwrap();
+        assert_eq!(update.id.0, 24);
+        assert!(matches!(update.kind, UpdateKind::Error(_)));
+        assert!(
+            decode_poll_update(serde_json::json!({"message": newer_entity_message()})).is_err()
+        );
+    }
     use ha_core::security::ssrf::SsrfPolicy;
     use reqwest::StatusCode;
 

@@ -300,6 +300,10 @@ pub struct NewQueuedTurnMessage {
 pub struct EnqueueQueuedTurnMessageOutcome {
     pub item: QueuedTurnMessageView,
     pub inserted: bool,
+    /// Only true for a new row that had to wait when admitted. Snapshot this
+    /// inside the transaction so a fast pump can't mistake the row for its
+    /// own predecessor. Held rows count toward capacity but don't block FIFO.
+    pub queued_behind_work: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -913,6 +917,7 @@ impl SessionDB {
             return Ok(EnqueueQueuedTurnMessageOutcome {
                 item: QueuedTurnMessageView::from(&record),
                 inserted: false,
+                queued_behind_work: false,
             });
         }
         if let Some(admission) = stop_admission {
@@ -924,10 +929,15 @@ impl SessionDB {
                 return Err(anyhow!(super::FOREGROUND_STOP_FENCE_ERROR));
             }
         }
-        let count: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM queued_turn_user_messages WHERE session_id = ?1",
+        let (count, busy): (i64, bool) = tx.query_row(
+            "SELECT COUNT(*),
+                    COUNT(*) FILTER (WHERE status <> 'held_after_stop') > 0
+                    OR EXISTS (SELECT 1 FROM direct_turn_admissions WHERE session_id = ?1)
+                    OR EXISTS (SELECT 1 FROM chat_turns WHERE session_id = ?1
+                               AND status IN ('running','cancelling'))
+             FROM queued_turn_user_messages WHERE session_id = ?1",
             params![input.session_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         if count >= MAX_QUEUED_TURN_MESSAGES_PER_SESSION {
             return Err(anyhow!(
@@ -991,6 +1001,7 @@ impl SessionDB {
         Ok(EnqueueQueuedTurnMessageOutcome {
             item: QueuedTurnMessageView::from(&record),
             inserted,
+            queued_behind_work: inserted && busy,
         })
     }
 
@@ -3547,6 +3558,38 @@ mod tests {
         assert!(db
             .request_channel_turn_message_insertion(&session_id, "second", "active-turn")
             .unwrap());
+    }
+
+    #[test]
+    fn queue_receipt_only_for_new_messages_blocked_by_live_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = SessionDB::open(&dir.path().join("sessions.db")).unwrap();
+        let session = db.create_session("ha-main").unwrap().id;
+        let enqueue = |request| {
+            db.enqueue_turn_user_message(channel_queued(&session, request))
+                .unwrap()
+                .queued_behind_work
+        };
+        assert!(!enqueue("first"));
+        assert!(enqueue("second"));
+        assert!(!enqueue("second"));
+        assert_eq!(
+            db.hold_channel_turn_messages_after_stop(&session).unwrap(),
+            2
+        );
+        assert!(!enqueue("after-stop"));
+
+        let other = db.create_session("ha-main").unwrap().id;
+        let admission = db
+            .reserve_direct_turn_admission(&other, "direct", QueuedTurnMessageSource::Desktop, None)
+            .unwrap()
+            .unwrap();
+        assert!(
+            db.enqueue_turn_user_message(channel_queued(&other, "behind-desktop"))
+                .unwrap()
+                .queued_behind_work
+        );
+        db.release_direct_turn_admission(admission).unwrap();
     }
 
     #[test]

@@ -226,6 +226,28 @@ afterEach(() => {
 })
 
 describe("SideChatPanel slash actions", () => {
+  test("workbench stop uses only the running side turn and drops a stale callback", () => {
+    const onStopControlChange = vi.fn()
+    sessionShape.loading = true
+    try {
+      const { unmount } = render(
+        <SideChatPanel sessionId="side-1" isViewVisible onClose={vi.fn()} onDeleted={vi.fn()}
+          onPreviewFile={vi.fn()} onStopControlChange={onStopControlChange} />,
+      )
+      const control = onStopControlChange.mock.lastCall?.[0]
+      expect(control).toMatchObject({ sessionId: "side-1", pending: false })
+      control.stop()
+      sessionShape.currentSessionIdRef.current = "changed"
+      control.stop()
+      expect(streamShape.handleStop).toHaveBeenCalledTimes(1)
+      unmount()
+      expect(onStopControlChange).toHaveBeenLastCalledWith(null)
+    } finally {
+      sessionShape.loading = false
+      sessionShape.currentSessionIdRef.current = "side-1"
+    }
+  })
+
   test("binds task progress controls to its own session and messages", () => {
     render(<SideChatPanel sessionId="side-1" isViewVisible onClose={vi.fn()}
       onDeleted={vi.fn()} onPreviewFile={vi.fn()} />)

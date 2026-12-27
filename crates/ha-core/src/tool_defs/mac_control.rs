@@ -42,3 +42,25 @@ pub fn normalize_perform_ax_action(action: &str) -> Option<String> {
     };
     Some(canonical.unwrap_or(action).to_string())
 }
+
+/// The model may request foreground operation, but the flag is never itself
+/// user consent. Its only effect is to enter the per-call approval path.
+pub fn mac_requires_foreground(args: &serde_json::Value) -> bool {
+    let op = args.get("op").and_then(serde_json::Value::as_str);
+    match args.get("action").and_then(serde_json::Value::as_str) {
+        Some("act") => op != Some("dry_run"),
+        Some("apps") => matches!(op, Some("activate" | "launch" | "quit")),
+        Some("windows" | "spaces" | "dock") => !matches!(op, None | Some("list")),
+        Some("dialog") => !matches!(op, None | Some("inspect" | "list")),
+        Some("clipboard") => matches!(op, Some("set" | "clear")),
+        Some("menu") => op == Some("click"),
+        _ => false,
+    }
+}
+
+/// Buttons and menu items can commit arbitrary application actions. Treat
+/// them as strict even if an opaque control ID or a misleading label is used.
+pub fn mac_explicit_approval(args: &serde_json::Value) -> bool {
+    (mac_requires_foreground(args) && args["foreground"] == true)
+        || (args["action"] == "background" && matches!(args["op"].as_str(), Some("click" | "menu")))
+}

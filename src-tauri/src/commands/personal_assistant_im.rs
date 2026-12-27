@@ -1,6 +1,6 @@
 use crate::commands::CmdError;
 use ha_channel::personal_assistant_im as service;
-use ha_core::personal_assistant_im::{ConnectionView, PairingCode, SessionGrant};
+use ha_core::personal_assistant_im::{ConnectionView, ImPlatform, PairingCode, SessionGrant};
 
 #[tauri::command]
 pub async fn personal_assistant_im_status(
@@ -13,10 +13,31 @@ pub async fn personal_assistant_im_status(
 
 #[tauri::command]
 pub async fn personal_assistant_im_configure(
-    token: String,
+    token: Option<String>,
+    platform: Option<ImPlatform>,
+    app_id: Option<String>,
+    login_id: Option<String>,
+    credentials: Option<service::PrivateLogin>,
     state: tauri::State<'_, crate::AppState>,
 ) -> Result<ConnectionView, CmdError> {
-    service::configure(state.session_db.clone(), token)
+    service::configure(
+        state.session_db.clone(),
+        platform.unwrap_or_default(),
+        token,
+        app_id,
+        login_id,
+        credentials,
+    )
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn personal_assistant_im_wechat_login(
+    login_id: Option<String>,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<service::WechatLogin, CmdError> {
+    service::wechat_login(state.session_db.clone(), login_id)
         .await
         .map_err(Into::into)
 }

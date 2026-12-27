@@ -185,6 +185,7 @@ fn rewind_provider_context_before_user(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UnreadDomain {
     Regular,
+    PersonalAssistant,
     Channel,
     Cron,
 }
@@ -193,6 +194,7 @@ impl UnreadDomain {
     fn as_str(self) -> &'static str {
         match self {
             Self::Regular => "regular",
+            Self::PersonalAssistant => "personal_assistant",
             Self::Channel => "channel",
             Self::Cron => "cron",
         }
@@ -220,6 +222,10 @@ fn unread_domain_for_session(conn: &Connection, session_id: &str) -> Result<Opti
     };
     if is_cron {
         return Ok(Some(UnreadDomain::Cron));
+    }
+    if parent_session_id.is_none() && !incognito && kind == SessionKind::PersonalAssistant.as_str()
+    {
+        return Ok(Some(UnreadDomain::PersonalAssistant));
     }
     if parent_session_id.is_some() || incognito || kind != SessionKind::Regular.as_str() {
         return Ok(None);
@@ -317,6 +323,9 @@ fn injection_user_msg_id(conn: &Connection, session_id: &str, run_id: &str) -> R
 /// authoritative aggregate instead of trusting an event count.
 fn emit_unread_changed(session_id: Option<&str>, domain: Option<UnreadDomain>) {
     if let Some(bus) = crate::get_event_bus() {
+        // The private Home is a singleton. Only its owner projection needs an
+        // invalidation, never a session identifier in the broadcast.
+        let session_id = session_id.filter(|_| domain != Some(UnreadDomain::PersonalAssistant));
         bus.emit(
             "session:unread_changed",
             serde_json::json!({

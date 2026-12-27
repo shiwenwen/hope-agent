@@ -39,12 +39,12 @@ export function PersonalAssistantHeader({
   const hasWorkbench = docked && workbench.tabs.length > 0
   return (
     <div
-      className="flex shrink-0 items-end border-b border-border-soft bg-background"
+      className="conversation-toolbar-clearance flex h-10 shrink-0 bg-surface-sidebar"
       data-tauri-drag-region
     >
       <header
         className={cn(
-          "flex h-16 min-w-0 flex-1 items-center gap-2 px-4",
+          "flex min-w-0 flex-1 items-center gap-2 px-3",
           hasWorkbench && !workbench.collapsed && workbench.layoutMode === "stage" && "hidden",
         )}
         data-tauri-drag-region
@@ -55,7 +55,7 @@ export function PersonalAssistantHeader({
           onClick={onOpenSettings}
           aria-label={t("personalAssistant.settings.title")}
         >
-          <PersonalAssistantAvatar avatar={profile?.avatar} />
+          <PersonalAssistantAvatar avatar={profile?.avatar} className="size-6" />
           <span className="truncate text-sm font-medium">{profile?.name || "Hope"}</span>
         </Button>
         <div className="ml-auto flex shrink-0 items-center gap-1">

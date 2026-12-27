@@ -1,7 +1,25 @@
-//! Dedicated Telegram entry for the private assistant. This module never
+//! Dedicated private IM entry for the private assistant. This module never
 //! creates a normal channel account or accesses an IM conversation attach.
 
+mod bridge;
+mod callbacks;
 mod credentials;
+mod gateway;
+mod live;
+mod private;
+mod private_irc;
+pub use private::PrivateLogin;
+mod direct;
+mod inbound;
+pub(crate) use inbound::PrivateInbox;
+mod network;
+mod wechat_login;
+pub use wechat_login::{wechat_login, WechatLogin};
+mod ordinary;
+pub(crate) use ordinary::{
+    claim_start as claim_direct_bot_start, claim_verified as claim_verified_direct_bot,
+    guard as direct_bot_guard,
+};
 mod runtime;
 mod telegram;
 
@@ -11,8 +29,8 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use ha_core::personal_assistant_im::{
-    AssistantImError, BotPurpose, ConnectionView, DeliveryReceipt, NotificationPolicy, PairingCode,
-    SessionGrant,
+    AssistantImError, BotPurpose, ConnectionView, DeliveryReceipt, ImPlatform, NotificationPolicy,
+    PairingCode, SessionGrant,
 };
 use ha_core::session::SessionDB;
 use serde::Serialize;
@@ -34,7 +52,7 @@ fn now() -> i64 {
 
 /// Serializes configuration publication and rollback across desktop/server
 /// processes. Platform identity itself is still enforced by the SQLite claim.
-pub(crate) async fn configuration_guard() -> Result<std::fs::File> {
+async fn purpose_guard() -> Result<std::fs::File> {
     let guard = ha_core::blocking::run_blocking(|| -> Result<std::fs::File> {
         let directory = ha_core::paths::credentials_dir()?;
         std::fs::create_dir_all(&directory)?;
@@ -42,6 +60,11 @@ pub(crate) async fn configuration_guard() -> Result<std::fs::File> {
             .ok_or_else(|| AssistantImError::Unavailable.into())
     })
     .await?;
+    Ok(guard)
+}
+
+pub(crate) async fn configuration_guard() -> Result<std::fs::File> {
+    let guard = purpose_guard().await?;
     // Lock order is purpose -> config. A cross-process cached snapshot can be
     // older than a successfully published account, so it must never authorize
     // deletion of an apparent orphan reservation.
@@ -203,21 +226,107 @@ async fn register_ordinary_identities(db: &Arc<SessionDB>) -> Result<()> {
 }
 
 /// Owner-only. The token is deliberately absent from status/config exports.
-pub async fn configure(db: Arc<SessionDB>, token: String) -> Result<ConnectionView> {
-    let _guard = configuration_guard().await?;
-    register_ordinary_identities(&db).await?;
-    let client = TelegramClient::connect(token.trim()).await?;
-    let previous = db.run(|db| db.assistant_im_runtime_snapshot()).await?;
-    let credential_ref =
-        ha_core::blocking::run_blocking(move || credentials::publish(token.trim())).await?;
+pub async fn configure(
+    db: Arc<SessionDB>,
+    platform: ImPlatform,
+    token: Option<String>,
+    app_id: Option<String>,
+    login_id: Option<String>,
+    credentials: Option<PrivateLogin>,
+) -> Result<ConnectionView> {
+    if private::uses_login(platform) != credentials.is_some()
+        || credentials.is_some() && (token.is_some() || app_id.is_some() || login_id.is_some())
+    {
+        return Err(AssistantImError::InvalidInput.into());
+    }
+    let token = token
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let (credential_ref, bot_id, subject, expected);
+    let _guard;
+    match (platform, token, app_id, login_id) {
+        (ImPlatform::Telegram, Some(token), None, None) => {
+            expected = None;
+            _guard = configuration_guard().await?;
+            register_ordinary_identities(&db).await?;
+            let client = TelegramClient::connect(token).await?;
+            bot_id = Some(client.bot_id);
+            subject = client.username;
+            let value = token.to_owned();
+            credential_ref =
+                ha_core::blocking::run_blocking(move || credentials::publish(&value)).await?;
+        }
+        (
+            ImPlatform::Feishu | ImPlatform::Lark | ImPlatform::Qqbot,
+            Some(token),
+            Some(app),
+            None,
+        ) => {
+            let secret = credentials::DirectSecret {
+                platform,
+                subject: app.trim().to_owned(),
+                token: token.to_owned(),
+                wechat_base: None,
+                wechat_owner: None,
+            };
+            secret.validate()?;
+            expected = db.run(|db| db.assistant_im_connection()).await?;
+            direct::DirectClient::verify(&secret)
+                .await
+                .map_err(|_| AssistantImError::Unavailable)?;
+            _guard = purpose_guard().await?;
+            ordinary::register(&db, platform).await?;
+            bot_id = None;
+            subject = secret.subject.clone();
+            credential_ref =
+                ha_core::blocking::run_blocking(move || credentials::publish_direct(&secret))
+                    .await?;
+        }
+        (p, None, None, None) if private::uses_login(p) => {
+            expected = db.run(|db| db.assistant_im_connection()).await?;
+            _guard = purpose_guard().await?;
+            bot_id = None;
+            (credential_ref, subject) = private::prepare(
+                &db,
+                platform,
+                credentials.ok_or(AssistantImError::InvalidInput)?,
+            )
+            .await?;
+        }
+        (ImPlatform::Wechat, None, None, Some(login)) => {
+            _guard = purpose_guard().await?;
+            ordinary::register(&db, platform).await?;
+            let (secret, previous) = wechat_login::take(&login).await?;
+            expected = previous;
+            bot_id = None;
+            subject = secret.subject.clone();
+            credential_ref =
+                ha_core::blocking::run_blocking(move || credentials::publish_direct(&secret))
+                    .await?;
+        }
+        _ => return Err(AssistantImError::InvalidInput.into()),
+    }
     let save_ref = credential_ref.clone();
     let result = db
         .run(move |db| {
-            db.save_assistant_im_connection(client.bot_id, &client.username, &save_ref, now())
+            let previous = db.assistant_im_runtime_snapshot()?;
+            let view = if let Some(id) = bot_id {
+                db.save_assistant_im_connection(id, &subject, &save_ref, now())?
+            } else {
+                db.save_assistant_direct_connection(
+                    platform,
+                    &subject,
+                    &save_ref,
+                    expected.as_ref(),
+                    now(),
+                )?
+            };
+            Ok((view, previous))
         })
         .await;
     match result {
-        Ok(view) => {
+        Ok((view, previous)) => {
             if let Some(previous) = previous {
                 if ha_core::blocking::run_blocking(move || {
                     credentials::remove(&previous.credential_ref)
@@ -276,7 +385,7 @@ pub async fn revoke_pairing(db: Arc<SessionDB>) -> Result<()> {
 }
 
 pub async fn remove_connection(db: Arc<SessionDB>) -> Result<()> {
-    let _guard = configuration_guard().await?;
+    let _guard = purpose_guard().await?;
     let reference = db.run(|db| db.remove_assistant_im_connection()).await?;
     if let Some(reference) = reference {
         if ha_core::blocking::run_blocking(move || credentials::remove(&reference))

@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from "react"
+import { createPortal } from "react-dom"
 import { code } from "@streamdown/code"
 import { cjk } from "@streamdown/cjk"
 import "streamdown/styles.css"
@@ -113,6 +114,7 @@ export interface AskUserQuestionAnswer {
 interface AskUserQuestionBlockProps {
   group: AskUserQuestionGroup
   onSubmitted?: () => void
+  portalTarget?: HTMLElement | null
   /** `"design"` unlocks the rich `direction-cards` visual style picker. Any
    *  other surface keeps the plain option list (safe degrade). */
   variant?: "default" | "design"
@@ -296,6 +298,7 @@ function OptionPreview({
 
 export default function AskUserQuestionBlock({
   group,
+  portalTarget,
   onSubmitted,
   variant = "default",
 }: AskUserQuestionBlockProps) {
@@ -439,7 +442,7 @@ export default function AskUserQuestionBlock({
   const timedOut = remaining !== null && remaining <= 0
   const lowTime = remaining !== null && remaining > 0 && remaining <= 10
 
-  return (
+  const form = (
     <div className="my-2 rounded-lg border border-blue-500/20 bg-blue-500/5 p-4 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
@@ -786,4 +789,5 @@ export default function AskUserQuestionBlock({
       </div>
     </div>
   )
+  return portalTarget ? createPortal(form, portalTarget) : form
 }

@@ -2489,6 +2489,17 @@ pub async fn set_sandbox_mode(
     Ok(Json(json!({ "ok": true })))
 }
 
+fn approval_submit_error(error: tools::ApprovalSubmitError) -> AppError {
+    match error {
+        tools::ApprovalSubmitError::AllowAlwaysForbidden => {
+            AppError::bad_request(error.to_string())
+        }
+        tools::ApprovalSubmitError::NoLongerActive | tools::ApprovalSubmitError::NotPending => {
+            AppError::gone(error.to_string())
+        }
+    }
+}
+
 /// `POST /api/chat/approval/{request_id}` — respond to a tool approval request.
 pub async fn respond_to_approval(
     Path(request_id): Path<String>,
@@ -2511,7 +2522,7 @@ pub async fn respond_to_approval(
         tools::ApprovalResolutionSource::Http,
     )
     .await
-    .map_err(|e| AppError::gone(e.to_string()))?;
+    .map_err(approval_submit_error)?;
     Ok(Json(json!({ "approved": true })))
 }
 
@@ -2558,25 +2569,13 @@ pub async fn get_system_prompt(
 pub async fn respond_to_approval_body(
     Json(body): Json<ApprovalBodyRequest>,
 ) -> Result<Json<Value>, AppError> {
-    let approval_response = match body.response.as_str() {
-        "allow_once" => tools::ApprovalResponse::AllowOnce,
-        "allow_always" => tools::ApprovalResponse::AllowAlways,
-        "deny" => tools::ApprovalResponse::Deny,
-        _ => {
-            return Err(AppError::bad_request(format!(
-                "Invalid approval response: {}. Expected: allow_once, allow_always, deny",
-                body.response
-            )));
-        }
-    };
-    tools::submit_approval_response(
-        &body.request_id,
-        approval_response,
-        tools::ApprovalResolutionSource::Http,
+    respond_to_approval(
+        Path(body.request_id),
+        Json(ApprovalRequest {
+            response: body.response,
+        }),
     )
     .await
-    .map_err(|e| AppError::gone(e.to_string()))?;
-    Ok(Json(json!({ "approved": true })))
 }
 
 /// `GET /api/chat/approvals/pending` — authoritative recovery snapshot for
@@ -2706,6 +2705,20 @@ pub async fn list_capability_mentions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mac_control_strict_approval_bad_choice_is_distinct_from_a_closed_prompt() {
+        use axum::http::StatusCode;
+        use tools::ApprovalSubmitError::{AllowAlwaysForbidden, NoLongerActive, NotPending};
+
+        assert_eq!(
+            approval_submit_error(AllowAlwaysForbidden).status,
+            StatusCode::BAD_REQUEST
+        );
+        for closed in [NoLongerActive, NotPending] {
+            assert_eq!(approval_submit_error(closed).status, StatusCode::GONE);
+        }
+    }
 
     #[test]
     fn eval_model_pin_requires_registered_context_and_valid_explicit_binding() {

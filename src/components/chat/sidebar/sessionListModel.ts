@@ -4,9 +4,26 @@ import type { SessionFilterType } from "./types"
 /**
  * Search is intentionally broader than the browsing tabs. Project sessions
  * have their own tree and subagents have their own tab, but both must remain
- * discoverable from the single sidebar search box.
+ * discoverable from the conversation search dialog.
  */
 export const GLOBAL_SESSION_SEARCH_TYPES: SessionSearchType[] = ["regular", "subagent", "channel"]
+
+export type SessionSearchScope = "all" | Exclude<SessionSearchType, "cron">
+
+/** The recent page can also contain a deep-linked or private active session. */
+export function recentSearchSessions(sessions: SessionMeta[], scope: SessionSearchScope) {
+  return sessions
+    .filter((session) => {
+      if (session.incognito || session.archivedAt || session.isCron) return false
+      if (session.kind && session.kind !== "regular") return false
+      if (scope === "channel") return !!session.channelInfo
+      if (scope === "subagent") return !!session.parentSessionId
+      if (scope === "regular") return !session.channelInfo && !session.parentSessionId
+      return true
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 10)
+}
 
 export function sidebarSessionPageArgs(
   filter: SessionFilterType,

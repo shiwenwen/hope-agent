@@ -293,11 +293,18 @@ pub async fn submit_ask_user_question_response(
         } else {
             None
         };
-        let _ = entry.sender.send(answers);
+        let delivered = entry.sender.send(answers).is_ok();
         drop(pending);
         mark_live_question_answered(request_id.to_owned(), persistence, legacy_db).await;
-        emit_ask_user_resolved(request_id, &session_id, "answered", "response");
+        // A concurrent Stop can drop the receiver before IM cleanup. Dismiss
+        // stale prompts on every surface without confirming a lost answer.
+        if delivered {
+            emit_ask_user_resolved(request_id, &session_id, "answered", "response");
+        } else {
+            emit_ask_user_resolved(request_id, &session_id, "cancelled", "execution_cancelled");
+        }
         crate::tools::approval::emit_pending_interactions_changed(Some(&session_id));
+        anyhow::ensure!(delivered, "Question is no longer active");
         Ok(())
     } else {
         drop(pending);
@@ -310,7 +317,8 @@ pub async fn cancel_pending_ask_user_question(request_id: &str) {
     cancel_pending_ask_user_question_with_source(request_id, "cancelled").await;
 }
 
-pub async fn cancel_pending_ask_user_question_with_source(request_id: &str, source: &str) {
+/// Returns true only for the caller that removed a live question.
+pub async fn cancel_pending_ask_user_question_with_source(request_id: &str, source: &str) -> bool {
     let mut pending = get_pending_questions().lock().await;
     let removed = pending.remove(request_id);
     drop(pending);
@@ -335,7 +343,9 @@ pub async fn cancel_pending_ask_user_question_with_source(request_id: &str, sour
         };
         emit_ask_user_resolved(request_id, &session_id, status, source);
         crate::tools::approval::emit_pending_interactions_changed(Some(&session_id));
+        return true;
     }
+    false
 }
 
 /// Cancel every live tool-created ask_user wait for one session. Owner-plane
@@ -992,8 +1002,21 @@ mod tests {
         assert!(receiver_a.await.is_err(), "Stop must wake the blocked tool");
         assert!(is_ask_user_question_live(&request_b).await);
 
-        cancel_pending_ask_user_question_with_source(&request_b, "test_cleanup").await;
+        assert!(cancel_pending_ask_user_question_with_source(&request_b, "test_cleanup").await);
+        assert!(!cancel_pending_ask_user_question_with_source(&request_b, "cancelled").await);
         assert!(receiver_b.await.is_err());
+    }
+
+    #[tokio::test]
+    async fn lost_question_receiver_cannot_confirm_an_answer() {
+        let request = format!("ask-lost-{}", uuid::Uuid::new_v4());
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        register_ask_user_question(request.clone(), "lost-session".to_string(), sender).await;
+        drop(receiver);
+        assert!(submit_ask_user_question_response(&request, vec![])
+            .await
+            .is_err());
+        assert!(!is_ask_user_question_live(&request).await);
     }
 
     fn question_persistence_isolated(

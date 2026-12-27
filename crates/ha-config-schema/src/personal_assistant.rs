@@ -12,6 +12,15 @@ pub struct AssistantProfile {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum AssistantReportStyle {
+    #[default]
+    Default,
+    Concise,
+    Detailed,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AssistantNoticeRoute {
     #[default]
     None,
