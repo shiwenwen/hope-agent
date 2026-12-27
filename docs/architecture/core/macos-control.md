@@ -227,7 +227,7 @@ graph TD
 - **YOLO** 仍要求逐次确认后台点击、菜单命令和前台操作。`foreground=true` 只表达请求，不代表同意。
 - **Plan Mode**：不在 plan allowlist 的 `mac_control` 调用会被拒绝；即使 YOLO 也绕不过。
 
-审批 payload 有两种，序列化名分别是 `mac_control_action`（普通 / 隐私）和 `mac_control_dangerous_action`（高风险，前端显示 strict 样式并禁用 AllowAlways）。高风险 payload 恒为 strict：禁用 AllowAlways，超时也强制 deny。审批弹窗应展示 action/op、目标 App、窗口、元素 label、菜单 path、hotkey 或输入摘要；文本输入需截断脱敏，绝不展示密码字段值。
+审批 payload 有两种，序列化名分别是 `mac_control_action`（普通 / 隐私）和 `mac_control_dangerous_action`（高风险，前端显示 strict 样式并禁用 AllowAlways）。高风险请求只接受本次允许或拒绝。桌面与 HTTP 提交 `allow_always` 会失败，原请求仍待确认，超时强制拒绝。审批弹窗应展示 action/op、目标 App、窗口、元素 label、菜单 path、hotkey 或输入摘要；文本输入需截断脱敏，绝不展示密码字段值。
 
 ## Transport 接口
 

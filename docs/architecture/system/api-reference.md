@@ -831,7 +831,7 @@ Loop owner API 管理 session-scoped 重复触发器：`create_loop_schedule` �
 | `stop_chat` | `POST /api/chat/stop` | ✅ |
 | `continue_chat` | `POST /api/chat/continue` | ✅ 精确匹配 `sessionId + pauseId`，迟到请求不得消费更新一代 Stop receipt |
 | `set_permission_mode` | `POST /api/chat/permission-mode` | ✅ 替代旧 `set_tool_permission_mode` |
-| `respond_to_approval` | `POST /api/chat/approval` | ✅ |
+| `respond_to_approval` | `POST /api/chat/approval` 或 `POST /api/chat/approval/{request_id}` | ✅ 严格审批拒绝 `allow_always` 并保持待决（400），已结束的请求返回 410 |
 | `save_attachment` | `POST /api/chat/attachment` | ✅ (multipart) |
 | `stage_chat_attachment` | `POST /api/chat/attachment-stage` | ✅（旧 multipart 兼容，静态 20 MiB） |
 | `discard_chat_attachment_upload` | `DELETE /api/chat/attachment-stage/{uploadId}` | ✅ |

@@ -542,6 +542,7 @@ flowchart TD
     GUI -.非本端且来源是另一交互端.-> Toast["toast 已由他端处理"]
 ```
 
+- 严格审批只接受 `allow_once` 或 `deny`。`submit_approval_response` 在同一把锁下校验并移除请求。旧客户端提交 `allow_always` 会收到错误，待决请求和原截止时间保留，不广播 `approval:resolved`。
 - **`approval:resolved` 统一撤窗**：`submit_approval_response`（GUI/HTTP/IM）、超时、删会话、IM chat eviction、前台 Stop 所有决议路径都 emit。前端 `useApprovals` 订阅后按 `requestId` 撤窗，非本端且来源是另一交互端时 toast 提示。`ApprovalResolutionSource` 全集 **9 个**：`gui` / `http` / `im` / `session_deleted` / `timeout_deny` / `timeout_proceed` / `eviction` / `job_cancelled` / `user_stop`。
 - **Stop 必须 deny 目标会话 pending approvals**（全局 Stop 则 drain 全部），因为 oneshot 审批等待不直接观察 chat cancel flag；否则停止后的旧弹窗仍可能授权工具执行。HTTP Stop 先收口这些交互，再执行可能失败的 runtime-task 取消。两种 Stop drain 还必须直接调 `channel_hooks::drop_approval_by_request_id`（不依赖可能 `Lagged` 的 EventBus listener），否则 IM 文本审批状态会残留并劫持后续普通消息。
 - **snapshot 恢复是可靠性边界**：`PENDING_APPROVALS` 保存完整 `ApprovalRequest`（含 `created_at_ms` / `timeout_at_ms` / `timeout_secs` / effective `timeout_action`），面向用户本人的控制面经 Tauri `list_pending_approvals` / HTTP `GET /api/chat/approvals/pending` 读权威快照。`useApprovals` 在 mount、transport resync、window focus、visibility 恢复、提交结果不确定时对账；reconcile 拒绝乱序响应，有界 terminal tombstone 防旧快照复活已终结请求。倒计时按请求绝对 deadline（快照带 `server_now_ms`，远程浏览器先换算本地 deadline），不假设客户端与服务器时钟同步。
