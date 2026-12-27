@@ -12954,17 +12954,17 @@
     },
     "im": {
       "identityInUse": "Este bot já é usado em conversas de trabalho. Crie outro para o assistente; a conexão existente não foi alterada.",
-      "title": "Conectar Telegram",
-      "separateBot": "Configure um bot do Telegram exclusivo para o assistente e vincule seu chat privado. Use o bot de trabalho para conversas de projetos.",
+      "title": "Conectar conversa privada",
+      "separateBot": "Conecte um bot exclusivo por vez e vincule sua conversa privada. Use outro bot para o trabalho.",
       "token": "Token do bot exclusivo",
       "connect": "Verificar e conectar",
       "botId": "ID do bot",
-      "userId": "ID do usuário no Telegram",
+      "userId": "ID do usuário",
       "chatId": "ID do chat privado",
       "pair": "Gerar código de vinculação",
       "codeExpires": "Validade do código",
       "restartPairing": "Reiniciar vinculação",
-      "confirm": "Confirmar esta conta do Telegram",
+      "confirm": "Confirmar minha conta",
       "unpair": "Desvincular chat privado",
       "remove": "Remover bot do assistente",
       "paused": "Pausar notificações proativas",
@@ -12976,7 +12976,7 @@
       "stop": "Parar trabalho delegado",
       "completionNotice": "Receber avisos de conclusão",
       "expires": "Validade da permissão",
-      "statusOnly": "As respostas no Telegram mostram o status do trabalho. Abra o Hope para revisar mensagens de origem e resultados.",
+      "statusOnly": "A conversa privada mostra o andamento do trabalho. Consulte as mensagens originais e os resultados no Hope.",
       "revoke": "Revogar acesso",
       "receipts": "Confirmações de envio",
       "openBot": "Abrir bot no Telegram",
@@ -12985,7 +12985,7 @@
       "state": {
         "unpaired": "Vincule seu chat privado a este bot.",
         "awaiting_code": "Envie o comando de vinculação para este bot no seu chat privado.",
-        "awaiting_confirmation": "Um chat privado enviou o código. Confirme somente após verificar que esta identidade do Telegram é sua.",
+        "awaiting_confirmation": "Recebemos um código de vinculação. Confira se a conta abaixo é sua antes de confirmar.",
         "awaiting_activation": "Volte ao chat privado do bot e toque em Ativar. Serão aceitas as novas mensagens enviadas depois disso.",
         "active": "Seu chat privado está ativo. Escolha abaixo os trabalhos aos quais ele pode acessar."
       },
@@ -12998,11 +12998,28 @@
       },
       "notificationPolicy": "Avisos proativos: silêncio das {{start}} às {{end}}, no máximo {{limit}} por dia local. Esta política não limita as respostas às suas mensagens.",
       "notificationTimezone": "Fuso horário do proprietário: {{timezone}}",
-      "notificationTimezoneRequired": "Os avisos proativos estão desativados. Defina um fuso horário IANA válido no perfil do proprietário para ativá-los.",
+      "notificationTimezoneRequired": "Os avisos automáticos estão desativados. Escolha um canal de avisos e defina um fuso horário IANA válido nas configurações de avisos.",
       "deferred": {
         "timezone_required": "Aguardando um fuso horário válido do proprietário",
         "quiet_hours": "Aguardando o fim do horário de silêncio",
         "daily_limit": "Limite diário de avisos atingido"
+      },
+      "activateDirect": "Copie o comando /ha_activate completo enviado pelo bot e envie na mesma conversa para poder delegar tarefas.",
+      "feishu": "Feishu",
+      "tenant": "ID do locatário",
+      "replace": "Trocar de bot",
+      "replaceHint": "Conectar outro bot revoga o vínculo e as permissões atuais. Vincule o novo bot e conceda o acesso novamente.",
+      "enableHint": "Desative a pausa, escolha “{{route}}” para as notificações e permita avisos de conclusão do trabalho selecionado.",
+      "qrFailed": "Não foi possível verificar o login do WeChat. Escaneie um novo código.",
+      "verifyFailed": "Falha na verificação. Confira as credenciais, as permissões do bot e a conexão.",
+      "setup": {
+        "feishu": "Ative o bot em um aplicativo próprio do Feishu. Assine eventos de mensagens recebidas por conexão persistente, permita enviar e receber mensagens privadas e publique o aplicativo.",
+        "wechat": "Confira a identidade do bot após escanear.",
+        "qqbot": "Use um bot oficial do QQ com conversa privada habilitada."
+      },
+      "limits": {
+        "wechat": "Os avisos usam o contexto da última conversa. Envie outra mensagem se ele expirar.",
+        "qqbot": "As respostas vão para essa conversa. Os avisos automáticos dependem de permissões e limites da plataforma."
       }
     },
     "stop": "Parar trabalho",
@@ -13046,7 +13063,7 @@
         "heart": "Avatar de coração"
       },
       "identityHint": "Este perfil pertence ao assistente pessoal e fica separado dos outros Agents e do seu próprio perfil.",
-      "botIdentityHint": "O Telegram gerencia o nome e o avatar do Bot separadamente. As alterações aqui não atualizam o perfil do Bot."
+      "botIdentityHint": "Cada plataforma gerencia o nome e o avatar do bot. As alterações no perfil do Hope só valem no Hope."
     },
     "welcomeTitle": "Sou {{name}}",
     "welcomeBody": "Conte o que deseja fazer. Você pode voltar para continuar a conversa ou acompanhar o trabalho delegado.",

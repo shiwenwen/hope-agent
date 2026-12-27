@@ -108,8 +108,143 @@ const changed = () => act(() => fixture.listeners.get("personal_assistant_im:cha
 const button = (name: string) => screen.getByRole("button", { name })
 
 // Use real panel, public form controls, and owner-state hook. The transport is
-// synthetic: these tests neither contact Telegram nor create real credentials.
+// synthetic. No platform requests or real credentials are used.
 describe("assistant IM owner settings", () => {
+  it.each([
+    ["feishu", en.personalAssistant.im.feishu, en.channels.appSecret, "cli_synthetic"],
+    ["qqbot", "QQ", en.channels.clientSecret, "123456"],
+  ] as const)(
+    "connects a dedicated %s app without sharing credentials",
+    async (platform, label, secretLabel, appId) => {
+      snapshot.connection = null
+      operation = (command) => {
+        if (command === "personal_assistant_im_configure") {
+          snapshot.connection = { ...connection, platform, botUsername: appId }
+          return snapshot.connection
+        }
+      }
+      render(<PersonalAssistantImPanel sessions={[]} />)
+      fireEvent.change(await screen.findByLabelText(en.personalAssistant.im.token), {
+        target: { value: "do-not-share" },
+      })
+      fireEvent.click(screen.getByRole("radio", { name: label }))
+      const secret = screen.getByLabelText(secretLabel) as HTMLInputElement
+      expect(secret.value).toEqual("")
+      expect(secret.type).toBe("password")
+      fireEvent.change(screen.getByLabelText(en.channels.appId), { target: { value: appId } })
+      fireEvent.change(secret, { target: { value: "test-secret" } })
+      fireEvent.click(button(en.personalAssistant.im.connect))
+      await screen.findByText(en.personalAssistant.im.state.unpaired)
+      expect(fixture.call).toHaveBeenCalledWith("personal_assistant_im_configure", {
+        platform,
+        appId,
+        token: "test-secret",
+      })
+      expect(screen.queryByText(en.personalAssistant.im.openBot)).toBeNull()
+      expect(screen.queryByDisplayValue("test-secret")).toBeNull()
+    },
+  )
+
+  it("stages WeChat QR login without accepting token fields or replacing the current route until save", async () => {
+    operation = (command, args) => {
+      if (command === "personal_assistant_im_wechat_login")
+        return args?.loginId
+          ? { loginId: "local-id", qrUrl: null, state: "ready", subject: "synthetic@im.bot" }
+          : {
+              loginId: "local-id",
+              qrUrl: "https://example.invalid/mock",
+              state: "waiting",
+              subject: null,
+            }
+      if (command === "personal_assistant_im_configure") {
+        snapshot.connection = {
+          ...connection,
+          platform: "wechat",
+          generation: 2,
+          botUsername: "synthetic@im.bot",
+        }
+        return snapshot.connection
+      }
+    }
+    render(<PersonalAssistantImPanel sessions={[]} />)
+    fireEvent.click(await screen.findByRole("button", { name: en.personalAssistant.im.replace }))
+    fireEvent.click(screen.getByRole("radio", { name: en.channels.pluginName_wechat }))
+    expect(screen.queryByLabelText(en.personalAssistant.im.token)).toBeNull()
+    expect(screen.getByText(en.personalAssistant.im.replaceHint)).toBeTruthy()
+    fireEvent.click(button(en.channels.wechatConnect))
+    await screen.findByTitle(en.channels.wechatQrAlt)
+    const save = await screen.findByRole(
+      "button",
+      { name: en.personalAssistant.im.connect },
+      { timeout: 4000 },
+    )
+    expect(
+      fixture.call.mock.calls.filter(([key]) => key === "personal_assistant_im_configure"),
+    ).toHaveLength(0)
+    expect(screen.getByText(en.personalAssistant.im.openBot)).toBeTruthy()
+    fireEvent.click(save)
+    await waitFor(() => expect(screen.queryByText(en.personalAssistant.im.openBot)).toBeNull())
+    expect(fixture.call).toHaveBeenCalledWith("personal_assistant_im_configure", {
+      platform: "wechat",
+      loginId: "local-id",
+    })
+    expect(screen.queryByTitle(en.channels.wechatQrAlt)).toBeNull()
+  })
+
+  it("shows the actual Feishu account, tenant and chat while confirming the exact handle", async () => {
+    const handle = 2 ** 52 + 3
+    snapshot.connection = {
+      ...connection,
+      platform: "feishu",
+      botUsername: "cli_synthetic",
+      botId: 2 ** 52 + 1,
+      state: "awaiting_confirmation",
+      userId: handle,
+      chatId: handle,
+      peer: { user: "ou_me", chat: "oc_chat", tenant: "tenant_a" },
+    }
+    operation = (cmd) => {
+      if (cmd === "personal_assistant_im_confirm_pairing")
+        snapshot.connection = { ...snapshot.connection!, state: "awaiting_activation" }
+    }
+    render(<PersonalAssistantImPanel sessions={[]} />)
+    await screen.findByText(/ou_me/)
+    expect(screen.getByText(/oc_chat/)).toBeTruthy()
+    expect(screen.getByText(/tenant_a/)).toBeTruthy()
+    expect(document.body.textContent).not.toContain(String(handle))
+    fireEvent.click(button(en.personalAssistant.im.confirm))
+    await screen.findByText(en.personalAssistant.im.activateDirect)
+    expect(fixture.call).toHaveBeenCalledWith("personal_assistant_im_confirm_pairing", {
+      generation: 1,
+      userId: handle,
+      chatId: handle,
+    })
+    expect(screen.queryByText(en.personalAssistant.im.work)).toBeNull()
+  })
+
+  it("leaves the active bot and grants intact when switching fails", async () => {
+    snapshot.connection = { ...connection, state: "active" }
+    operation = () => {
+      throw new Error("assistant_im_identity_in_use")
+    }
+    render(<PersonalAssistantImPanel sessions={[work]} />)
+    fireEvent.click(await screen.findByRole("button", { name: en.personalAssistant.im.replace }))
+    fireEvent.click(screen.getByRole("radio", { name: "QQ" }))
+    fireEvent.change(screen.getByLabelText(en.channels.appId), { target: { value: "123456" } })
+    fireEvent.change(screen.getByLabelText(en.channels.clientSecret), {
+      target: { value: "synthetic" },
+    })
+    fireEvent.click(button(en.personalAssistant.im.connect))
+    await screen.findByText(en.personalAssistant.im.identityInUse)
+    fireEvent.click(screen.getByRole("radio", { name: en.channels.pluginName_wechat }))
+    expect(screen.queryByText(en.personalAssistant.im.identityInUse)).toBeNull()
+    expect(screen.getByText(en.personalAssistant.im.state.active)).toBeTruthy()
+    expect(screen.getByText(en.personalAssistant.im.openBot)).toBeTruthy()
+    expect(
+      fixture.call.mock.calls.some(([key]) => key === "personal_assistant_im_remove_connection"),
+    ).toBe(false)
+  })
+
   it("waits for phone activation after exact identity confirmation and drops grants on unpair", async () => {
     operation = (command) => {
       if (command === "personal_assistant_im_begin_pairing") {
@@ -131,6 +266,14 @@ describe("assistant IM owner settings", () => {
     render(<PersonalAssistantImPanel sessions={[work]} />)
     fireEvent.click(await screen.findByRole("button", { name: en.personalAssistant.im.pair }))
     await screen.findByText("/ha_pair test-only-code")
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
+    try {
+      fireEvent.click(button(en.common.copy))
+      expect(writeText).toHaveBeenCalledWith("/ha_pair test-only-code")
+    } finally {
+      vi.unstubAllGlobals()
+    }
     expect(screen.queryByLabelText(en.personalAssistant.im.work)).toBeNull()
     snapshot.connection = {
       ...snapshot.connection!,

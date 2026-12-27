@@ -200,24 +200,31 @@ function AssistantProfileForm({
   )
 }
 
-export function PersonalAssistantSettings({
-  state,
-  research,
-  sessions,
-  open,
-  visible = true,
-  onOpenChange,
-}: {
+interface AssistantSettingsProps {
   state: PersonalAssistantState
   research?: AssistantResearchState
   sessions: SessionMeta[]
   open: boolean
   visible?: boolean
   onOpenChange: (open: boolean) => void
-}) {
+}
+
+export function PersonalAssistantSettings(props: AssistantSettingsProps) {
+  const revision = useTransportRevision()
+  if (!props.open || props.visible === false || !props.state.authorized) return null
+  return <AssistantSettingsDialog key={revision} {...props} />
+}
+
+function AssistantSettingsDialog({
+  state,
+  research,
+  sessions,
+  onOpenChange,
+}: AssistantSettingsProps) {
   const { t } = useTranslation()
   const revision = useTransportRevision()
-  if (!open || !visible || !state.authorized || !state.profile) return null
+  const [tab, setTab] = useState("profile")
+  if (!state.profile) return null
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[min(760px,90dvh)] max-w-2xl flex-col overflow-hidden">
@@ -225,7 +232,7 @@ export function PersonalAssistantSettings({
           <DialogTitle>{t("personalAssistant.settings.title")}</DialogTitle>
           <DialogDescription>{t("personalAssistant.settings.description")}</DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue="profile" className="flex min-h-0 flex-1 flex-col">
+        <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
           <TabsList className="shrink-0 self-start">
             <TabsTrigger value="profile">{t("personalAssistant.settings.profile")}</TabsTrigger>
             {research && (
@@ -256,7 +263,11 @@ export function PersonalAssistantSettings({
             <p className="mb-3 text-sm text-muted-foreground">
               {t("personalAssistant.settings.botIdentityHint")}
             </p>
-            <PersonalAssistantImPanel key={revision} sessions={sessions} visible={visible} />
+            <PersonalAssistantImPanel
+              key={revision}
+              sessions={sessions}
+              onNoticeSettings={research ? () => setTab("research") : undefined}
+            />
           </TabsContent>
         </Tabs>
       </DialogContent>

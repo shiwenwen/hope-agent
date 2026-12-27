@@ -82,6 +82,21 @@ test("personal assistant IM commands preserve owner routes and private JSON bodi
   const cases = [
     ["status", {}, "GET", "/status"],
     ["configure", { token: "synthetic-private-bot-token" }, "POST", "/connection"],
+    [
+      "configure",
+      { platform: "feishu", appId: "cli_synthetic", token: "synthetic-app-secret" },
+      "POST",
+      "/connection",
+    ],
+    [
+      "configure",
+      { platform: "qqbot", appId: "100", token: "synthetic-client-secret" },
+      "POST",
+      "/connection",
+    ],
+    ["wechat_login", {}, "POST", "/wechat/login"],
+    ["wechat_login", { loginId: "synthetic-login" }, "POST", "/wechat/login"],
+    ["configure", { platform: "wechat", loginId: "synthetic-login" }, "POST", "/connection"],
     ["begin_pairing", {}, "POST", "/pairing/code"],
     ["confirm_pairing", { generation: 3, userId: 101, chatId: 101 }, "POST", "/pairing/confirm"],
     ["set_grant", { input }, "POST", "/grants"],
@@ -101,7 +116,7 @@ test("personal assistant IM commands preserve owner routes and private JSON bodi
       }),
     )
   }
-  expect(fetchMock).toHaveBeenCalledTimes(9)
+  expect(fetchMock).toHaveBeenCalledTimes(cases.length)
   expect(fetchMock.mock.calls.every(([url]) => !url.includes("synthetic-"))).toBe(true)
 })
 

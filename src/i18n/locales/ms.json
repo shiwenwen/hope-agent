@@ -12954,17 +12954,17 @@
     },
     "im": {
       "identityInUse": "Bot ini sudah digunakan untuk perbualan kerja. Cipta bot berasingan untuk pembantu; sambungan sedia ada tidak berubah.",
-      "title": "Sambungkan Telegram",
-      "separateBot": "Sediakan bot Telegram khusus untuk pembantu dan padankan sembang peribadi anda. Gunakan bot kerja untuk perbualan projek.",
+      "title": "Sambungkan sembang peribadi",
+      "separateBot": "Sambungkan satu bot khusus pada satu masa. Pasangkan sembang peribadi anda dan gunakan bot lain untuk kerja.",
       "token": "Token bot khusus",
       "connect": "Sahkan dan sambungkan",
       "botId": "ID bot",
-      "userId": "ID pengguna Telegram",
+      "userId": "ID pengguna",
       "chatId": "ID sembang peribadi",
       "pair": "Jana kod padanan",
       "codeExpires": "Kod tamat tempoh",
       "restartPairing": "Mulakan padanan semula",
-      "confirm": "Sahkan akaun Telegram ini",
+      "confirm": "Sahkan akaun saya",
       "unpair": "Nyahpaut sembang peribadi",
       "remove": "Alih keluar bot pembantu",
       "paused": "Jeda pemberitahuan proaktif",
@@ -12976,7 +12976,7 @@
       "stop": "Hentikan kerja diwakilkan",
       "completionNotice": "Terima notis selesai",
       "expires": "Kebenaran tamat tempoh",
-      "statusOnly": "Balasan Telegram menunjukkan status kerja. Buka Hope untuk menyemak mesej sumber dan hasil.",
+      "statusOnly": "Sembang peribadi menunjukkan status kerja. Semak mesej asal dan hasil dalam Hope.",
       "revoke": "Tarik balik akses",
       "receipts": "Resit penghantaran",
       "openBot": "Buka bot dalam Telegram",
@@ -12985,7 +12985,7 @@
       "state": {
         "unpaired": "Padankan sembang peribadi anda dengan bot ini.",
         "awaiting_code": "Hantar arahan padanan kepada bot ini dalam sembang peribadi anda.",
-        "awaiting_confirmation": "Satu sembang peribadi menghantar kod. Sahkan hanya selepas memastikan identiti Telegram ini milik anda.",
+        "awaiting_confirmation": "Kod pemasangan diterima. Pastikan akaun di bawah milik anda sebelum mengesahkan.",
         "awaiting_activation": "Kembali ke sembang peribadi bot dan tekan Aktifkan. Hanya mesej baharu selepas langkah ini diterima.",
         "active": "Sembang peribadi telah diaktifkan. Pilih kerja yang boleh diakses di bawah."
       },
@@ -12998,11 +12998,28 @@
       },
       "notificationPolicy": "Notis proaktif: waktu senyap dari {{start}} hingga {{end}}, maksimum {{limit}} sehari mengikut waktu tempatan. Dasar ini tidak mengehadkan balasan kepada mesej anda.",
       "notificationTimezone": "Zon waktu pemilik: {{timezone}}",
-      "notificationTimezoneRequired": "Notis proaktif dinyahdayakan. Tetapkan zon waktu IANA yang sah dalam profil pemilik untuk mendayakannya.",
+      "notificationTimezoneRequired": "Pemberitahuan automatik dimatikan. Pilih saluran peringatan dan tetapkan zon waktu IANA yang sah dalam tetapan peringatan.",
       "deferred": {
         "timezone_required": "Menunggu zon waktu pemilik yang sah",
         "quiet_hours": "Menunggu waktu senyap tamat",
         "daily_limit": "Had notis harian telah dicapai"
+      },
+      "activateDirect": "Salin seluruh arahan /ha_activate daripada bot dan hantar dalam sembang yang sama. Selepas itu anda boleh mengagihkan tugas.",
+      "feishu": "Feishu",
+      "tenant": "ID penyewa",
+      "replace": "Tukar bot",
+      "replaceHint": "Sambungan baharu membatalkan pemasangan dan kebenaran kerja semasa. Pasangkan bot baharu dan berikan akses semula.",
+      "enableHint": "Matikan jeda, pilih “{{route}}” untuk pemberitahuan dan benarkan pemberitahuan selesai bagi kerja yang dipilih.",
+      "qrFailed": "Log masuk WeChat tidak dapat disemak. Imbas kod baharu.",
+      "verifyFailed": "Pengesahan gagal. Semak kelayakan, kebenaran bot dan rangkaian.",
+      "setup": {
+        "feishu": "Aktifkan bot dalam aplikasi Feishu tersuai. Langgan mesej masuk melalui sambungan berterusan, benarkan penghantaran dan penerimaan mesej peribadi dan terbitkan aplikasi.",
+        "wechat": "Semak identiti bot selepas mengimbas.",
+        "qqbot": "Gunakan bot rasmi QQ yang menyokong sembang peribadi."
+      },
+      "limits": {
+        "wechat": "Peringatan menggunakan konteks sembang terkini. Hantar mesej baharu jika konteks tamat tempoh.",
+        "qqbot": "Balasan dihantar ke sembang tersebut. Peringatan automatik tertakluk pada kebenaran dan kuota platform."
       }
     },
     "stop": "Hentikan kerja",
@@ -13046,7 +13063,7 @@
         "heart": "Avatar hati"
       },
       "identityHint": "Profil ini milik pembantu peribadi anda. Ia disimpan berasingan daripada Agent lain dan profil anda sendiri.",
-      "botIdentityHint": "Nama dan avatar Telegram Bot diurus secara berasingan di Telegram. Perubahan di sini tidak mengemas kini profil Bot."
+      "botIdentityHint": "Setiap platform mengurus nama dan avatar bot. Perubahan profil Hope hanya terpakai dalam Hope."
     },
     "welcomeTitle": "Saya {{name}}",
     "welcomeBody": "Beritahu saya perkara yang anda mahu lakukan. Anda boleh kembali untuk menyambung perbualan atau menyemak tugasan yang diberikan.",

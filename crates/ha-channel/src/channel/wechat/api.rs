@@ -29,8 +29,16 @@ pub struct WeChatApi {
 
 impl WeChatApi {
     pub fn new(token: Option<String>, base_url: impl Into<String>) -> Self {
+        Self::with_client(token, base_url, reqwest::Client::new())
+    }
+
+    pub(crate) fn with_client(
+        token: Option<String>,
+        base_url: impl Into<String>,
+        client: reqwest::Client,
+    ) -> Self {
         Self {
-            client: Client::new(),
+            client,
             base_url: base_url.into(),
             token,
         }
@@ -41,7 +49,12 @@ impl WeChatApi {
     }
 
     pub async fn fetch_login_qr(bot_type: &str) -> Result<QrCodeResponse> {
+        Self::fetch_qr_with(&Client::new(), bot_type).await
+    }
+
+    pub(crate) async fn fetch_qr_with(client: &Client, bot_type: &str) -> Result<QrCodeResponse> {
         let raw = Self::get_text(
+            client,
             DEFAULT_WECHAT_BASE_URL,
             &format!(
                 "ilink/bot/get_bot_qrcode?bot_type={}",
@@ -58,7 +71,17 @@ impl WeChatApi {
         qrcode: &str,
         timeout_ms: u64,
     ) -> Result<QrStatusResponse> {
+        Self::poll_qr_with(&Client::new(), base_url, qrcode, timeout_ms).await
+    }
+
+    pub(crate) async fn poll_qr_with(
+        client: &Client,
+        base_url: &str,
+        qrcode: &str,
+        timeout_ms: u64,
+    ) -> Result<QrStatusResponse> {
         match Self::get_text(
+            client,
             base_url,
             &format!(
                 "ilink/bot/get_qrcode_status?qrcode={}",
@@ -217,8 +240,12 @@ impl WeChatApi {
         ))
     }
 
-    async fn get_text(base_url: &str, endpoint: &str, timeout_ms: u64) -> Result<String> {
-        let client = Client::new();
+    async fn get_text(
+        client: &Client,
+        base_url: &str,
+        endpoint: &str,
+        timeout_ms: u64,
+    ) -> Result<String> {
         let url = join_url(base_url, endpoint)?;
         let response = client
             .get(url.clone())

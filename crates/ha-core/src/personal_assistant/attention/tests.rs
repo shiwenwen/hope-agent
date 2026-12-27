@@ -5,7 +5,7 @@ use crate::personal_assistant::tests::{
     admit as admit_item, input as item_input, seed_source, seed_target,
 };
 use crate::personal_assistant_im::{
-    IngressOutcome, PollLease, SessionGrant, TelegramInput, TelegramInputKind,
+    IngressOutcome, PollLease, QqReplySource, SessionGrant, TelegramInput, TelegramInputKind,
 };
 use crate::session::CreateStreamRun;
 use chrono::Timelike;
@@ -271,6 +271,272 @@ fn finish_item_run(db: &SessionDB, execution: &str, turn: &str) {
     drop(conn);
     db.reconcile_personal_assistant_requests().unwrap();
     db.settle_assistant_execution(execution).unwrap();
+}
+
+fn connected_direct(
+    db: &SessionDB,
+    platform: crate::personal_assistant_im::ImPlatform,
+    subject: &str,
+    at: i64,
+) -> PollLease {
+    use crate::personal_assistant_im::{DirectInput, DirectPeer, ImPlatform, ACTIVATE_PREFIX};
+    db.save_assistant_direct_connection(
+        platform,
+        subject,
+        &uuid::Uuid::new_v4().to_string(),
+        db.assistant_im_connection().unwrap().as_ref(),
+        at,
+    )
+    .unwrap();
+    let pairing = db.begin_assistant_im_pairing(at).unwrap();
+    let expected = db.assistant_im_poll_lease(at).unwrap().unwrap();
+    let feishu = platform == ImPlatform::Feishu;
+    let send = |id: &str, text: String| {
+        db.receive_assistant_direct_update(
+            &expected,
+            DirectInput {
+                peer: DirectPeer {
+                    user: "ou_owner".into(),
+                    chat: if feishu { "oc_chat" } else { "ou_owner" }.into(),
+                    tenant: feishu.then(|| "tenant".to_owned()),
+                },
+                message_id: id.into(),
+                parent_id: None,
+                sent_at: at,
+                text,
+            },
+            at,
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        send("pair", format!("/ha_pair {}", pairing.code)),
+        IngressOutcome::PairingCandidate
+    );
+    let chat = db
+        .assistant_im_connection()
+        .unwrap()
+        .unwrap()
+        .chat_id
+        .unwrap();
+    let prompt = db
+        .confirm_assistant_im_pairing(expected.generation, chat, chat, at)
+        .unwrap();
+    assert_eq!(
+        send(
+            "activate",
+            format!(
+                "/ha_activate {}",
+                prompt.callback_data.strip_prefix(ACTIVATE_PREFIX).unwrap()
+            )
+        ),
+        IngressOutcome::Activated
+    );
+    db.set_assistant_im_notifications_paused(false).unwrap();
+    db.conn
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE assistant_attention_boundary SET im_eligible_after=?1",
+            [at - 1],
+        )
+        .unwrap();
+    db.assistant_im_runtime_snapshot().unwrap().unwrap()
+}
+
+#[test]
+fn personal_assistant_im_direct_work_notifies_once_and_never_moves_to_another_pairing() {
+    use crate::personal_assistant_im::{CommandTerminal, DirectInput, ImPlatform};
+    use crate::session::{ChatTurnStatus, NewMessage};
+    for (platform, subject) in [
+        (ImPlatform::Feishu, "cli_test"),
+        (ImPlatform::Wechat, "bound@im.bot"),
+        (ImPlatform::Qqbot, "123456"),
+    ] {
+        for phase in ["no_change", "switch_before_report", "switch_before_send"] {
+            isolated(|db, _| {
+                configure(&db, super::super::policy::AssistantNoticeRoute::Im);
+                let at = now();
+                let paired = connected_direct(&db, platform, subject, at);
+                seed_target(&db, "target");
+                let grant = || {
+                    db.set_assistant_im_grant(
+                        SessionGrant {
+                            session_id: "target".into(),
+                            revision: 0,
+                            query_status: true,
+                            delegate: true,
+                            stop: false,
+                            completion_notice: true,
+                            expires_at: at + 3600,
+                        },
+                        at,
+                    )
+                    .unwrap()
+                };
+                grant();
+                assert_eq!(
+                    db.receive_assistant_direct_update(
+                        &paired,
+                        DirectInput {
+                            peer: paired.peer.clone().unwrap(),
+                            message_id: "task".into(),
+                            parent_id: None,
+                            sent_at: at,
+                            text: "Ask the release team for a report".into(),
+                        },
+                        at
+                    )
+                    .unwrap(),
+                    IngressOutcome::Queued
+                );
+                let command = db.assistant_im_pending_commands().unwrap().remove(0);
+                let ctx = db
+                    .prepare_assistant_im_context(&command.request_id, at)
+                    .unwrap();
+                db.claim_assistant_im_command(&command.request_id, at)
+                    .unwrap()
+                    .unwrap();
+                let mut user = NewMessage::user(&ctx.text);
+                user.source = Some("channel".into());
+                db.append_message_and_create_chat_turn_with_id_surface_dispatch(
+                    &ctx.request_id,
+                    &ctx.view_session_id,
+                    "channel",
+                    None,
+                    &user,
+                    None,
+                    None,
+                    None,
+                    Some(
+                        db.foreground_stop_admission(Some(&ctx.view_session_id))
+                            .unwrap(),
+                    ),
+                )
+                .unwrap();
+                let mut input = item_input("target");
+                input.source_turn_id = ctx.request_id.clone();
+                input.global_stop_epoch = db.global_stop_epoch().unwrap();
+                let request = db
+                    .enqueue_personal_assistant_request(input.clone())
+                    .unwrap();
+                assert_eq!(
+                    db.enqueue_personal_assistant_request(input).unwrap().id,
+                    request.id
+                );
+                let home = db.ensure_personal_assistant_home().unwrap();
+                admit_item(&db, &home, &request, "worker-turn").unwrap();
+                db.create_assistant_work_stream(&CreateStreamRun {
+                    run_id: "worker-stream".into(),
+                    session_id: "target".into(),
+                    source: "session_tool".into(),
+                    stream_id: None,
+                    turn_id: Some("worker-turn".into()),
+                    provider_shape: None,
+                })
+                .unwrap();
+                db.finish_chat_turn_once(
+                    &ctx.request_id,
+                    ChatTurnStatus::Completed,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+                db.settle_assistant_im_command(&ctx.request_id, CommandTerminal::Completed)
+                    .unwrap();
+                if phase == "switch_before_report" {
+                    connected(&db, at);
+                    grant();
+                    let error = db
+                        .report_assistant_item("target", "worker-stream", "done", "late", None)
+                        .unwrap_err();
+                    assert_eq!(
+                        error.downcast_ref::<crate::personal_assistant_im::AssistantImError>(),
+                        Some(&crate::personal_assistant_im::AssistantImError::PermissionDenied)
+                    );
+                    assert!(claim_notice(&db, "im", at + 61).is_none());
+                    return;
+                }
+                verified(&db);
+                if phase == "switch_before_send" {
+                    connected(&db, at);
+                    grant();
+                }
+                assert!(!db
+                    .enqueue_assistant_im_request_completion(&request.id, at)
+                    .unwrap());
+                let notice = claim_notice(&db, "im", at + 61);
+                if phase == "switch_before_send" {
+                    assert!(notice.is_none(), "old work must never follow a new pairing");
+                } else {
+                    let notice = notice.expect("granted IM work has a completion notice");
+                    assert!(db
+                        .assistant_attention_im_send_current(&notice.id, at + 61)
+                        .unwrap());
+                    let lease = db.assistant_im_runtime_snapshot().unwrap().unwrap();
+                    let receipt = db
+                        .record_assistant_direct_receipt(&lease, "native-ack", at + 61)
+                        .unwrap();
+                    db.finish_assistant_attention_im(&notice.id, Some(receipt), at + 61)
+                        .unwrap();
+                    assert!(claim_notice(&db, "im", at + 122).is_none());
+                    if platform == ImPlatform::Qqbot {
+                        // A continuation quotes the outgoing notice. Its immediate
+                        // reply must reference the new C2C message, not that notice
+                        // or the original work request.
+                        let time = at + 123;
+                        let continuation = || DirectInput {
+                            peer: lease.peer.clone().unwrap(),
+                            message_id: "continue-c2c".into(),
+                            parent_id: Some("native-ack".into()),
+                            sent_at: time,
+                            text: "Continue this work".into(),
+                        };
+                        assert_eq!(
+                            db.receive_assistant_direct_update(&lease, continuation(), time)
+                                .unwrap(),
+                            IngressOutcome::Queued
+                        );
+                        assert_eq!(
+                            db.receive_assistant_direct_update(&lease, continuation(), time)
+                                .unwrap(),
+                            IngressOutcome::Duplicate
+                        );
+                        let pending = db.assistant_im_pending_commands().unwrap();
+                        assert_eq!(pending.len(), 1);
+                        let command = &pending[0].request_id;
+                        let next = db.prepare_assistant_im_context(command, time).unwrap();
+                        assert_eq!(next.text, "Continue this work");
+                        assert_eq!(next.targets.len(), 1);
+                        let reply = db
+                            .enqueue_assistant_im_dialog_reply(command, "Continuing", time)
+                            .unwrap();
+                        let delivery = db.prepare_assistant_im_delivery(time).unwrap().unwrap();
+                        assert_eq!(delivery.id, reply);
+                        assert_eq!(
+                            db.assistant_qq_reply_id(
+                                &lease,
+                                QqReplySource::Dialog(reply.clone()),
+                                time
+                            )
+                            .unwrap()
+                            .as_deref(),
+                            Some("continue-c2c")
+                        );
+                        assert!(db
+                            .assistant_qq_reply_id(
+                                &lease,
+                                QqReplySource::Dialog(reply.clone()),
+                                time + 3600
+                            )
+                            .unwrap()
+                            .is_none());
+                    }
+                }
+            });
+        }
+    }
 }
 
 #[test]
@@ -834,21 +1100,85 @@ fn blank_oversize_or_over_capacity_source_replies_are_consumed_without_model_wor
     }
 }
 
+fn two_source_notice(
+    db: &Arc<SessionDB>,
+    root: &std::path::Path,
+    lease: &PollLease,
+) -> (AssistantSource, claims::Claimed) {
+    let first = source_finding(db.clone(), root);
+    consent(db, &first, true, lease, now());
+    db.request_assistant_source_review(&first.id, &uuid::Uuid::new_v4().to_string(), now())
+        .unwrap();
+    let pending = claim(db);
+    let execution = admit(db, &pending);
+    let mut alternate = finding(&first);
+    alternate.topic_key = "separate-topic".into();
+    alternate.fact = "Another independent observation".into();
+    db.report_assistant_research(&execution, vec![alternate])
+        .unwrap();
+    db.conn
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE chat_stream_runs SET status='committed' WHERE run_id=?1",
+            [&execution],
+        )
+        .unwrap();
+    db.settle_assistant_research(now()).unwrap();
+    let notice = claim_notice(db, "im", now() + 61).unwrap();
+    assert!(notice.body.contains("2."));
+    (first, notice)
+}
+
 #[test]
-fn multiple_sent_items_require_an_explicit_index_and_research_uses_only_that_snapshot() {
+fn personal_assistant_im_qq_clarification_and_answer_reference_separate_inbound_messages() {
+    use crate::personal_assistant_im::{DirectInput, ImPlatform};
     isolated(|db, root| {
         configure(&db, super::super::policy::AssistantNoticeRoute::Im);
-        let lease = connected(&db, now());
-        let first = source_finding(db.clone(), root);
-        consent(&db, &first, true, &lease, now());
-        db.request_assistant_source_review(&first.id, &uuid::Uuid::new_v4().to_string(), now())
-            .unwrap();
+        let lease = connected_direct(&db, ImPlatform::Qqbot, "123456", now());
+        let (source, notice) = two_source_notice(&db, root, &lease);
+        let reply_id = |notice: &claims::Claimed| {
+            db.assistant_qq_reply_id(&lease, QqReplySource::Attention(notice.id.clone()), now())
+                .unwrap()
+        };
+        let finish = |notice: &claims::Claimed, native: &str| {
+            let handle = db
+                .record_assistant_direct_receipt(&lease, native, now())
+                .unwrap();
+            db.finish_assistant_attention_im(&notice.id, Some(handle), now())
+                .unwrap();
+        };
+        let reply = |message: &str, parent: &str, text: &str| {
+            let update = DirectInput {
+                peer: lease.peer.clone().unwrap(),
+                message_id: message.into(),
+                parent_id: Some(parent.into()),
+                sent_at: now(),
+                text: text.into(),
+            };
+            assert_eq!(
+                db.receive_assistant_direct_update(&lease, update, now())
+                    .unwrap(),
+                IngressOutcome::Queued
+            );
+        };
+        // The original proactive batch cannot borrow the activation or any
+        // other recent C2C message. A clarification is a direct response.
+        assert!(reply_id(&notice).is_none());
+        finish(&notice, "summary");
+        reply("ask", "summary", "Tell me more");
+        let clarification = claim_notice(&db, "im", now()).unwrap();
+        assert!(clarification.body.contains("编号"));
+        assert_eq!(reply_id(&clarification).as_deref(), Some("ask"));
+        finish(&clarification, "number-prompt");
+        assert!(reply_id(&clarification).is_none());
+
+        reply("selected", "number-prompt", "2: Prepare another option");
         let pending = claim(&db);
         let execution = admit(&db, &pending);
-        let mut alternate = finding(&first);
-        alternate.topic_key = "separate-topic".into();
-        alternate.fact = "Another independent observation".into();
-        db.report_assistant_research(&execution, vec![alternate])
+        let mut answer = finding(&source);
+        answer.topic_key = "follow-up-option".into();
+        db.report_assistant_research(&execution, vec![answer])
             .unwrap();
         db.conn
             .lock()
@@ -859,8 +1189,37 @@ fn multiple_sent_items_require_an_explicit_index_and_research_uses_only_that_sna
             )
             .unwrap();
         db.settle_assistant_research(now()).unwrap();
-        let notice = claim_notice(&db, "im", now() + 61).unwrap();
-        assert!(notice.body.contains("2."));
+        let result = claim_notice(&db, "im", now()).unwrap();
+        assert_eq!(reply_id(&result).as_deref(), Some("selected"));
+        assert!(db
+            .assistant_qq_reply_id(
+                &lease,
+                QqReplySource::Attention(result.id.clone()),
+                now() + 3600
+            )
+            .unwrap()
+            .is_none());
+        finish(&result, "answer");
+        assert_eq!(
+            db.read_conn()
+                .unwrap()
+                .query_row(
+                    "SELECT count(*) FROM assistant_im_notification_attempts",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            1
+        );
+    });
+}
+
+#[test]
+fn multiple_sent_items_require_an_explicit_index_and_research_uses_only_that_snapshot() {
+    isolated(|db, root| {
+        configure(&db, super::super::policy::AssistantNoticeRoute::Im);
+        let lease = connected(&db, now());
+        let (_, notice) = two_source_notice(&db, root, &lease);
         db.finish_assistant_attention_im(&notice.id, Some(100), now() + 61)
             .unwrap();
         let event = |id, text: &str| TelegramInput {

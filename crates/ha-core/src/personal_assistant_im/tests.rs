@@ -5,6 +5,9 @@ use std::path::PathBuf;
 const NOW: i64 = 1_800_000_000;
 const OWNER: i64 = 42;
 
+#[path = "direct_tests.rs"]
+mod direct_tests;
+
 fn database() -> (tempfile::TempDir, PathBuf, SessionDB) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("sessions.db");

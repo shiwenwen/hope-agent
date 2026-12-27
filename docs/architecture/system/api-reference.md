@@ -1957,12 +1957,13 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 
 ### 个人助手专属 IM
 
-以下命令共用独立的 Telegram 连接、配对和授权台账。HTTP 必须提供已配置的主人 Bearer 或同源登录 Cookie；匿名服务以及事件、资源等范围票据均不能管理该入口。请求中的凭据不进入响应或日志。
+以下命令共用独立的个人助手 IM 连接、配对和授权台账。HTTP 必须提供已配置的主人 Bearer 或同源登录 Cookie。匿名服务以及事件、资源等范围票据均不能管理该入口。请求中的凭据不进入响应或日志。
 
 | Tauri 命令 | HTTP 端点 | 作用 |
 | --- | --- | --- |
 | `personal_assistant_im_status` | `GET /api/personal-assistant/im/status` | 连接、逐会话授权及投递回执，不含凭据 |
-| `personal_assistant_im_configure` | `POST /api/personal-assistant/im/connection` | `{token}`；核验并认领专属 Bot 身份 |
+| `personal_assistant_im_configure` | `POST /api/personal-assistant/im/connection` | Telegram 兼容 `{token}`。飞书与 QQ 传 `{platform:"feishu" 或 "qqbot",appId,token}`，其中 `token` 为对应的应用密钥。微信传 `{platform:"wechat",loginId}`。成功替换连接后须重新配对并授权 |
+| `personal_assistant_im_wechat_login` | `POST /api/personal-assistant/im/wechat/login` | 传 `{}` 开始，传 `{loginId}` 查询。返回 `{loginId,qrUrl,state,subject}`，状态依次为 `waiting`、可选的 `scanned`、`ready`。仅开始时返回供本地生成二维码的内容，密钥留在后端。最后显式调用配置命令保存 |
 | `personal_assistant_im_remove_connection` | `DELETE /api/personal-assistant/im/connection` | 撤销连接、授权及待处理内容，清理凭据 |
 | `personal_assistant_im_begin_pairing` | `POST /api/personal-assistant/im/pairing/code` | 取得一次性配对码及有效期 |
 | `personal_assistant_im_confirm_pairing` | `POST /api/personal-assistant/im/pairing/confirm` | `{generation,userId,chatId}`；主人确认候选私聊并排队启用消息，由 Primary 发送 |
@@ -1970,6 +1971,8 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | `personal_assistant_im_set_grant` | `POST /api/personal-assistant/im/grants` | `{input}`；按会话设置查状态、派工、停止、通知及到期时间 |
 | `personal_assistant_im_revoke_grant` | `DELETE /api/personal-assistant/im/grants/{sessionId}` | 撤销一个会话的全部 IM 权限 |
 | `personal_assistant_im_set_notifications_paused` | `POST /api/personal-assistant/im/notifications` | `{paused}`；暂停或恢复主动通知 |
+
+连接中的 `platform` 为 `telegram`、`feishu`、`wechat` 或 `qqbot`。非 Telegram 连接的 `botUsername` 是应用或机器人原生 ID，`peer` 为 `null` 或真实身份 `{user,chat,tenant}`。界面展示这些字符串，确认时原样回传数值 `userId`、`chatId` 及 `generation`。非 Telegram 的内部整数不作平台回执展示，`messageId` 返回 `null`。
 
 状态响应的 `notificationPolicy` 返回 `{timezone, quietStartHour:22, quietEndHour:8, dailyLimit:2}`；`timezone` 为主人资料中的有效 IANA 时区，缺失时为 `null`。待发回执的 `deferredReason` 为 `null`、`timezone_required`、`quiet_hours` 或 `daily_limit`。这些是只读策略与状态，不提供模型可写的配置入口。
 

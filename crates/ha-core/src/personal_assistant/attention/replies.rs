@@ -211,6 +211,7 @@ fn selection(text: &str, count: i64) -> Option<(i64, &str)> {
 pub(crate) fn consume_reply(
     conn: &Connection,
     state: &ImConnection,
+    request_id: &str,
     update: i64,
     user: i64,
     chat: i64,
@@ -249,9 +250,9 @@ pub(crate) fn consume_reply(
                 // to the original batch. Never reinterpret it as a new chat.
                 let original:Option<i64>=conn.query_row("SELECT d.message_id FROM assistant_attention_inbounds inbound JOIN assistant_attention_deliveries d ON d.id=inbound.delivery_id WHERE inbound.id=?1 AND inbound.state='selection_required' AND inbound.expires_at>?2 AND d.state='accepted'",params![item.candidate.subject,now],|row|row.get(0)).optional()?.flatten();
                 return match original {
-                    Some(parent) => {
-                        consume_reply(conn, state, update, user, chat, parent, text, now)
-                    }
+                    Some(parent) => consume_reply(
+                        conn, state, request_id, update, user, chat, parent, text, now,
+                    ),
                     None => Ok(Some(IngressOutcome::Ignored)),
                 };
             }
@@ -288,7 +289,10 @@ pub(crate) fn consume_reply(
     if selected.is_some() {
         conn.execute("UPDATE assistant_attention_inbounds SET state='selection_resolved' WHERE connection_id=?1 AND generation=?2 AND delivery_id=?3 AND state='selection_required'",params![state.view.connection_id,state.view.generation,delivery])?;
     }
-    let id = uuid::Uuid::new_v4().to_string();
+    // Reuse the host-generated ingress ID even after a numbered selection.
+    // A private continuation's immediate reply must use its own incoming
+    // message as the passive reply anchor, never the earlier notification.
+    let id = request_id;
     conn.execute("INSERT INTO assistant_attention_inbounds(id,connection_id,generation,cursor_epoch,update_id,user_id,chat_id,delivery_id,ordinal,created_at,expires_at,home_session_id,global_stop_epoch,home_stop_epoch,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",params![id,state.view.connection_id,state.view.generation,state.cursor_epoch,update,user,chat,delivery,ordinal,now,expires.min(now+86_400),item.candidate.home,item.candidate.global_epoch,item.candidate.home_epoch,if selected.is_some(){"active"}else{"selection_required"}])?;
     let Some((_, question)) = selected else {
         conn.execute("INSERT INTO assistant_attention_candidates(logical_key,kind,subject_id,subject_revision,home_session_id,global_stop_epoch,home_stop_epoch,created_at,ready_at,expires_at,im_reply_id) VALUES(?1,'reply_status',?2,1,?3,?4,?5,?6,?6,?7,?2)",params![format!("reply:{id}:selection"),id,item.candidate.home,item.candidate.global_epoch,item.candidate.home_epoch,now,expires])?;
