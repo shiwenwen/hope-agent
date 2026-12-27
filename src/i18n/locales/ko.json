@@ -440,6 +440,16 @@
       "frameAlt": "브라우저 화면"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "백그라운드 · 이 창만",
+        "stop": "작업 중지",
+        "expand": "창 미리보기 확대",
+        "unavailable": "미리보기를 사용할 수 없습니다. 화면 기록 권한과 창 상태를 확인하세요.",
+        "paused": "미리보기가 일시 정지되었습니다. 창을 다시 검사하면 재개됩니다.",
+        "expired": "미리보기가 만료되었습니다. 창을 다시 검사하면 갱신됩니다.",
+        "waiting": "창 화면을 기다리는 중입니다. 디스플레이를 직접 캡처할 수도 있습니다.",
+        "submitted": "전달됨"
+      },
       "floatWindow": "플로팅 창",
       "dockPanel": "패널로 되돌리기",
       "resizeWindow": "창 크기 조절",

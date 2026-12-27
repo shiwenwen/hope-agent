@@ -440,6 +440,16 @@
       "frameAlt": "Fotograma del navegador"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "En segundo plano · Solo esta ventana",
+        "stop": "Detener tarea",
+        "expand": "Ampliar vista previa",
+        "unavailable": "Vista previa no disponible. Revisa el permiso de grabación de pantalla y el estado de la ventana.",
+        "paused": "Vista previa en pausa. Vuelve a inspeccionar la ventana para reanudarla.",
+        "expired": "La vista previa ha caducado. Vuelve a inspeccionar la ventana para actualizarla.",
+        "waiting": "Esperando una ventana. También puedes capturar la pantalla manualmente.",
+        "submitted": "Enviado"
+      },
       "floatWindow": "Ventana flotante",
       "dockPanel": "Anclar al panel",
       "resizeWindow": "Cambiar tamaño de la ventana",

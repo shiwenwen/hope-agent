@@ -716,6 +716,7 @@ pub fn run() {
             tauri_wrappers::mac_control_snapshot,
             tauri_wrappers::mac_control_elements,
             tauri_wrappers::mac_control_capture_frame,
+            tauri_wrappers::mac_control_preview_window,
             tauri_wrappers::mac_control_list_displays,
             tauri_wrappers::tool_recent_actions,
             // Session management

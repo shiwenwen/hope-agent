@@ -5,11 +5,14 @@ import type { FloatablePanel } from "@/hooks/useFloatingPanels"
 import { useBrowserFrame } from "@/hooks/useBrowserFrame"
 import { useMacControlFrame } from "@/hooks/useMacControlFrame"
 import { BrowserPanelContent } from "../BrowserPanelContent"
+import type { ChatStopControl } from "../SideChatPanel"
 import { MacControlPanelContent } from "../MacControlPanelContent"
 import { FloatingPanelWindow } from "./FloatingPanelWindow"
 import { usePortalScope } from "@/components/ui/portal-scope-context"
 
 interface FloatingPanelLayerProps {
+  macStopControl?: ChatStopControl | null
+  visible?: boolean
   floatingPanels: FloatablePanel[]
   zIndexOf: (panel: FloatablePanel) => number
   onDock: (panel: FloatablePanel) => void
@@ -50,6 +53,8 @@ function FloatingBrowserWindow({
 }
 
 function FloatingMacControlWindow({
+  stopControl,
+  visible,
   zIndex,
   onDock,
   onClose,
@@ -61,6 +66,8 @@ function FloatingMacControlWindow({
   onClose: () => void
   onFocus: () => void
   sessionId?: string | null
+  stopControl?: ChatStopControl | null
+  visible?: boolean
 }) {
   const { t } = useTranslation()
   const { frame } = useMacControlFrame({ sessionId, pollKey: "floating-title", pollActive: false })
@@ -68,19 +75,27 @@ function FloatingMacControlWindow({
     <FloatingPanelWindow
       storageKey="hope.floatingPanel.macControl.rect"
       icon={<Monitor className="h-3.5 w-3.5 text-muted-foreground" />}
-      title={frame?.frontmostApp?.name || t("settings.macControl.title")}
+      title={frame?.windowTitle || frame?.frontmostApp?.name || t("settings.macControl.title")}
       zIndex={zIndex}
       onDock={onDock}
       onClose={onClose}
       onFocus={onFocus}
     >
-      <MacControlPanelContent variant="floating" sessionId={sessionId} onClose={onClose} />
+      <MacControlPanelContent
+        variant="floating"
+        sessionId={sessionId}
+        onClose={onClose}
+        stopControl={stopControl}
+        active={visible}
+      />
     </FloatingPanelWindow>
   )
 }
 
 /** Portal layer hosting the floating control-panel windows. */
 export function FloatingPanelLayer({
+  macStopControl,
+  visible,
   floatingPanels,
   zIndexOf,
   onDock,
@@ -103,6 +118,8 @@ export function FloatingPanelLayer({
       )}
       {floatingPanels.includes("mac-control") && (
         <FloatingMacControlWindow
+          stopControl={macStopControl}
+          visible={visible}
           zIndex={zIndexOf("mac-control")}
           onDock={() => onDock("mac-control")}
           onClose={() => onClose("mac-control")}

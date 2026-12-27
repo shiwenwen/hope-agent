@@ -147,7 +147,14 @@ mod imp {
             &self,
             call: ha_mac::background::Call,
         ) -> Result<ha_mac::background::Outcome, String> {
-            background::execute(call).await
+            background::worker()?.execute(call).await
+        }
+
+        async fn background_preview(
+            &self,
+            key: ha_mac::background::PreviewKey,
+        ) -> Result<MacControlFramePayload, String> {
+            background::worker()?.preview(key).await
         }
 
         async fn menu(
@@ -441,13 +448,6 @@ mod imp {
         window_id: Option<String>,
     }
 
-    struct WebAreaCandidate {
-        element: CfOwned,
-        area: f64,
-        focused: bool,
-        has_text_input: bool,
-    }
-
     struct CapturedDesktopFrame {
         jpeg: Vec<u8>,
         width_px: u32,
@@ -487,7 +487,7 @@ mod imp {
         }
 
         populate_ax_snapshot_tree(app_ref, &request, &mut snapshot);
-        maybe_focus_web_area_and_repopulate(app_ref, &request, &mut snapshot);
+        // Observation is passive. Never focus a WebArea to expand its AX tree.
         if snapshot.truncated {
             snapshot.warnings.push(
                 "AX snapshot was truncated; increase maxElements/maxDepth for more context."
@@ -549,120 +549,6 @@ mod imp {
 
         snapshot.elements = state.elements;
         snapshot.truncated = state.truncated;
-    }
-
-    fn maybe_focus_web_area_and_repopulate(
-        app_ref: AXUIElementRef,
-        request: &MacControlSnapshotRequest,
-        snapshot: &mut MacControlSnapshot,
-    ) {
-        if !snapshot.elements.iter().any(element_role_is_web_area) {
-            return;
-        }
-        if snapshot.elements.iter().any(focused_text_input_element) {
-            return;
-        }
-        let Some(candidate) = dominant_web_area(app_ref, request.max_depth) else {
-            return;
-        };
-        if candidate.focused || candidate.has_text_input {
-            return;
-        }
-        match set_ax_bool(
-            candidate.element.as_ptr() as AXUIElementRef,
-            "AXFocused",
-            true,
-        ) {
-            Ok(()) => {
-                thread::sleep(Duration::from_millis(80));
-                populate_ax_snapshot_tree(app_ref, request, snapshot);
-                snapshot.warnings.push(
-                    "Focused dominant AXWebArea and re-traversed Accessibility tree because web content did not expose text inputs."
-                        .to_string(),
-                );
-            }
-            Err(error) => snapshot.warnings.push(format!(
-                "AXWebArea focus fallback was skipped because focusing failed: {error}"
-            )),
-        }
-    }
-
-    fn dominant_web_area(app_ref: AXUIElementRef, max_depth: usize) -> Option<WebAreaCandidate> {
-        let mut best = None;
-        let search_depth = max_depth.max(8);
-        if let Some(windows) = copy_attribute(app_ref, "AXWindows") {
-            for window_ref in cf_array_values(windows.as_ptr()) {
-                collect_dominant_web_area(window_ref as AXUIElementRef, 0, search_depth, &mut best);
-            }
-        }
-        if best.is_none() {
-            collect_dominant_web_area(app_ref, 0, search_depth, &mut best);
-        }
-        best
-    }
-
-    fn collect_dominant_web_area(
-        element: AXUIElementRef,
-        depth: usize,
-        max_depth: usize,
-        best: &mut Option<WebAreaCandidate>,
-    ) {
-        let summary = element_summary(element, None, 0);
-        if element_role_is_web_area(&summary) {
-            let area = summary
-                .bounds_points
-                .map(|bounds| bounds.width.max(0.0) * bounds.height.max(0.0))
-                .unwrap_or(0.0);
-            let score = area + if summary.focused { 1_000_000.0 } else { 0.0 };
-            let best_score = best
-                .as_ref()
-                .map(|candidate| candidate.area + if candidate.focused { 1_000_000.0 } else { 0.0 })
-                .unwrap_or(-1.0);
-            if score > best_score {
-                if let Some(retained) = CfOwned::new(unsafe { CFRetain(element as CFTypeRef) }) {
-                    *best = Some(WebAreaCandidate {
-                        element: retained,
-                        area,
-                        focused: summary.focused,
-                        has_text_input: web_area_has_text_input(
-                            element,
-                            0,
-                            max_depth.saturating_sub(depth),
-                        ),
-                    });
-                }
-            }
-        }
-        if depth >= max_depth {
-            return;
-        }
-        let Some(children) = copy_attribute(element, "AXChildren")
-            .or_else(|| copy_attribute(element, "AXVisibleChildren"))
-        else {
-            return;
-        };
-        for child_ref in cf_array_values(children.as_ptr()) {
-            collect_dominant_web_area(child_ref as AXUIElementRef, depth + 1, max_depth, best);
-        }
-    }
-
-    fn web_area_has_text_input(element: AXUIElementRef, depth: usize, max_depth: usize) -> bool {
-        if depth > 0 && is_text_input_element(&element_summary(element, None, 0)) {
-            return true;
-        }
-        if depth >= max_depth {
-            return false;
-        }
-        let Some(children) = copy_attribute(element, "AXChildren")
-            .or_else(|| copy_attribute(element, "AXVisibleChildren"))
-        else {
-            return false;
-        };
-        cf_array_values(children.as_ptr())
-            .into_iter()
-            .any(|child_ref| {
-                web_area_has_text_input(child_ref as AXUIElementRef, depth + 1, max_depth)
-            })
     }
 
     fn handle_apps(request: MacControlAppsRequest) -> Result<MacControlAppsResult, String> {
@@ -6362,17 +6248,6 @@ mod imp {
             || role.contains("combobox")
     }
 
-    fn element_role_is_web_area(element: &MacControlElementSummary) -> bool {
-        element
-            .role
-            .as_deref()
-            .is_some_and(|role| role.eq_ignore_ascii_case("AXWebArea"))
-    }
-
-    fn focused_text_input_element(element: &MacControlElementSummary) -> bool {
-        element.focused && is_text_input_element(element)
-    }
-
     fn resolve_element_by_summary(
         expected: &MacControlElementSummary,
         max_elements: usize,
@@ -8242,6 +8117,7 @@ mod imp {
         let jpeg_base64 =
             base64::engine::general_purpose::STANDARD.encode(captured.jpeg.as_slice());
         MacControlFramePayload {
+            background_state: None,
             session_id: None,
             snapshot_id: snapshot_id.to_string(),
             media_id: screenshot.map(|item| item.media_id.clone()),

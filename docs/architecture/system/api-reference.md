@@ -922,8 +922,9 @@ turn），调用方必须据此自行收敛本地活动状态，不得继续空�
 | `mac_control_permissions` | `GET /api/mac-control/permissions` | ✅ |
 | `mac_control_snapshot` | `POST /api/mac-control/snapshot` | ✅ |
 | `mac_control_capture_frame` | `POST /api/mac-control/capture-frame`（可带 `{ displayId? }` 指定捕获显示器） | ✅ |
+| `mac_control_preview_window` | `POST /api/mac-control/preview-window`（仅桌面 IPC 用 `{ sessionId, previewId }` 刷新已绑定的后台窗口，HTTP 恒返回 `null`） | ✅ |
 | `mac_control_list_displays` | `GET /api/mac-control/displays`（面板快捷条显示器下拉；server 模式返回空 + error） | ✅ |
-| `tool_recent_actions` | `GET /api/tool-actions?source=&sessionId=&limit=`（浏览器 / mac control 面板执行历史，读内存 ring buffer） | ✅ |
+| `tool_recent_actions` | `GET /api/tool-actions?source=&sessionId=&limit=`（浏览器 / mac control 面板执行历史，读内存环形缓冲区。后台窗口缩略图仅在桌面指定所属会话时可见） | ✅ |
 
 这些是前端 Transport 层的桌面状态 / 权限 / 画面镜像入口；聊天里的 builtin tool 统一叫 `mac_control`，其 `wait/apps/windows/background/act/menu/dialog` 等动作在 ha-core 工具执行层分发，不按每个 op 增加 Tauri / HTTP command。HTTP/server 模式保持同形状响应，但本机桌面控制返回 `supported=false`。
 

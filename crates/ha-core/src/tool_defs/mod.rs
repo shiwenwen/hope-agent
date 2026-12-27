@@ -48,7 +48,10 @@ pub use extra_tools::{
 // crate 内可见即可——迁移前 `ha_core::tools::get_design_tool` 就不解析
 // （`definitions` 是私有模块），门面 glob 不得顺手把它放开。
 pub(crate) use extra_tools::get_design_tool;
-pub use mac_control::{normalize_perform_ax_action, MacControlFocusAnchor};
+pub use mac_control::{
+    mac_explicit_approval, mac_requires_foreground, normalize_perform_ax_action,
+    MacControlFocusAnchor,
+};
 pub use metadata::{
     ToolApprovalHint, ToolEffect, ToolInputMetadata, ToolInterruptBehavior, ToolMetadata,
     ToolPathExtractorMetadata, ToolPermissionMetadata, ToolPermissionSubject, ToolRenderMetadata,

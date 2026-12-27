@@ -50,9 +50,13 @@ flowchart TD
     Plan -- "未激活" --> Internal{"Internal<br/>工具？"}
 
     Internal -- Yes --> Allow["Allow"]
-    Internal -- No --> Yolo{"Global / Session<br/>YOLO？"}
+    Internal -- No --> MacPress{"前台操作或后台按压？"}
+    MacPress -- Yes --> Ask
+    MacPress -- No --> Yolo{"Global / Session<br/>YOLO？"}
 
-    Yolo -- Yes --> AllowWarn["Allow<br/>(strict 项只记审计日志)"]
+    Yolo -- Yes --> Raw{"raw CDP？"}
+    Raw -- Yes --> Ask
+    Raw -- No --> AllowWarn["Allow<br/>(其余风险项记审计日志)"]
     Yolo -- No --> Strict{"保护路径 / 危险命令 /<br/>高危 mac / raw CDP /<br/>外部连接器写？"}
 
     Strict -- 命中 --> Ask["Ask (strict)"]
@@ -102,13 +106,13 @@ flowchart LR
 |------|------|--------|
 | **Default** | 硬编码"编辑类必审" + Agent 自定义审批清单叠加 | 大多数用户（傻瓜默认） |
 | **Smart** | 模型自报 `_confidence:"high"` 跳过 / 独立 judge 模型裁决 / 两者并联 | 进阶用户：信任 LLM 在熟悉项目内的判断 |
-| **Yolo** | 本会话全放行（raw CDP 仍逐次弹，Plan Mode 仍能拦） | 一次性脚本会话、极信任场景 |
+| **Yolo** | 普通动作免审批。raw CDP、macOS 前台操作和后台按压仍逐次审批，Plan Mode 仍可拦截 | 一次性脚本会话、极信任场景 |
 
 切换入口是聊天标题栏的 `PermissionModeSwitcher` 下拉。会话首次创建时，初始值按 `AgentConfig.capabilities.default_session_permission_mode → AppConfig 默认 → Default` 解析。字符串取值 `default | smart | yolo`，未知值一律回落 `Default`（`SessionMode::parse_or_default`）。
 
 ### Global YOLO（进程级）
 
-`AppConfig.permission.global_yolo` 与 CLI flag `--dangerously-skip-all-approvals` 是 OR 关系。开启时**所有会话**都视作 YOLO。Plan Mode 仍可拦截，raw CDP 仍逐次审批。命中保护路径 / 危险命令 / macOS 控制 / 外部连接器写动作时，落 `app_warn!` 审计日志但不弹窗——语义上，用户既然开了全局 YOLO，就是接受了全部风险。唯一例外是 raw CDP：strict 属于任意模式（含全局 YOLO），照常逐次弹窗。
+`AppConfig.permission.global_yolo` 与 CLI 标记 `--dangerously-skip-all-approvals` 取逻辑或。开启后所有会话按 YOLO 处理。Plan Mode 仍可拦截。raw CDP、macOS 前台操作和后台按压仍逐次审批。其余保护路径、危险命令、外部连接器写入及普通 macOS 动作等风险命中记入审计日志。
 
 ### Plan Mode（正交工作模式）
 
@@ -143,7 +147,7 @@ Plan Mode 不是第四种权限模式，而是一种**工作模式**：它限制
 ```mermaid
 flowchart TD
     A["1 Plan Mode"] --> B["2 Internal 工具 → Allow"]
-    B --> C["3 YOLO → Allow (strict 只审计)"]
+    B --> C["3 YOLO → Allow，raw CDP 和 macOS 逐次审批除外"]
     C --> D["4 保护路径 → Ask(strict)"]
     D --> E["5 危险命令 → Ask(strict)"]
     E --> F["6 高危 macOS 控制 → Ask(strict)"]
@@ -160,11 +164,11 @@ flowchart TD
 |---|----|----------|------------|
 | 1 | **Plan Mode** | 不在白名单→`Deny`；在白名单→继续过下方各门（**跳过** YOLO / AllowAlways / mode preset） | 无（最高） |
 | 2 | **Internal 工具** | `ToolDefinition.internal=true` → `Allow` | 仅 Plan |
-| 3 | **YOLO**（global 或 session） | `Allow`；strict 项只打 `app_warn!` 审计、不改决策 | 仅 Plan |
+| 3 | **YOLO**（全局或会话） | 除 raw CDP、macOS 前台操作和后台按压仍逐次审批外，`Allow` 并记录风险命中 | Plan |
 | 4 | **保护路径** | `Ask`（strict，禁 AllowAlways） | YOLO / Plan |
 | 5 | **危险命令** | `Ask`（strict） | YOLO / Plan |
-| 6 | **高危 macOS 控制** | `Ask`（strict）——仅"危险"动作在此层 | YOLO / Plan |
-| 7 | **raw CDP** | `Ask`（strict） | YOLO / Plan |
+| 6 | **高危 macOS 控制** | 前台操作和后台按压在 YOLO 判断前已要求逐次审批 | Plan |
+| 7 | **raw CDP** | `Ask`（strict） | Plan |
 | 8 | **外部连接器写动作** | `Ask`（strict） | YOLO / Plan |
 | 9 | **AllowAlways 累积规则** | 命中作用域规则 → `Allow` | 见下 |
 | 10 | **普通 / 隐私 macOS 控制** | `Ask`（可 AllowAlways） | AllowAlways 可放行 |
@@ -172,7 +176,7 @@ flowchart TD
 | 12 | **Session 模式 preset** | Default / Smart 各自展开（见下） | — |
 | 13 | **兜底** | `Allow` | — |
 
-**注意第 6 层与第 10 层的拆分**：macOS 控制动作被检查两次。**危险**动作（如 `apps.quit`、`windows.close`）在 AllowAlways 累加器**之前**（第 6 层，strict，永不常驻放行）；**普通 / 隐私**动作（如 `act.perform_action`、剪贴板读写）在 AllowAlways **之后**（第 10 层，可被常驻规则放行）。同理，raw CDP 与外部连接器写动作被刻意放在 AllowAlways 之前，正是为了让每个非 YOLO 姿态都对它们弹一次新的审批，绝不让一条 AllowAlways 常驻授权把 DevTools 全权或外部系统写权限永久放开。
+macOS 控制在常驻授权规则前检查逐次审批动作，在常驻授权后检查普通或隐私动作。前台操作和后台按压在 YOLO 判断前也会拦截。`background.set_value`、`background.scroll` 和 `clipboard.get` 才可按普通审批策略放行。
 
 **Default 模式展开**：软审批层（`cron delete` → 编辑类工具 / exec 编辑命令 → 浏览器控制）命中 → `Ask`；再叠 Agent 自定义审批清单（开启且工具在列 → `AskReason::AgentCustomList`）。
 
@@ -436,7 +440,7 @@ verdict 映射：`allow → Allow`；`ask → Ask{SmartJudge}`；`deny → Deny`
 | **macOS 控制** | `mac_control` | `action/op/path` 纯参数分类 | 普通/隐私/高危动作 | 普通/隐私可；高危置灰 |
 | **外部连接器写** | 内置 `feishu_*` 写工具 + 保守 MCP mutating 工具名 | `tool_name` + 连接器/动作关键词 | 非 YOLO 强制（strict） | ❌ 置灰 |
 
-`mac_control` 的只读动作（`status` / `permissions` / `snapshot` / `visual.*` / `elements.find` / `apps.list` / `windows.list` / `background.inspect` / `menu.list` / `dialog.inspect` 等）直接放行。普通突变与隐私敏感动作（`background.set_value`、`act.perform_action`、剪贴板读写、安全 `dock.select_menu` 等）弹审批；高危突变（`apps.quit`、`windows.close`、`dialog.accept`、危险菜单/dialog 词、`act.perform_action AXConfirm` 等）禁 AllowAlways。
+`mac_control` 的只读动作包括 `background.inspect` 和 `background.menu_list`。`background.scroll`、`background.set_value` 和 `clipboard.get` 走普通审批。后台点击及菜单命令可触发应用副作用，无论标签如何，均须逐次审批。前台操作须先有 `foreground=true`，并在每次执行前通过严格审批。参数归一化早于审批，模型、自定义常驻授权、自动批准、YOLO、Smart 和超时均不能代替确认。
 
 外部连接器写动作由 `permission::engine::classify_external_connector_action` 识别：内置 Feishu / Lark 写工具走精确匹配；MCP / plugin 工具走保守启发——必须**同时**命中连接器名（Gmail、Calendar、Drive、Sheets、Slack、Notion、Jira、GitHub、Linear、Airtable、Salesforce、HubSpot、Feishu/Lark 等）**和** mutating 动词（send/create/update/delete/share/upload/submit/cancel/merge 等）。读类工具（search/list/get）不命中。
 
@@ -580,7 +584,7 @@ flowchart TD
 
 不存在"全局 per-tool 默认开关"。Default 模式实际审批集 = **硬编码必审 ∪ Agent 自定义勾选**。
 
-**硬编码必审**（不可关闭；除 raw CDP 外 YOLO 可 override）：`write`/`edit`/`apply_patch`、`exec` 命中编辑命令、`browser.control.evaluate/download_cancel`、`browser` 真实 Chrome 状态访问（`tabs.open_user_tabs/claim/select`、`observe.downloads`）、`mac_control` 普通/隐私/高危动作。连 YOLO 都覆盖不了的只有两类：Plan Mode（保护路径 + 危险命令 + 高危 mac + 外部连接器写动作强制弹），以及 **raw CDP——strict 属于任意模式，含 YOLO**（见 [browser.md](../core/browser.md)）。
+**硬编码审批**覆盖 `write`、`edit`、`apply_patch`、命中编辑命令的 `exec`、浏览器执行和下载控制、真实 Chrome 状态访问及 macOS 操作。YOLO 仍受 Plan Mode 限制，并保留 [raw CDP](../core/browser.md) 及 [macOS 前台操作和后台按压](../core/macos-control.md#审批与风险分类)的逐次审批。
 
 **自定义勾选可加**（`ApprovalTab` 内 `enable_custom_tool_approval` 开启后展示，共 **18 个内置项**）：
 

@@ -440,6 +440,16 @@
       "frameAlt": "Quadro do navegador"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Em segundo plano · Só esta janela",
+        "stop": "Parar tarefa",
+        "expand": "Ampliar prévia da janela",
+        "unavailable": "Prévia indisponível. Confira a permissão de gravação de tela e o estado da janela.",
+        "paused": "Prévia pausada. Inspecione a janela de novo para continuar.",
+        "expired": "A prévia expirou. Inspecione a janela de novo para atualizá-la.",
+        "waiting": "Aguardando uma janela. Você também pode capturar a tela manualmente.",
+        "submitted": "Enviado"
+      },
       "floatWindow": "Janela flutuante",
       "dockPanel": "Encaixar no painel",
       "resizeWindow": "Redimensionar janela",

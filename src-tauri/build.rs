@@ -55,6 +55,16 @@ fn main() {
     {
         println!("cargo:rustc-link-lib=framework=ApplicationServices");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
+        // SCScreenshotManager is only used on macOS 14+. Keep the desktop
+        // binary loadable on earlier systems that lack ScreenCaptureKit.
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
+        let source = "src/macos_control/imp/background/capture.m";
+        println!("cargo:rerun-if-changed={source}");
+        cc::Build::new()
+            .file(source)
+            .flag("-fobjc-arc")
+            .flag("-fblocks")
+            .compile("ha_window_capture");
     }
 
     tauri_build::build()

@@ -164,9 +164,12 @@ pub trait MacControlBridge: Send + Sync {
         request: MacControlWindowsRequest,
     ) -> Result<MacControlWindowsResult, String>;
     async fn act(&self, request: MacControlActRequest) -> Result<MacControlActResult, String>;
-    /// Check Accessibility in the native worker. Never invoke foreground
-    /// operations or screen capture on this path, including on failure.
+    /// No foreground operations or synthetic input, even on failure.
     async fn background(&self, call: background::Call) -> Result<background::Outcome, String>;
+    async fn background_preview(
+        &self,
+        key: background::PreviewKey,
+    ) -> Result<MacControlFramePayload, String>;
     async fn menu(&self, request: MacControlMenuRequest) -> Result<MacControlMenuResult, String>;
     async fn clipboard(
         &self,
@@ -1137,6 +1140,10 @@ pub struct MacControlScreenshotSummary {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacControlFramePayload {
+    /// Set only for an isolated background window. Non-live states intentionally
+    /// contain no JPEG and must never fall back to a display.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_state: Option<background::PreviewState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
     pub snapshot_id: String,
@@ -1319,6 +1326,9 @@ pub fn sanitize_tool_args(args: &serde_json::Value) -> serde_json::Value {
     let Some(action) = args.get("action").and_then(|value| value.as_str()) else {
         return args.clone();
     };
+    if let Some(routed) = background::route(args, action) {
+        return routed;
+    }
     let mut sanitized = args.clone();
     match action {
         "dock" => sanitize_dock_tool_args(&mut sanitized),
@@ -1397,10 +1407,18 @@ fn sanitize_spaces_tool_args(args: &mut serde_json::Value) {
 
 pub fn preflight_tool_args(args: &serde_json::Value) -> Option<String> {
     let action = args.get("action").and_then(|value| value.as_str())?;
-    if action != "background" && args.get("fieldId").is_some_and(has_non_empty_string) {
-        return Some("A background fieldId is valid only for background.set_value.".into());
+    if action != "background"
+        && (["fieldId", "controlId", "controlLabel"]
+            .iter()
+            .any(|k| args.get(k).is_some_and(has_non_empty_string))
+            || args
+                .pointer("/target/elementId")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|s| s.starts_with("bg_")))
+    {
+        return Some("A background control cannot be used for foreground input.".into());
     }
-    match action {
+    let invalid = match action {
         "background" => background::Request::parse(args).err(),
         "apps" => {
             let request = match parse_preflight_request::<MacControlAppsRequest>(args, "apps") {
@@ -1459,7 +1477,11 @@ pub fn preflight_tool_args(args: &serde_json::Value) -> Option<String> {
             Err(error) => Some(error),
         },
         _ => None,
-    }
+    };
+    invalid.or_else(|| {
+        (ha_core::tool_defs::mac_requires_foreground(args) && args["foreground"] != true)
+            .then(|| "Background mode is the default. Use background.inspect or background.menu_list with exact bundleId and windowTitle. Never switch to foreground automatically. Only request foreground=true with the user's agreement and per-call approval.".into())
+    })
 }
 
 fn parse_preflight_request<T>(args: &serde_json::Value, label: &str) -> Result<T, String>
@@ -3597,6 +3619,23 @@ fn panel_capture_display() -> Option<u32> {
     PANEL_CAPTURE_DISPLAY.lock().ok().and_then(|sel| *sel)
 }
 
+async fn attach_frame_thumbnail(
+    action_id: String,
+    session_id: Option<String>,
+    jpeg_base64: String,
+) {
+    let _ = tokio::task::spawn_blocking(move || {
+        if let Ok(bytes) =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, jpeg_base64)
+        {
+            if let Some(thumb) = ha_core::tool_actions::encode_thumbnail_from_jpeg(&bytes) {
+                ha_core::tool_actions::attach_thumbnail(session_id.as_deref(), &action_id, thumb);
+            }
+        }
+    })
+    .await;
+}
+
 pub fn capture_frame_for_action(action_id: String, session_id: Option<String>) {
     let Ok(handle) = tokio::runtime::Handle::try_current() else {
         return;
@@ -3610,24 +3649,7 @@ pub fn capture_frame_for_action(action_id: String, session_id: Option<String>) {
                 frame.session_id = session_id.clone();
                 frame.action_id = Some(action_id.clone());
                 emit_frame(&frame);
-                // CPU-bound JPEG decode + re-encode off the async workers.
-                let jpeg_base64 = frame.jpeg_base64.clone();
-                tokio::task::spawn_blocking(move || {
-                    if let Ok(bytes) = base64::Engine::decode(
-                        &base64::engine::general_purpose::STANDARD,
-                        &jpeg_base64,
-                    ) {
-                        if let Some(thumb) =
-                            ha_core::tool_actions::encode_thumbnail_from_jpeg(&bytes)
-                        {
-                            ha_core::tool_actions::attach_thumbnail(
-                                session_id.as_deref(),
-                                &action_id,
-                                thumb,
-                            );
-                        }
-                    }
-                });
+                attach_frame_thumbnail(action_id, session_id, frame.jpeg_base64).await;
             }
             Err(error) => {
                 app_debug!(
@@ -6714,6 +6736,7 @@ mod tests {
     #[test]
     fn sanitize_dock_select_menu_prefers_menu_item_over_index_noise() {
         let args = serde_json::json!({
+            "foreground": true,
             "action": "dock",
             "op": "select_menu",
             "bundleId": "com.apple.TextEdit",
@@ -6769,6 +6792,7 @@ mod tests {
     #[test]
     fn sanitize_spaces_switch_prefers_non_default_direction() {
         let args = serde_json::json!({
+            "foreground": true,
             "action": "spaces",
             "op": "switch",
             "direction": "right",
@@ -6792,6 +6816,7 @@ mod tests {
     #[test]
     fn sanitize_spaces_switch_prefers_exact_index_over_default_left_direction() {
         let args = serde_json::json!({
+            "foreground": true,
             "action": "spaces",
             "op": "switch",
             "direction": "left",
@@ -6817,6 +6842,7 @@ mod tests {
     #[test]
     fn sanitize_spaces_switch_prefers_index_when_direction_is_default_noise() {
         let args = serde_json::json!({
+            "foreground": true,
             "action": "spaces",
             "op": "switch",
             "direction": "left",
@@ -6840,6 +6866,7 @@ mod tests {
     #[test]
     fn sanitize_spaces_switch_prefers_index_over_default_right_direction() {
         let args = serde_json::json!({
+            "foreground": true,
             "action": "spaces",
             "op": "switch",
             "direction": "right",
@@ -7348,6 +7375,7 @@ mod tests {
         assert!(validate_menu_request(&menu).is_none());
 
         let menu_args = serde_json::json!({
+            "foreground": true,
             "action": "menu",
             "op": "click",
             "scope": "system",

@@ -440,6 +440,16 @@
       "frameAlt": "Browser frame"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Background · This window only",
+        "stop": "Stop task",
+        "expand": "Enlarge window preview",
+        "unavailable": "Preview unavailable. Check Screen Recording access and the window’s status.",
+        "paused": "Preview paused. Inspect the window again to resume.",
+        "expired": "Preview expired. Inspect the window again to refresh.",
+        "waiting": "Waiting for a window. You can also capture a display manually.",
+        "submitted": "Submitted"
+      },
       "floatWindow": "Float window",
       "dockPanel": "Dock to panel",
       "resizeWindow": "Resize floating window",

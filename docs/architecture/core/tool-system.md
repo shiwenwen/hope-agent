@@ -310,10 +310,10 @@ Perplexity 仍使用已有 Sonar `chat/completions` 端点、型号与配置；�
 - 执行层在权限判断和审批**前**做 op 级 sanitize + preflight；无效参数直接失败、不弹审批；Provider 默认填的共享字段不能覆盖显式 op 意图。
 - `act.click` 只接受 AX `target`，裸坐标必须用 `act.click_point`（`(0,0)` 是合法坐标，靠 op 区分意图）。`act.dry_run` 只解析 target、不产生副作用，`dryRunOp` 指明要预演的真实 op 并返回结构化 `preview`。
 - `target.elementId` 最好和产生它的 `target.snapshotId` 一起传：mutation 用旧 snapshot 的 role/label/value/window/bounds 指纹在当前 AX 树重定位，过期 / 跨 App / 歧义时拒绝执行。
-- [后台文本编辑](macos-control.md#在后台替换文本)先用 `background.inspect` 取得会话内临时字段标识，再用 `background.set_value` 经普通操作审批替换文本并回读。该路径只写原窗口的原控件，不切换焦点、不捕屏、不回退到键盘或剪贴板。
+- [默认后台操作](macos-control.md#默认后台操作)通过 `background.inspect` 或 `background.menu_list` 取得单次标识，在已打开窗口内执行 `click`、`scroll`、`set_value` 或 `menu`。缩略图只取已绑定的窗口。后台不激活应用，不模拟键鼠，不回退到前台。
 - 前台关键动作有受控 fallback（`AXPress` 失败回退中心点点击、`AXValue` 失败回退 pasteboard 替换、`menu.click` 走 `AXShowMenu → AXPress → CGEvent`），并尽量返回结构化 `verification`（`verified` / `failed` / `unverified`）。
 - **只读 op**（不审批）：`status`、`permissions`、`diagnostics.summary/export`、`snapshot`、`elements.find`、`wait`、各 `list/frontmost/installed/search`、`act.dry_run`、`menu.list/popover`、`dialog.inspect/list` 等。
-- **普通突变 op** 进审批；**高风险突变 op** 进 strict 审批且禁用 Allow Always：`apps.quit`、`windows.close`、`dialog.accept`、`act.perform_action axAction=AXConfirm`、命中危险关键词（delete / trash / reset / discard 等中英文）的菜单路径或按钮、index-only 的 `dock.select_menu`。
+- 后台滚动、文本替换及剪贴板读取走普通操作审批。后台按压和显式 `foreground=true` 的前台操作须逐次批准，在 YOLO 中也禁用 Allow Always 和超时放行。缺少前台请求标记时，预检拒绝可能抢焦点的操作。
 - 前台操作审批前捕获当前 frontmost App 和 focused window；审批通过 / 超时继续时，执行层在真正执行前 best-effort 恢复该 App 与原窗口，避免审批 UI 抢焦点后把 frontmost 依赖动作送到 Hope Agent 自己。
 
 ### 7. 多模态（输入/生成）
