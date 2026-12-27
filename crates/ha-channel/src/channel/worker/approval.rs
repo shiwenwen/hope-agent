@@ -1445,6 +1445,12 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                         let Some(session) = event.payload["sessionId"].as_str() else {
                             continue;
                         };
+                        // A dropped tool receiver can race timeout cleanup. A
+                        // dismissal alone has no decision to acknowledge. Keep
+                        // the receipt for the authoritative timeout event.
+                        let Some(decision) = event.payload["decision"].as_str() else {
+                            continue;
+                        };
                         let source = event.payload["source"].as_str();
                         let resolution = match source {
                             // The dedicated timeout event owns its receipt,
@@ -1458,15 +1464,13 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                             _ => Resolution::Other,
                         };
                         let locale = ha_core::i18n::current_ui_locale();
-                        let label = match event.payload["decision"].as_str() {
-                            Some("deny")
-                                if matches!(source, Some("user_stop" | "job_cancelled")) =>
-                            {
+                        let label = match decision {
+                            "deny" if matches!(source, Some("user_stop" | "job_cancelled")) => {
                                 super::receipts::cancelled(locale)
                             }
-                            Some("allow_once") => approval_callback_allowed_once(locale),
-                            Some("allow_always") => approval_callback_allowed_always(locale),
-                            Some("deny") => approval_callback_denied(locale),
+                            "allow_once" => approval_callback_allowed_once(locale),
+                            "allow_always" => approval_callback_allowed_always(locale),
+                            "deny" => approval_callback_denied(locale),
                             _ => continue,
                         };
                         prompts.finish(

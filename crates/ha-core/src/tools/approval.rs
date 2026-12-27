@@ -290,6 +290,8 @@ impl std::error::Error for ApprovalSubmitError {}
 /// Broadcast when an approval is resolved by any surface, so all surfaces can
 /// dismiss their dialog and (for non-originating ones) indicate it was handled
 /// elsewhere. Payload: `{ requestId, sessionId?, decision, source }`.
+/// A null decision dismisses a stale dialog only. It never authorizes a tool
+/// or acknowledges a response that failed to reach its waiter.
 pub const EVENT_APPROVAL_RESOLVED: &str = "approval:resolved";
 
 /// Broadcast when an attended approval is REQUESTED (surfaces the dialog).
@@ -312,6 +314,15 @@ pub fn emit_approval_resolved(
     request_id: &str,
     session_id: Option<&str>,
     decision: &str,
+    source: ApprovalResolutionSource,
+) {
+    emit_approval_terminal(request_id, session_id, Some(decision), source);
+}
+
+fn emit_approval_terminal(
+    request_id: &str,
+    session_id: Option<&str>,
+    decision: Option<&str>,
     source: ApprovalResolutionSource,
 ) {
     if let Some(bus) = crate::globals::get_event_bus() {
@@ -648,10 +659,12 @@ pub async fn submit_approval_response(
     // (NoLongerActive). Otherwise a dialog mirrored on another surface (IM / a
     // second GUI) lingers until an unrelated event. The submitter still gets the
     // NoLongerActive error below so it knows its click had no effect (PENDING-1).
-    emit_approval_resolved(
+    // A timeout may have dropped the receiver before removing the entry.
+    // Preserve dismissal, but never broadcast the attempted grant as effective.
+    emit_approval_terminal(
         request_id,
         session_id.as_deref(),
-        approval_decision_str(response),
+        delivered.then(|| approval_decision_str(response)),
         source,
     );
     if !delivered {
@@ -1538,6 +1551,69 @@ mod tests {
             .await
             .iter()
             .all(|candidate| candidate.request_id != request_id));
+    }
+
+    #[tokio::test]
+    async fn inactive_approval_dismisses_mirrors_without_publishing_the_attempted_decision() {
+        let _serial = crate::channel_hooks::test_seam::serial_guard().lock().await;
+        let bus = crate::globals::EVENT_BUS
+            .get_or_init(|| std::sync::Arc::new(crate::event_bus::BroadcastEventBus::new(256)));
+        let mut events = bus.subscribe();
+        for (response, delivered) in [
+            (ApprovalResponse::AllowOnce, false),
+            (ApprovalResponse::AllowAlways, false),
+            (ApprovalResponse::Deny, false),
+            (ApprovalResponse::AllowOnce, true),
+            (ApprovalResponse::Deny, true),
+        ] {
+            let request_id = create_session_id();
+            let session_id = create_session_id();
+            let (sender, mut receiver) = tokio::sync::oneshot::channel();
+            let request = serde_json::from_value(serde_json::json!({
+                "request_id": request_id,
+                "session_id": session_id,
+                "command": "test",
+                "cwd": "."
+            }))
+            .unwrap();
+            get_pending_approvals()
+                .lock()
+                .await
+                .insert(request_id.clone(), PendingApprovalEntry { sender, request });
+            if !delivered {
+                // The timeout has dropped the waiter but not removed the entry yet.
+                receiver.close();
+            }
+            let result =
+                submit_approval_response(&request_id, response, ApprovalResolutionSource::Gui)
+                    .await;
+            if delivered {
+                assert_eq!(result, Ok(()));
+                assert_eq!(receiver.await, Ok(response));
+            } else {
+                assert_eq!(result, Err(ApprovalSubmitError::NoLongerActive));
+                assert!(receiver.await.is_err());
+            }
+            assert!(!get_pending_approvals()
+                .lock()
+                .await
+                .contains_key(&request_id));
+            let payload = std::iter::from_fn(|| events.try_recv().ok())
+                .find(|event| {
+                    event.name == EVENT_APPROVAL_RESOLVED
+                        && event.payload["requestId"] == request_id
+                })
+                .expect("dismissal must be broadcast even when the tool waiter is gone")
+                .payload;
+            assert_eq!(payload["sessionId"], session_id);
+            assert_eq!(payload["source"], "gui");
+            assert_eq!(
+                payload.get("decision"),
+                Some(&serde_json::json!(
+                    delivered.then(|| approval_decision_str(response))
+                ))
+            );
+        }
     }
 
     /// AGENTS.md IM-channel 「审批一致性 + fail-closed」红线的 kernel 守卫：
