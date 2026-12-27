@@ -164,10 +164,10 @@ flowchart TD
     merge --> next["取链中下一个 ActiveSttModel"]
     next --> resolve{"resolve_active<br/>命中且 enabled?"}
     resolve -- 否 --> recNF["记 NotFound attempt"] --> more
-    resolve -- 是 --> call["transcribe_with<br/>按 kind 分发 provider"]
-    call --> ok{成功?}
+    resolve -- 是 --> invoke["transcribe_with<br/>按 kind 分发 provider"]
+    invoke --> ok{成功?}
     ok -- 是 --> done([返回 Transcript])
-    call --> err{错误}
+    invoke --> err{错误}
     err --> retri{is_retriable?}
     retri -- 否 --> terminal["返回 FailoverError<br/>terminal = 该错误"]
     retri -- 是 --> recRetry["记 attempt<br/>缓存 last_error"] --> more

@@ -270,7 +270,7 @@ flowchart TD
     SQ -->|是| QQ[queue::enqueue 同一 prepared payload<br/>立即复查 cancel flag · 返回 run_id]
     SQ -->|否| H[launch_subagent_run]
     QQ -->|调度器获得槽位| H
-    H --> HC{cancel 未置位且 guarded CAS<br/>Queued|Spawning → Running 成功?}
+    H --> HC{"cancel 未置位且 guarded CAS<br/>Queued|Spawning → Running 成功?"}
     HC -->|否| HX[无执行地收敛终态并清理]
     HC -->|是| H2[注册 mailbox slot<br/>replay 已 accepted 的 steer]
     H2 --> J[emit spawned + fire SubagentStart hook]
