@@ -26,7 +26,11 @@ use crate::session::SessionDB;
 
 type BoxFut<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
+pub type PreflightFuture = Pin<Box<dyn Future<Output = anyhow::Result<bool>> + Send>>;
+
 pub struct CronHooks {
+    /// Delegate to the same preflight as remote owner edits, including remote workspace policy.
+    pub preflight_remote_update: fn(Arc<CronDB>, Arc<SessionDB>, CronJob) -> PreflightFuture,
     /// `cron::start_scheduler(cron_db, session_db)`
     pub start_scheduler: fn(Arc<CronDB>, Arc<SessionDB>),
     /// `cron::spawn_job_execution(cron_db, session_db, job)`
@@ -39,7 +43,7 @@ pub struct CronHooks {
 
 static HOOKS: OnceLock<CronHooks> = OnceLock::new();
 
-/// 装配期注册（四槽原子——部分注册＝调度能起但取消不掉，是难查的半瘫痪）。
+/// 装配期注册（整组原子——部分注册＝调度能起但取消不掉，是难查的半瘫痪）。
 pub fn register_cron_hooks(hooks: CronHooks) -> Result<(), crate::AlreadyRegistered> {
     HOOKS
         .set(hooks)
@@ -101,4 +105,16 @@ pub async fn deliver_injection_for_session(session_id: &str, text: &str) {
     if let Some(h) = HOOKS.get() {
         (h.deliver_injection_for_session)(session_id, text).await;
     }
+}
+
+/// Fail closed when the scheduler feature is not wired.
+pub async fn preflight_remote_update(
+    db: Arc<CronDB>,
+    sessions: Arc<SessionDB>,
+    job: CronJob,
+) -> anyhow::Result<bool> {
+    let hooks = HOOKS
+        .get()
+        .ok_or_else(|| anyhow::anyhow!("Cron preflight unavailable"))?;
+    (hooks.preflight_remote_update)(db, sessions, job).await
 }

@@ -320,6 +320,7 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
                 // confirmations changed in-chat meanwhile. Preserve the current
                 // on-disk value (and drop any stale copy the caller sent).
                 preserve_kb_access_chats(&mut s, &account.settings);
+                apply_task_managers(&mut s, &account.settings)?;
                 account.settings = s;
             }
             if let Some(sec) = params.security {
@@ -472,6 +473,45 @@ pub async fn remove_account(account_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// An unrelated settings save must never reinstate a revoked task manager.
+/// Only the owner editor supplies a changed list and its expected prior value.
+fn apply_task_managers(
+    settings: &mut serde_json::Value,
+    current: &serde_json::Value,
+) -> Result<()> {
+    use ha_core::channel::types::SETTINGS_KEY_TASK_MANAGER_IDS as KEY;
+    let Some(fields) = settings.as_object_mut() else {
+        return Ok(());
+    };
+    let expected = fields.remove("expectedTaskManagerIds");
+    let old = current.get(KEY);
+    if let Some(expected) = expected {
+        let empty = serde_json::json!([]);
+        if &expected != old.unwrap_or(&empty) {
+            return Err(anyhow!("Task managers changed. Reopen the account editor."));
+        }
+        let valid = fields
+            .get(KEY)
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|ids| {
+                ids.iter().all(|id| {
+                    id.as_str().is_some_and(|s| {
+                        !s.is_empty()
+                            && s.trim() == s
+                            && s != "*"
+                            && !s.chars().any(char::is_control)
+                    })
+                })
+            });
+        anyhow::ensure!(valid, "Invalid task manager IDs");
+    } else if let Some(old) = old {
+        fields.insert(KEY.into(), old.clone());
+    } else {
+        fields.remove(KEY);
+    }
+    Ok(())
+}
+
 /// WS8: overwrite `new_settings`' `kbAccessChats` with the on-disk value. The
 /// per-group KB-access confirmation list is owned by the in-chat `/kb` command
 /// (via `mutate_config`), not the account-edit dialog, so a stale dialog snapshot
@@ -496,6 +536,21 @@ fn preserve_kb_access_chats(new_settings: &mut serde_json::Value, on_disk: &serd
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn unrelated_saves_cannot_restore_revoked_task_managers() {
+        let mut stale = json!({"taskManagerIds": ["old"], "imReplyMode":"split"});
+        let current = json!({"taskManagerIds":[]});
+        apply_task_managers(&mut stale, &current).unwrap();
+        assert_eq!(stale, json!({"taskManagerIds":[], "imReplyMode":"split"}));
+        let mut patch = json!({"taskManagerIds":["new"], "expectedTaskManagerIds":["old"]});
+        assert!(apply_task_managers(&mut patch, &current).is_err());
+        let mut patch = json!({"taskManagerIds":["new"], "expectedTaskManagerIds":[]});
+        apply_task_managers(&mut patch, &current).unwrap();
+        assert_eq!(patch, json!({"taskManagerIds":["new"]}));
+        let mut wildcard = json!({"taskManagerIds":["*"], "expectedTaskManagerIds":[]});
+        assert!(apply_task_managers(&mut wildcard, &current).is_err());
+    }
 
     #[test]
     fn only_persisted_absence_rechecks_a_parked_delivery_surface() {

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 个人助手优先显示待处理事项，你可以直接回答问题，也可以让 Hope 现在复查或改到指定时间。 (#985)
 - 在助手资料中保存、修改或清除交办汇报偏好，后续工作可沿用简明或详细格式。 (#983)
 - 在服务商模板中添加 TrustedRouter；「发现模型」的单页响应上限提高到 4 MiB，以容纳其模型列表。发往 TrustedRouter 的对话请求附带固定应用名 `X-Title: Hope Agent`。 (#982)
+- 微信、飞书和 Telegram 里可查看问答和审批结果、翻页选模型、管理已授权的定时任务并回看成果，手机改期后桌面同步显示时间和时区。 (#994)
 
 ### Changed
 

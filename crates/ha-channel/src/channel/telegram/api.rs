@@ -644,25 +644,52 @@ impl TelegramBotApi {
         text: &str,
     ) -> Result<()> {
         if text.encode_utf16().count() <= 4096 {
-            self.bot
-                .edit_message_text(ChatId(chat_id), MessageId(message_id), text)
-                .reply_markup(InlineKeyboardMarkup::default())
-                .link_preview_options(teloxide::types::LinkPreviewOptions {
-                    is_disabled: true,
-                    url: None,
-                    prefer_small_media: false,
-                    prefer_large_media: false,
-                    show_above_text: false,
-                })
-                .await
-                .map_err(|e| self.request_error("editMessageText", e))?;
-            return Ok(());
+            return Ok(self
+                .edit_interaction(chat_id, message_id, text, &[])
+                .await?);
         }
         self.bot
             .edit_message_reply_markup(ChatId(chat_id), MessageId(message_id))
             .await
             .map_err(|e| self.request_error("editMessageReplyMarkup", e))?;
         Ok(())
+    }
+
+    pub(super) async fn edit_interaction(
+        &self,
+        chat_id: i64,
+        message_id: i32,
+        text: &str,
+        buttons: &[Vec<InlineButton>],
+    ) -> Result<(), ReplyStreamError> {
+        use teloxide::{ApiError, RequestError};
+        let keyboard = build_inline_keyboard(buttons).map_err(|_| {
+            ReplyStreamError::new(ReplyStreamErrorKind::InvalidContent, "Invalid keyboard")
+        })?;
+        let result = self
+            .bot
+            .edit_message_text(ChatId(chat_id), MessageId(message_id), text)
+            .reply_markup(keyboard)
+            .link_preview_options(teloxide::types::LinkPreviewOptions {
+                is_disabled: true,
+                url: None,
+                prefer_small_media: false,
+                prefer_large_media: false,
+                show_above_text: false,
+            })
+            .await;
+        let kind = match result {
+            Ok(_) | Err(RequestError::Api(ApiError::MessageNotModified)) => return Ok(()),
+            Err(RequestError::Api(_) | RequestError::MigrateToChatId(_)) => {
+                ReplyStreamErrorKind::Rejected
+            }
+            Err(RequestError::RetryAfter(_)) => ReplyStreamErrorKind::RateLimited,
+            Err(_) => ReplyStreamErrorKind::Ambiguous,
+        };
+        Err(ReplyStreamError::new(
+            kind,
+            "Telegram interaction edit failed",
+        ))
     }
 
     /// Register bot menu commands via setMyCommands API.
@@ -1311,6 +1338,43 @@ mod tests {
     use crate::channel::types::{InlineButton, ReplyStreamErrorKind};
     use serde_json::Value;
     use teloxide::types::{Update, UpdateKind};
+
+    #[tokio::test]
+    async fn interaction_edits_replace_controls_in_place_then_clear_them() {
+        use serde_json::json;
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex("(?i)/editMessageText$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "ok":true,"result":{"message_id":10,"date":1700000000,"text":"ok",
+                "chat":{"id":123,"type":"private","first_name":"user"}}
+            })))
+            .expect(2)
+            .mount(&server)
+            .await;
+        let api = TelegramBotApi::isolated(&server);
+        let buttons = vec![vec![InlineButton {
+            text: "Next".into(),
+            callback_data: Some("slash:model page 2".into()),
+            url: None,
+        }]];
+        api.edit_interaction(123, 10, "Page 1", &buttons)
+            .await
+            .unwrap();
+        api.edit_interaction(123, 10, "Done", &[]).await.unwrap();
+        let sent = server.received_requests().await.unwrap();
+        let page: Value = sent[0].body_json().unwrap();
+        let done: Value = sent[1].body_json().unwrap();
+        assert_eq!(
+            page["reply_markup"]["inline_keyboard"][0][0]["callback_data"],
+            "slash:model page 2"
+        );
+        assert_eq!(done["reply_markup"]["inline_keyboard"], json!([]));
+        assert_eq!(done["message_id"], 10);
+        assert_eq!(done["link_preview_options"]["is_disabled"], true);
+    }
 
     fn newer_entity_message() -> Value {
         serde_json::json!({

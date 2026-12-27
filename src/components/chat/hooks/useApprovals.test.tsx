@@ -82,6 +82,31 @@ describe("useApprovals recovery lifecycle", () => {
     expect(result.current.approvalRequests).toHaveLength(1)
   })
 
+  test.each([null, "allow_once", "deny"])(
+    "dismisses a mirrored prompt and only announces effective decisions (%s)",
+    async (decision) => {
+      const mock = mockTransport({ snapshot: async () => [] })
+      setTransport(mock.transport)
+      const request = approval()
+      const { result } = renderHook(() => useApprovals("session-1"))
+      await act(async () => {
+        await Promise.resolve()
+      })
+      act(() => mock.emit("approval_required", request))
+      expect(result.current.approvalRequests).toHaveLength(1)
+      act(() => {
+        mock.emit("approval:resolved", {
+          requestId: request.request_id,
+          sessionId: request.session_id,
+          source: "http",
+          decision,
+        })
+      })
+      expect(result.current.approvalRequests).toEqual([])
+      expect(toastMock.info).toHaveBeenCalledTimes(decision === null ? 0 : 1)
+    },
+  )
+
   test("a stale snapshot cannot revive an approval resolved while it was loading", async () => {
     let resolveSnapshot!: (requests: ApprovalRequest[]) => void
     const snapshot = new Promise<ApprovalRequest[]>((resolve) => {

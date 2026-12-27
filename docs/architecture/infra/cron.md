@@ -550,6 +550,14 @@ delay = min(30_000ms * 2^min(consecutive_failures, 20), 3_600_000ms)
 
 `toggle_job` resume 一个时间已过的 `At` 时同样终态化 `missed`，镜像 add/update 的处理（否则会写成 active + NULL next-run 僵尸）。
 
+### 私聊管理与成果回看
+
+`/tasks` 只列出已授权私聊中有非失效精确投递目标的 `AgentTurn` 和本会话的 `SessionTurn`。历史结果只允许回看本会话结果或本聊天确实收到的成功摘要。原始错误、提示词、已删除或无痕会话的成果不会返回。成功投递后按实际接收方保存渠道、账号、聊天、话题的摘要到该次执行的 `delivered_routes_json`。旧记录没有凭据，不能按当前收件人或整次投递状态推测。
+
+一次性确认保存在内存，最长 5 分钟，绑定发送者、会话绑定行及切换代次、任务版本与预览。改期和恢复通过 `cron_hooks::preflight_remote_update` 复用远程预检，遵守远程工作区策略。暂停不取消当前执行。`CronDB::edit_schedule_cas` 在立即写事务内复核任务状态、排程、执行标记、投递目标与版本，仅写排程相关字段。只允许启用与暂停之间切换。调时保留日历、时区或间隔起点，拒绝已过去的单次时间和复杂时段的有损改写。
+
+桌面日历、列表、详情和聊天任务卡片收到 `cron:jobs_changed` 后读取最新排程，不伪造执行记录。编辑器和 IM 都遵循调度器的星期编号（星期日为 1，星期一为 2，星期六为 7）。保留原始表达式和时区，只调钟点时保留日期字段。可视化表单无法完整表示的规则留在自定义模式，按周设置必须选中至少一天。原有任务不批量重写。
+
 ---
 
 ## 投递：白名单、健壮性、delete 审批
@@ -570,7 +578,7 @@ cron 投递携 IM 账号身份、可周期触发，且 `manage_cron` 标 `intern
 `deliver_results` 在白名单之上叠加四项，返回 `DeliveryReport` 汇总「结果到底有没有到人」：
 
 - **有界退避重投**：每个 target 的 send 超时（`SEND_TIMEOUT_SECS=10s`）/ 报错时按 `SEND_BACKOFF_BASE_MS=500ms` 指数退避重投，至多 `MAX_SEND_ATTEMPTS=3` 次。与计费工具的 async retry 不同——IM 投递不计费，故默认开、固定小次数、非用户旋钮。语义是 **at-least-once**：超时的 send 可能已落地，极少数情况会重复一条消息；但对周期任务而言「静默丢掉唯一一份结果」（限流 / token 过期 / server 重启）是更坏的失败。
-- **`delivery_status` 派生**：`None`=无投递目标 / `delivered`=全部到达 / `partial`=部分失败或跳过 / `failed`=有目标但无人收到。统一经终态 `finalize_run_log` 的单次 UPDATE 写入。
+- **`delivery_status` 派生**：`None`=无投递目标 / `delivered`=全部到达 / `partial`=部分失败或跳过 / `failed`=有目标但无人收到。调度完成后的投递结果由 `update_terminal_run_delivery_status` 连同本轮实际成功的目标摘要写入已终结的执行记录。
 - **失效目标可见（`stale`）**：投递期账号已删 → 该 target 标 `stale`，经 `apply_delivery_target_stale_flags` **单锁内 read-modify-write、按 `account_id` 翻转**写回。绝不经 `update_job` 重校验整条 schedule，也绝不用 claim 时快照整列覆盖——cron 单次可跑至 2h，期间用户可能改了投递目标，写回必须读 DB 当前列、只改匹配 account 的 stale 位。删账号入口经 `mark_account_delivery_targets_stale` **eager 标记**，避免 UI 仍显示一个永远投不出去的目标；账号恢复（同 id）则投递成功时清回。
 - **per-job 成功前缀**（`prefix_delivery_with_name`，opt-in 默认关）：开启后成功投递加 `[Cron] {name}` 前缀（失败投递本就带 `⚠️ [Cron] {name} failed:`），便于区分投到同一群的多个任务。
 
@@ -719,6 +727,7 @@ CREATE TABLE cron_run_logs (
     result_preview TEXT,
     error TEXT,
     delivery_status TEXT,           -- NULL / delivered / partial / failed
+    delivered_routes_json TEXT,     -- 本轮成功投递目标的摘要数组，旧记录为 NULL
     worktree_id TEXT,
     workspace_status TEXT,          -- project / running / retained / ready / attention / discarded
     workspace_snapshot_json TEXT,   -- base/head/branch/dirty/conflict 审计快照
@@ -740,6 +749,10 @@ CREATE TABLE cron_meta (
 ---
 
 ## 前端事件
+
+### cron:jobs_changed
+
+IM 确认修改后发布 `{ jobId }`。日历、任务详情与会话任务卡片按需重载，不增加完成次数或未读通知。
 
 ### cron:run_completed
 

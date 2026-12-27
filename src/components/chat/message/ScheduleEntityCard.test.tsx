@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import ScheduleEntityCard from "./ScheduleEntityCard"
@@ -11,6 +11,7 @@ import type { ScheduleEntityMetadata } from "@/types/chat"
 const calls: Array<{ command: string; args?: unknown }> = []
 let snapshot: CronJobSnapshot | null = null
 let runLogs: CronRunLog[] = []
+const handlers = new Map<string, (payload: unknown) => void>()
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -33,7 +34,10 @@ vi.mock("@/lib/transport-provider", () => ({
       if (command === "cron_run_now") return { status: "started" }
       return null
     },
-    listen: () => () => {},
+    listen: (event: string, callback: (payload: unknown) => void) => {
+      handlers.set(event, callback)
+      return () => handlers.delete(event)
+    },
   }),
 }))
 
@@ -74,6 +78,20 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("ScheduleEntityCard", () => {
+  it("refreshes after a mobile edit only for its own job, without a run event", async () => {
+    snapshot = { job: job(), deleted: false } as CronJobSnapshot
+    const view = render(<ScheduleEntityCard metadata={metadata} />)
+    await screen.findByText("cron.active")
+    await waitFor(() => expect(calls).toHaveLength(2))
+    snapshot = { job: job({ status: "paused", revision: 4 }), deleted: false } as CronJobSnapshot
+    await act(() => handlers.get("cron:jobs_changed")?.({ jobId: "other" }))
+    expect(calls).toHaveLength(2)
+    await act(() => handlers.get("cron:jobs_changed")?.({ jobId: "job-1" }))
+    await screen.findByText("cron.paused")
+    view.unmount()
+    expect(handlers.size).toBe(0)
+  })
+
   it("resolves the task through the tombstone-aware snapshot lookup", async () => {
     snapshot = { job: job(), deleted: false } as CronJobSnapshot
     render(<ScheduleEntityCard metadata={metadata} />)
