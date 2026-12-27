@@ -886,6 +886,10 @@ show_thinking 与 reply mode 正交，都在 round 文本层面工作，三态�
 
 Bot API 的 token 天然在 URL path，所有 Telegram request error 进 watchdog/UI/日志前须按当前 token 精确脱敏。
 
+工作机器人和个人助手专属入口共用 `getUpdates`，轮询仍经 teloxide 的请求层。响应预处理保留原文、媒体、身份、话题以及其它实体，只移除当前 SDK 无法识别的三种格式标记（`date_time`、`ton_address`、`bank_card_number`）。同一规则也适用于引用和回调所带的消息。无法识别的事件保留更新 ID，按既有规则跳过。日志只记录未识别事件数，JSON 解码失败也只返回固定提示。
+
+普通工作机器人把媒体附言同附件一起纳入当前回合，复用队列的正文与展示文本。附言不参与入站提及、审批、问答、停止及斜杠命令路由。
+
 **Rich Draft / Rich Message**（`native.rs` + `rich.rs`）把公共 `ChannelReplyStream` 映射到 `sendRichMessageDraft` / `sendRichMessage`：
 
 - DM 用稳定非零 `draft_id` 做 `Snapshot` 临时预览，20 秒续期；abort 不发网络请求，草稿自然过期，持久 final 独立发送。Group / Forum 只用 rich final，所有 segment 保留 thread，reply anchor 只挂首段。
@@ -924,6 +928,7 @@ Bot API 的 token 天然在 URL path，所有 Telegram request error 进 watchdo
 - **认证**：`appId` + `appSecret` → `tenant_access_token`（2 小时 TTL，80% 时自动刷新）；**域名**：`feishu`→`open.feishu.cn`、`lark`→`open.larksuite.com`，自定义 URL 用于私有部署；**传输**：WebSocket 事件订阅。
 - **鉴权诊断**：获取令牌的 HTTP、业务代码和 JSON 类型错误只返回固定说明及状态/代码，不回显响应正文或 `msg`，传输错误剥离 URL。失败不写令牌缓存。两个合成账号已覆盖至少 4 KiB 配置凭据往返、令牌获取、完整 Bearer 头与逐账号缓存；这只证明本地兼容性，不证明真实租户、分页/限流或其它 API 错误路径安全。
 - **格式**：飞书 text 消息不支持 Markdown，`markdown_to_native` 剥标记输出纯文本。
+- **按钮布局**：互动卡片为每个输入按钮行生成一个 `column_set`，窄屏通过 `flex_mode: stretch` 纵向堆叠列。保持按钮顺序、回调身份及原有卡片大小校验。
 - **出站附件两步**：`im/v1/images` 或 `im/v1/files` 上传换 key → `im/v1/messages`（`msg_type=image|file`）。image/file 消息**不带 caption**，同轮 `payload.text` 由 dispatcher 单独发。`MediaType` → `file_type` 映射：Video/Animation→`mp4`、Audio/Voice→`opus`、Document 按扩展名→`pdf`/`doc`/`xls`/`ppt`/`stream`。
 
 **cardkit 卡片流式（无「已编辑」标记）** 是飞书独有的流式预览。飞书 `update_message` 会给消息留永久「已编辑」标记，为避免每条流式回复都被打标，飞书声明 `supports_card_stream: true` 走 cardkit：
@@ -949,6 +954,10 @@ ask_user / approval 的**按钮卡片**也走 schema 2.0，但**不**走 cardkit
 - **chat_id 编码**：多端点用前缀区分——`c2c:{openid}` / `group:{group_openid}` / `channel:{channel_id}` / `dms:{guild_id}`。
 - **事件**：`C2C_MESSAGE_CREATE`→Dm、`GROUP_AT_MESSAGE_CREATE`→Group、`AT_MESSAGE_CREATE`→Channel、`DIRECT_MESSAGE_CREATE`→Dm。
 - **限制**：不支持 edit/unsend（API 不提供）。
+
+### 个人微信引用回复
+
+iLink 上报的顶层文本或语音转写是本条消息的正文，当前附件仍经延迟物化。引用中的正文只取一段，最多 2 KiB。在普通 IM 队列中随当前消息保存为可选字段，恢复时仅个人微信可读。进入模型时使用现有 IM 不可信数据封装，不参与停止、审批、问答选项或斜杠命令的匹配，也不作为用户本次发送的正文写入历史。单独的空引用不生成新回合。
 
 ### 企业微信智能机器人（文本首版）
 

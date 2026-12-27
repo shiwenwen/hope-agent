@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use ha_core::channel::types::{ChatType, MsgContext};
+use ha_core::channel::types::{ChannelId, ChatType, MsgContext};
+
+use crate::channel::wechat::{inbound_quote, QUOTED_TEXT_KEY};
 
 static PUMPING_SESSIONS: LazyLock<Mutex<HashSet<String>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
@@ -28,6 +30,8 @@ pub(super) struct ChannelQueuedOrigin {
     pub thread_id: Option<String>,
     pub message_id: String,
     pub reply_to_message_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quoted_text: Option<String>,
     pub timestamp: String,
     pub was_mentioned: bool,
 }
@@ -53,6 +57,7 @@ impl ChannelQueuedOrigin {
             thread_id: msg.thread_id.clone(),
             message_id: msg.message_id.clone(),
             reply_to_message_id: msg.reply_to_message_id.clone(),
+            quoted_text: inbound_quote(msg).map(str::to_owned),
             timestamp: msg.timestamp.to_rfc3339(),
             was_mentioned: msg.was_mentioned,
         }
@@ -83,8 +88,15 @@ impl ChannelQueuedOrigin {
     }
 
     pub(super) fn into_message(self) -> anyhow::Result<MsgContext> {
+        let channel_id = ChannelId::from_storage_str(&self.channel_id)?;
+        let raw = match self.quoted_text {
+            Some(text) if channel_id == ChannelId::WeChat => {
+                serde_json::json!({(QUOTED_TEXT_KEY): text})
+            }
+            _ => serde_json::Value::Null,
+        };
         Ok(MsgContext {
-            channel_id: ha_core::channel::types::ChannelId::from_storage_str(&self.channel_id)?,
+            channel_id,
             account_id: self.account_id,
             sender_id: self.sender_id,
             sender_name: self.sender_name,
@@ -101,7 +113,7 @@ impl ChannelQueuedOrigin {
             timestamp: chrono::DateTime::parse_from_rfc3339(&self.timestamp)
                 .map(|value| value.with_timezone(&chrono::Utc))?,
             was_mentioned: self.was_mentioned,
-            raw: serde_json::Value::Null,
+            raw,
         })
     }
 }
@@ -290,7 +302,51 @@ async fn run_pump(session_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ha_core::channel::types::ChannelId;
+    use serde_json::json;
+
+    fn wechat_origin() -> ChannelQueuedOrigin {
+        serde_json::from_value(json!({
+            "channelId": "wechat",
+            "accountId": "wechat-account",
+            "senderId": "user",
+            "chatId": "user",
+            "chatType": "dm",
+            "messageId": "18",
+            "timestamp": "2026-12-27T07:45:00Z",
+            "wasMentioned": false
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn wechat_quote_survives_the_queue_and_leaves_request_identity_unchanged() {
+        let origin = wechat_origin();
+        let request_id = origin.request_id();
+        let mut msg = origin.into_message().unwrap();
+        assert!(inbound_quote(&msg).is_none());
+        let quote = "上一条".repeat(900);
+        msg.raw = json!({ (QUOTED_TEXT_KEY): &quote });
+
+        let origin = ChannelQueuedOrigin::from_message(&msg);
+        assert_eq!(origin.request_id(), request_id);
+        let persisted = serde_json::to_value(origin).unwrap();
+        let restored = serde_json::from_value::<ChannelQueuedOrigin>(persisted)
+            .unwrap()
+            .into_message()
+            .unwrap();
+        assert!(restored.text.is_none());
+        let restored_quote = inbound_quote(&restored).unwrap();
+        assert!(restored_quote.len() <= 2 * 1024);
+        assert!(quote.starts_with(restored_quote));
+    }
+
+    #[test]
+    fn other_channels_cannot_restore_a_wechat_quote_from_the_queue() {
+        let mut origin = wechat_origin();
+        origin.channel_id = "telegram".into();
+        origin.quoted_text = Some("example".into());
+        assert!(origin.into_message().unwrap().raw.is_null());
+    }
 
     #[test]
     fn queued_origin_does_not_persist_raw_provider_payload() {
