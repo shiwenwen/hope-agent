@@ -138,12 +138,13 @@ fn normalized_thread(thread_id: Option<&str>) -> Option<&str> {
 
 /// Identity of the exact `channel_conversations` attach that received an
 /// interactive prompt. Route fields alone are insufficient because the same
-/// chat can detach and later reattach to the same session; the row id makes
-/// that new attach a distinct authority.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// chat can detach and reattach (new id), or switch sessions in place
+/// and switch back (same id, new generation).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct InteractiveAttachIdentity {
     session_id: String,
     attach_id: i64,
+    binding_generation: i64,
     channel_id: String,
     account_id: String,
     chat_id: String,
@@ -165,6 +166,7 @@ impl InteractiveAttachIdentity {
         Ok(Self {
             session_id: session_id.to_string(),
             attach_id: conversation.id,
+            binding_generation: conversation.binding_generation,
             channel_id: conversation.channel_id.clone(),
             account_id: conversation.account_id.clone(),
             chat_id: conversation.chat_id.clone(),
@@ -182,6 +184,7 @@ impl InteractiveAttachIdentity {
 
     fn matches_conversation(&self, conversation: &ChannelConversation) -> bool {
         self.attach_id == conversation.id
+            && self.binding_generation == conversation.binding_generation
             && self.session_id == conversation.session_id
             && self.channel_id == conversation.channel_id
             && self.account_id == conversation.account_id
@@ -2505,6 +2508,7 @@ mod tests {
     fn sample_conversation(attach_id: i64) -> ChannelConversation {
         ChannelConversation {
             id: attach_id,
+            binding_generation: 0,
             channel_id: "telegram".to_string(),
             account_id: "account".to_string(),
             chat_id: "chat".to_string(),

@@ -286,6 +286,63 @@ fn cancelled_expired_and_superseded_previews_cannot_write() {
 }
 
 #[test]
+fn switching_away_and_back_never_revives_an_old_confirmation() {
+    let (_dir, db, original, job) = fixture();
+    let other = db.sessions.create_session("primary").unwrap();
+    let current = || {
+        let chat = db
+            .channels
+            .get_conversation_by_session(&original.session)
+            .unwrap()
+            .unwrap();
+        Scope::from_chat(&msg(), &original.session, &chat).unwrap()
+    };
+    for explicit in [true, false] {
+        let before = current();
+        let preview = preview(&before, &job, ScheduleEdit::Pause, false);
+        let command = preview
+            .content
+            .lines()
+            .find_map(|line| line.split_once("/tasks confirm "))
+            .unwrap()
+            .1;
+        for sid in [&other.id, &original.session] {
+            if explicit {
+                db.channels
+                    .attach_session(
+                        "telegram",
+                        "bot",
+                        "owner",
+                        None,
+                        sid,
+                        ha_core::channel::db::ATTACH_SOURCE_ATTACH,
+                        Some("owner"),
+                        None,
+                        None,
+                        &ChatType::Dm,
+                    )
+                    .unwrap();
+            } else {
+                assert!(db
+                    .channels
+                    .update_session("telegram", "bot", "owner", None, sid)
+                    .unwrap());
+            }
+        }
+        let after = current();
+        assert_eq!(before.attach, after.attach);
+        assert_eq!(before.generation + 2, after.generation);
+        assert_ne!(before.key(&job), after.key(&job));
+        let rejected = display(open(&db, &after, &format!("confirm {command}"), true).unwrap());
+        assert!(rejected.buttons.is_empty());
+        assert_eq!(
+            db.cron.get_job(&job.id).unwrap().unwrap().revision,
+            job.revision
+        );
+    }
+}
+
+#[test]
 fn a_new_claim_invalidates_a_preview_and_pause_does_not_abort_the_run() {
     let (_dir, db, scope, job) = fixture();
     let menu = preview(&scope, &job, ScheduleEdit::Pause, true);
@@ -389,9 +446,10 @@ fn history_requires_positive_delivery_to_this_exact_route() {
         .is_empty());
 }
 
-#[test]
-fn only_the_delivered_view_can_edit_the_original_message() {
-    use super::super::menu::{action, is_control, remember, Action};
+#[tokio::test]
+async fn only_the_delivered_view_can_edit_the_original_message() {
+    use super::super::menu::{action, capture, is_control, remember, Action};
+    let (_dir, db, scope, _) = fixture();
     let mut inbound = msg();
     inbound.raw = json!({"slash_callback_rest":"model page 2"});
     inbound.text = Some("/model page 2".into());
@@ -405,16 +463,32 @@ fn only_the_delivered_view_can_edit_the_original_message() {
     assert!(!is_control(Some("/tasks_extra")));
     let mut menu = Menu::new("Page 1", true);
     menu.page_links("model page", 1, 3);
-    remember(&inbound, "s", Some("100"), &menu.buttons);
+    let binding = capture(&db.channels, &inbound, &scope.session)
+        .await
+        .unwrap();
+    remember(&inbound, Some(&binding), Some("100"), &menu.buttons);
     let mut other = inbound.clone();
     other.message_id = "101".into();
-    assert!(matches!(action(&other, "s"), Action::Expired));
+    assert!(matches!(action(&other, Some(&binding)), Action::Expired));
     other = inbound.clone();
     other.sender_id = "guest".into();
-    assert!(matches!(action(&other, "s"), Action::Expired));
-    assert!(matches!(action(&inbound, "new-session"), Action::Expired));
-    assert!(matches!(action(&inbound, "s"), Action::Edit));
-    assert!(matches!(action(&inbound, "s"), Action::Expired));
+    assert!(matches!(action(&other, Some(&binding)), Action::Expired));
+    assert!(matches!(action(&inbound, None), Action::Expired));
+    assert!(matches!(action(&inbound, Some(&binding)), Action::Edit));
+    assert!(matches!(action(&inbound, Some(&binding)), Action::Expired));
+    remember(&inbound, Some(&binding), Some("100"), &menu.buttons);
+    let other = db.sessions.create_session("primary").unwrap();
+    for sid in [&other.id, &scope.session] {
+        assert!(db
+            .channels
+            .update_session("telegram", "bot", "owner", None, sid)
+            .unwrap());
+    }
+    let rebound = capture(&db.channels, &inbound, &scope.session)
+        .await
+        .unwrap();
+    assert_ne!(binding, rebound);
+    assert!(matches!(action(&inbound, Some(&rebound)), Action::Expired));
     inbound.raw = json!({});
-    assert!(matches!(action(&inbound, "s"), Action::Send));
+    assert!(matches!(action(&inbound, Some(&binding)), Action::Send));
 }

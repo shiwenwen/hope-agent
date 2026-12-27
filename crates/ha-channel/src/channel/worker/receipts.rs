@@ -193,7 +193,7 @@ mod tests {
     fn independent_receipts_survive_pending_cleanup_but_never_follow_handover() {
         let dir = tempfile::tempdir().unwrap();
         let sessions = Arc::new(SessionDB::open(&dir.path().join("sessions.db")).unwrap());
-        let channels = ChannelDB::new(sessions);
+        let channels = ChannelDB::new(sessions.clone());
         channels.migrate().unwrap();
         let sid = channels
             .resolve_or_create_session(
@@ -226,6 +226,31 @@ mod tests {
         prompts.record("text", identity.clone(), Some("126".into()), false);
         assert!(prompts.take("text", &sid, Resolution::Button).is_some());
         assert!(identity.validate_live_with_db(&channels, "test").is_ok());
+        let away = sessions.create_session("main").unwrap();
+        for target in [&away.id, &sid] {
+            channels
+                .attach_session(
+                    "telegram",
+                    "a",
+                    "chat",
+                    Some("t"),
+                    target,
+                    ha_core::channel::db::ATTACH_SOURCE_HANDOVER,
+                    Some("user"),
+                    None,
+                    None,
+                    &ChatType::Dm,
+                )
+                .unwrap();
+        }
+        let current = channels.get_conversation_by_session(&sid).unwrap().unwrap();
+        assert_eq!(current.id, chat.id);
+        assert_ne!(current.binding_generation, chat.binding_generation);
+        assert!(identity
+            .validate_live_with_db(&channels, "after_switch")
+            .is_err());
+        let current_identity =
+            InteractiveAttachIdentity::from_conversation(&sid, &current).unwrap();
         channels
             .detach_session("telegram", "a", "chat", Some("t"))
             .unwrap();
@@ -243,6 +268,9 @@ mod tests {
                 &ChatType::Dm,
             )
             .unwrap();
+        assert!(current_identity
+            .validate_live_with_db(&channels, "detached")
+            .is_err());
         assert!(delivered
             .identity
             .validate_live_with_db(&channels, "test")

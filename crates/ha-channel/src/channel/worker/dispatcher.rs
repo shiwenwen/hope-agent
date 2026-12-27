@@ -1056,8 +1056,13 @@ async fn handle_inbound_message_inner(
         // option for /xxx:` shortcut.
         let supports_buttons = plugin.supports_reply_buttons(&account.id, &msg.chat_id);
         use super::menu::{self, Action};
+        let binding = if is_menu {
+            menu::capture(channel_db, &msg, &session_id).await
+        } else {
+            None
+        };
         let action = if is_menu {
-            menu::action(&msg, &session_id)
+            menu::action(&msg, binding.as_ref())
         } else {
             Action::Send
         };
@@ -1187,7 +1192,7 @@ async fn handle_inbound_message_inner(
                     };
                     match result {
                         Ok(Ok(())) => {
-                            menu::remember(&msg, effective_sid, Some(&msg.message_id), &buttons);
+                            menu::remember(&msg, binding.as_ref(), Some(&msg.message_id), &buttons);
                             emit_channel_update(effective_sid);
                             return Ok(());
                         }
@@ -1215,7 +1220,7 @@ async fn handle_inbound_message_inner(
                     )
                     .await;
                     if is_menu && report.is_success() {
-                        menu::remember(&msg, effective_sid, sent_id.as_deref(), &buttons);
+                        menu::remember(&msg, binding.as_ref(), sent_id.as_deref(), &buttons);
                     }
                     report
                 };

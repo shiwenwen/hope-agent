@@ -154,7 +154,7 @@ gotcha that most often explains a failure. Open every DB read-only.
 
 ### Tools / Permissions / MCP / IM Channel / Skills / Logging / Background Jobs — `tool-system.md`, `permission-system.md`, `mcp.md`, `im-channel.md`, `skill-system.md`, `logging.md`, `background-jobs.md`
 
-- IM task controls require a work-bot DM, an exact manager ID and a current session or delivery target. For missing previews check per-run `delivered_routes_json` availability, never request IDs, confirmation codes or credentials. A handover or restart can invalidate pending card updates. See [IM](../../../docs/architecture/integration/im-channel.md) and [Cron](../../../docs/architecture/infra/cron.md).
+- IM task controls require a work-bot DM, an exact manager ID and a current session or delivery target. For missing previews check per-run `delivered_routes_json` availability, never request IDs, confirmation codes or credentials. Check both the original row and its `binding_generation` in `channel_conversations`. Switching away and back, a handover, or a restart can invalidate pending card updates. See [IM](../../../docs/architecture/integration/im-channel.md) and [Cron](../../../docs/architecture/infra/cron.md).
 
 - Skill installation: `skills/ha-skill-installer/scripts/install_skill.py` prepares a temporary snapshot, verifies its digest, and atomically publishes without replacement. The installed `.hope-skill-install.json` records source and file hashes. Use `skill({name, action:"inspect"})` to refresh the catalog and compare `baseDir` with the intended destination; inspect never activates the skill. Trace `category='skills'`, `source='inspect'`. Missing prerequisites or a different winning source are distinct from failed file installation.
 

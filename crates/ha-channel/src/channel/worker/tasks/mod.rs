@@ -52,6 +52,7 @@ struct Scope {
     sender: String,
     session: String,
     attach: i64,
+    generation: i64,
 }
 
 impl Scope {
@@ -76,6 +77,7 @@ impl Scope {
             sender: msg.sender_id.clone(),
             session: session.into(),
             attach: chat.id,
+            generation: chat.binding_generation,
         })
     }
 
@@ -101,9 +103,10 @@ impl Scope {
     /// A stale row may disappear but cannot select another list position.
     fn key(&self, job: &CronJob) -> String {
         let raw = format!(
-            "{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}",
             self.session,
             self.attach,
+            self.generation,
             job.id,
             job.revision,
             job.status.as_str()

@@ -1,5 +1,7 @@
 //! Shared, transport-independent controls for IM-only menus.
+use super::ask_user::InteractiveAttachIdentity;
 use super::slash::ChannelSlashOutcome;
+use ha_core::channel::db::ChannelDB;
 use ha_core::channel::types::InlineButton;
 use ha_core::i18n::{current_ui_locale, pick_locale};
 
@@ -119,27 +121,44 @@ pub(super) fn private_view(text: &str) -> bool {
 /// delivered to the same user on this exact route, once per displayed view.
 #[derive(Hash, Eq, PartialEq)]
 struct Origin {
-    channel: String,
-    account: String,
-    chat: String,
-    thread: Option<String>,
-    session: String,
+    binding: InteractiveAttachIdentity,
     sender: String,
     message: String,
 }
 
 impl Origin {
-    fn new(msg: &MsgContext, session: &str, message: &str) -> Self {
+    fn new(msg: &MsgContext, binding: &InteractiveAttachIdentity, message: &str) -> Self {
         Self {
-            channel: msg.channel_id.to_string(),
-            account: msg.account_id.clone(),
-            chat: msg.chat_id.clone(),
-            thread: msg.thread_id.clone(),
-            session: session.into(),
+            binding: binding.clone(),
             sender: msg.sender_id.clone(),
             message: message.into(),
         }
     }
+}
+
+/// Capture the binding *before* dispatch. Never grant a menu to a replacement
+/// session if a switch takes place while the provider is sending the message.
+pub(super) async fn capture(
+    db: &ChannelDB,
+    msg: &MsgContext,
+    session: &str,
+) -> Option<InteractiveAttachIdentity> {
+    if !editable(msg) || msg.sender_id.trim().is_empty() {
+        return None;
+    }
+    let db = db.clone();
+    let sid = session.to_owned();
+    let chat = ha_core::blocking::run_blocking(move || db.get_conversation_by_session(&sid))
+        .await
+        .ok()??;
+    if chat.channel_id != msg.channel_id.to_string()
+        || chat.account_id != msg.account_id
+        || chat.chat_id != msg.chat_id
+        || chat.thread_id != msg.thread_id
+    {
+        return None;
+    }
+    InteractiveAttachIdentity::from_conversation(session, &chat).ok()
 }
 
 static VIEWS: LazyLock<Mutex<lru::LruCache<Origin, Vec<String>>>> =
@@ -151,11 +170,11 @@ fn editable(msg: &MsgContext) -> bool {
 
 pub(super) fn remember(
     msg: &MsgContext,
-    session: &str,
+    binding: Option<&InteractiveAttachIdentity>,
     message: Option<&str>,
     buttons: &[Vec<InlineButton>],
 ) {
-    let Some(id) = message.filter(|s| !s.is_empty()) else {
+    let (Some(binding), Some(id)) = (binding, message.filter(|s| !s.is_empty())) else {
         return;
     };
     if !editable(msg) || buttons.is_empty() {
@@ -172,7 +191,7 @@ pub(super) fn remember(
         })
         .collect();
     if let Ok(mut views) = VIEWS.lock() {
-        views.put(Origin::new(msg, session, id), commands);
+        views.put(Origin::new(msg, binding, id), commands);
     }
 }
 
@@ -182,7 +201,7 @@ pub(super) enum Action {
     Expired,
 }
 
-pub(super) fn action(msg: &MsgContext, session: &str) -> Action {
+pub(super) fn action(msg: &MsgContext, binding: Option<&InteractiveAttachIdentity>) -> Action {
     let Some(rest) = msg.raw.get("slash_callback_rest").and_then(|v| v.as_str()) else {
         return Action::Send;
     };
@@ -192,7 +211,10 @@ pub(super) fn action(msg: &MsgContext, session: &str) -> Action {
     if msg.text.as_deref().and_then(|t| t.strip_prefix('/')) != Some(rest) {
         return Action::Expired;
     }
-    let key = Origin::new(msg, session, &msg.message_id);
+    let Some(binding) = binding else {
+        return Action::Expired;
+    };
+    let key = Origin::new(msg, binding, &msg.message_id);
     if let Ok(mut views) = VIEWS.lock() {
         if views
             .peek(&key)

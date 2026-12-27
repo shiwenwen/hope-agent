@@ -2869,6 +2869,7 @@ mod tests {
         let conversation =
             |id, session_id: &str, thread_id: &str| ha_core::channel::db::ChannelConversation {
                 id,
+                binding_generation: 0,
                 channel_id: "telegram".to_string(),
                 account_id: "acct-shared".to_string(),
                 chat_id: "chat-shared".to_string(),
