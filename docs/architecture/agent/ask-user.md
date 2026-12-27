@@ -515,6 +515,8 @@ ask_user:{request_id}:c                                  // 整体取消
 
 布局：每题选项按顺序填、满 3 个换行（Telegram 友好的短行）；不满 3 的独占一行；`multi_select` 题追加一行 `✅ Done with Q{N}`；所有题填完追加一行 `❌ Cancel`。按钮显示文本形如 `[1a] ★ 标签`，`option_marker(qi, oi)` 生成 `qi` 十进制 + `oi` 单字母（`a..z`）的编号。全部 callback 受 Telegram 最严的 64-byte 上限；超限则发送前回退文本。旧 `select/done/cancel` 格式仅作滚动重启期读取兼容，同样经过 identity、timeout 与越界检查。
 
+飞书和 Telegram 使用 `CallbackFeedback` 区分选择进度与提交结果。单选在所有题目均有答案且题组不含多选时提交，多选等待「完成」。多次点击同一选项会切换选择状态。回执只使用题干和已选选项的显示名，不包含机器值、自由输入或文件名。接收端已关闭时按取消清理并返回错误，重复取消也不能确认成功。仅提交成功或确实取消了待答问题的操作可以替换原消息。
+
 ### 受限文件输入
 
 `input_kind=file` 是公共问答语义，不承载 Discord/Slack 私有 JSON。当前 PoC 必须独占一组问题，`AskUserFileConstraints` 强制 `count=1`、最大 10 MiB，类型只允许 `application/pdf`、`text/plain`、`text/markdown`。工具只允许在已经绑定 IM 的会话中发出文件题。

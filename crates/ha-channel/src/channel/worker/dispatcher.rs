@@ -190,8 +190,31 @@ async fn enqueue_channel_message(
                 recipient_user_id: Some(&msg.sender_id),
                 recipient_tenant_id: msg.sender_tenant_id.as_deref(),
             };
-            let notice = format!("⚠️ I couldn't queue this message: {error}");
-            let _ = send_text_chunks(plugin, &target, &notice, None, &[]).await;
+            app_warn!(
+                "channel",
+                "turn_queue_ack",
+                "[{}] Queue admission failed: {}",
+                channel_id,
+                ha_core::logging::redact_sensitive(&error.to_string())
+            );
+            let notice = ha_core::i18n::pick_locale(
+                ha_core::i18n::current_ui_locale(),
+                [
+                    "⚠️ 消息未能排队，请稍后重试。",
+                    "⚠️ 訊息未能排入佇列，請稍後再試。",
+                    "⚠️ Couldn't queue this message. Please try again later.",
+                    "⚠️ メッセージをキューに追加できませんでした。後でもう一度お試しください。",
+                    "⚠️ 메시지를 대기열에 추가하지 못했습니다. 잠시 후 다시 시도하세요.",
+                    "⚠️ No se pudo poner el mensaje en cola. Inténtalo más tarde.",
+                    "⚠️ Não foi possível colocar a mensagem na fila. Tente mais tarde.",
+                    "⚠️ Не удалось добавить сообщение в очередь. Попробуйте позже.",
+                    "⚠️ تعذرت إضافة الرسالة إلى قائمة الانتظار. حاول لاحقًا.",
+                    "⚠️ Mesaj sıraya alınamadı. Daha sonra tekrar deneyin.",
+                    "⚠️ Không thể đưa tin nhắn vào hàng đợi. Vui lòng thử lại sau.",
+                    "⚠️ Mesej tidak dapat dimasukkan ke dalam baris gilir. Cuba lagi nanti.",
+                ],
+            );
+            let _ = send_text_chunks(plugin, &target, notice, None, &[]).await;
             return Ok(());
         }
     };
@@ -232,6 +255,9 @@ async fn enqueue_channel_message(
         }
     }
     super::turn_queue::kick(session_id);
+    if !outcome.queued_behind_work {
+        return Ok(());
+    }
     let target = DeliveryTarget {
         account_id: &account.id,
         chat_id: &msg.chat_id,
@@ -241,13 +267,24 @@ async fn enqueue_channel_message(
         recipient_user_id: Some(&msg.sender_id),
         recipient_tenant_id: msg.sender_tenant_id.as_deref(),
     };
-    let delivery = send_text_chunks(
-        plugin,
-        &target,
-        "⏳ Message queued. I'll add it at the next safe tool boundary, or continue with it after the current reply.",
-        None,
-        &[],
+    let notice = ha_core::i18n::pick_locale(
+        ha_core::i18n::current_ui_locale(),
+        [
+            "⏳ 已排队，稍后处理。",
+            "⏳ 已排入佇列，稍後處理。",
+            "⏳ Queued. I'll get to this shortly.",
+            "⏳ キューに追加しました。順次処理します。",
+            "⏳ 대기열에 추가했습니다. 곧 처리할게요.",
+            "⏳ En cola. Lo atenderé en breve.",
+            "⏳ Na fila. Vou processar em breve.",
+            "⏳ В очереди. Скоро обработаю.",
+            "⏳ أُضيفت إلى قائمة الانتظار. سأعالجها قريبًا.",
+            "⏳ Sıraya alındı. Birazdan işleme alacağım.",
+            "⏳ Đã xếp hàng. Tôi sẽ xử lý sớm.",
+            "⏳ Dalam baris gilir. Saya akan memprosesnya sebentar lagi.",
+        ],
     );
+    let delivery = send_text_chunks(plugin, &target, notice, None, &[]);
     tokio::pin!(delivery);
     tokio::select! {
         biased;

@@ -12,7 +12,7 @@ use super::api::{
     GetUpdatesResponse, MessageItem, WeChatApi, WeChatMessage, MESSAGE_ITEM_TYPE_TEXT,
     MESSAGE_ITEM_TYPE_VOICE, MESSAGE_TYPE_BOT,
 };
-use super::{WeChatSharedState, QUOTED_TEXT_KEY, QUOTED_TEXT_MAX_BYTES};
+use super::{WeChatSharedState, QUOTED_TEXT_KEY};
 
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 const BACKOFF_DELAY: Duration = Duration::from_secs(30);
@@ -222,13 +222,10 @@ fn convert_update(account_id: &str, update: WeChatMessage) -> Option<MsgContext>
         .item_list
         .iter()
         .filter_map(|item| item.ref_msg.as_ref()?.message_item.as_deref())
-        .find_map(item_text);
+        .find_map(item_text)
+        .and_then(ha_core::channel::types::bounded_quoted_text);
     let mut raw = quote
-        .map(|quote| {
-            serde_json::json!({
-                (QUOTED_TEXT_KEY): ha_core::truncate_utf8(quote, QUOTED_TEXT_MAX_BYTES)
-            })
-        })
+        .map(|quote| serde_json::json!({ (QUOTED_TEXT_KEY): quote }))
         .unwrap_or_default();
     crate::channel::inbound_media_common::embed_pending_refs(&mut raw, pending);
 

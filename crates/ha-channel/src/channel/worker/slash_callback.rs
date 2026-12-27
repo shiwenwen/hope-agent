@@ -25,16 +25,15 @@ pub async fn inject_slash_callback(
     rest: &str,
     inbound_tx: &mpsc::Sender<InboundEvent>,
     source: &'static str,
-) {
-    if chat_id.is_empty() {
+) -> bool {
+    if chat_id.trim().is_empty() || rest.trim().is_empty() {
         app_warn!(
             "channel",
             source,
-            "[{}] slash callback dropped: empty chat_id (rest={})",
-            account_id,
-            rest
+            "[{}] slash callback dropped: missing chat or command",
+            account_id
         );
-        return;
+        return false;
     }
 
     let chat_type = ha_core::globals::get_channel_db()
@@ -73,7 +72,9 @@ pub async fn inject_slash_callback(
             account_id,
             e
         );
+        return false;
     }
+    true
 }
 
 #[cfg(test)]

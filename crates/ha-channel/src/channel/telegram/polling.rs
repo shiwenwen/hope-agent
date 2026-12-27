@@ -3,6 +3,9 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::api::TelegramBotApi;
+use crate::channel::worker::ask_user::{
+    callback_unavailable, handle_interactive_callback, CallbackFeedback, InteractiveCallbackSource,
+};
 use ha_core::channel::types::*;
 
 const MEDIA_CAPTION_KEY: &str = "telegram_media_caption";
@@ -155,19 +158,29 @@ async fn convert_update(
             convert_message(msg, account_id, bot_id, bot_username).await
         }
         UpdateKind::CallbackQuery(cb) => {
-            // Handle approval / ask_user / slash callbacks directly (don't create MsgContext)
-            if let Some(data) = cb.data.as_ref() {
-                if crate::channel::worker::approval::is_approval_callback(data) {
-                    handle_approval_callback_query(api, account_id, cb).await;
-                    return None;
-                }
-                if crate::channel::worker::ask_user::is_ask_user_callback(data) {
-                    handle_ask_user_callback_query(api, account_id, cb).await;
-                    return None;
-                }
+            if let Some(data) = cb.data.as_deref() {
                 if let Some(rest) = data.strip_prefix("slash:") {
-                    inject_slash_callback_from_query(cb, account_id, rest, inbound_tx).await;
-                    return None;
+                    let sent =
+                        inject_slash_callback_from_query(cb, account_id, rest, inbound_tx).await;
+                    answer_query(api, cb, (!sent).then(callback_unavailable)).await;
+                } else if crate::channel::worker::approval::is_approval_callback(data)
+                    || crate::channel::worker::ask_user::is_ask_user_callback(data)
+                {
+                    let source = cb
+                        .message
+                        .as_ref()
+                        .and_then(|m| m.regular_message())
+                        .map(|msg| {
+                            InteractiveCallbackSource::new(
+                                ChannelId::Telegram,
+                                account_id,
+                                msg.chat.id.0.to_string(),
+                                msg.thread_id.map(|tid| tid.to_string()).as_deref(),
+                            )
+                        });
+                    let result =
+                        handle_interactive_callback(data, source, "telegram::polling").await;
+                    present_callback(api, cb, result).await;
                 }
             }
             None
@@ -186,11 +199,13 @@ async fn convert_message(
     // A private-assistant pairing secret mistakenly sent to a work bot is
     // discarded before ordinary history, slash commands or model processing.
     let pairing_prefix = ha_core::personal_assistant_im::PAIR_COMMAND.trim_end();
-    if [msg.text(), caption]
-        .into_iter()
-        .flatten()
-        .any(|text| text.trim_start().starts_with(pairing_prefix))
-    {
+    if [msg.text(), caption].into_iter().flatten().any(|text| {
+        text.trim_start().starts_with(pairing_prefix)
+            || text.match_indices(pairing_prefix).any(|(offset, _)| {
+                text[offset + pairing_prefix.len()..]
+                    .starts_with(|ch: char| ch.is_whitespace() || ch == '@')
+            })
+    }) {
         return None;
     }
     // Broadcast channel post 通常没有 msg.from（频道身份发的，无个人 sender），
@@ -297,150 +312,55 @@ async fn convert_message(
     })
 }
 
-/// Handle an approval callback query: submit the approval response, answer the
-/// callback query to dismiss the loading spinner, and edit the message to show
-/// the result (removing the inline keyboard).
-async fn handle_approval_callback_query(
+async fn answer_query(
     api: &TelegramBotApi,
-    account_id: &str,
     cb: &teloxide::types::CallbackQuery,
+    label: Option<&str>,
 ) {
-    let data = match cb.data.as_ref() {
-        Some(d) => d,
-        None => return,
-    };
-
-    // Handle the approval
-    let callback_source = cb
-        .message
-        .as_ref()
-        .and_then(|m| m.regular_message())
-        .map(|msg| {
-            crate::channel::worker::ask_user::InteractiveCallbackSource::new(
-                ha_core::channel::types::ChannelId::Telegram,
-                account_id,
-                msg.chat.id.0.to_string(),
-                msg.thread_id.map(|tid| tid.to_string()).as_deref(),
-            )
-        });
-    let result_text = match crate::channel::worker::approval::handle_approval_callback_with_source(
-        data,
-        callback_source,
-        "telegram::polling",
-    )
-    .await
-    {
-        Ok(label) => label.to_string(),
-        Err(e) => format!("Error: {}", e),
-    };
-
-    // Answer the callback query to dismiss the loading spinner
-    if let Err(e) = api
-        .answer_callback_query(&cb.id.0, Some(&result_text))
-        .await
-    {
+    if let Err(e) = api.answer_callback_query(&cb.id.0, label).await {
         app_warn!(
             "channel",
             "telegram::polling",
-            "Failed to answer approval callback query: {}",
+            "Failed to acknowledge button: {}",
             e
         );
-    }
-
-    // Edit the original message to show the result and remove the inline keyboard
-    if let Some(msg) = cb.message.as_ref().and_then(|m| m.regular_message()) {
-        let chat_id = msg.chat.id.0;
-        let message_id = msg.id.0;
-
-        // Append the result to the original message text
-        let original_text = msg.text().unwrap_or("Tool approval");
-        let updated_text = format!("{}\n\n{}", original_text, result_text);
-
-        if let Err(e) = api
-            .edit_message_text(chat_id, message_id, &updated_text, None)
-            .await
-        {
-            app_warn!(
-                "channel",
-                "telegram::polling",
-                "Failed to edit approval message: {}",
-                e
-            );
-        }
-
-        // Remove inline keyboard
-        if let Err(e) = api.remove_inline_keyboard(chat_id, message_id).await {
-            app_warn!(
-                "channel",
-                "telegram::polling",
-                "Failed to remove approval keyboard: {}",
-                e
-            );
-        }
     }
 }
 
-/// Handle an ask_user callback query: update in-progress answer state (or
-/// submit if the last question just got answered), answer the callback query
-/// to dismiss the loading spinner, and optionally remove the inline keyboard
-/// when the group is fully resolved.
-async fn handle_ask_user_callback_query(
+/// Acknowledge every click, but retire the original keyboard only after the
+/// source-bound request was actually resolved. A stale click must not edit it.
+pub(super) async fn present_callback(
     api: &TelegramBotApi,
-    account_id: &str,
     cb: &teloxide::types::CallbackQuery,
+    result: anyhow::Result<CallbackFeedback>,
 ) {
-    let data = match cb.data.as_ref() {
-        Some(d) => d,
-        None => return,
-    };
-
-    let callback_source = cb
-        .message
-        .as_ref()
-        .and_then(|m| m.regular_message())
-        .map(|msg| {
-            crate::channel::worker::ask_user::InteractiveCallbackSource::new(
-                ha_core::channel::types::ChannelId::Telegram,
-                account_id,
-                msg.chat.id.0.to_string(),
-                msg.thread_id.map(|tid| tid.to_string()).as_deref(),
-            )
-        });
-    let result_text = match crate::channel::worker::ask_user::handle_ask_user_callback_with_source(
-        data,
-        callback_source,
-        "telegram::polling",
-    )
-    .await
-    {
-        Ok(label) => label.to_string(),
-        Err(e) => format!("Error: {}", e),
-    };
-
-    if let Err(e) = api
-        .answer_callback_query(&cb.id.0, Some(&result_text))
-        .await
-    {
+    let Ok(feedback) = result else {
         app_warn!(
             "channel",
             "telegram::polling",
-            "Failed to answer ask_user callback query: {}",
-            e
+            "Button action was not applied"
         );
-    }
-
-    // Only remove keyboard when the whole group is done (Answered / Cancelled).
-    let finished = result_text.contains("Answered") || result_text.contains("Cancelled");
-    if finished {
+        answer_query(api, cb, Some(callback_unavailable())).await;
+        return;
+    };
+    answer_query(api, cb, Some(feedback.label())).await;
+    if let CallbackFeedback::Resolved { label, detail } = feedback {
         if let Some(msg) = cb.message.as_ref().and_then(|m| m.regular_message()) {
-            let chat_id = msg.chat.id.0;
-            let message_id = msg.id.0;
-            let original_text = msg.text().unwrap_or("Question");
-            let updated_text = format!("{}\n\n{}", original_text, result_text);
-            let _ = api
-                .edit_message_text(chat_id, message_id, &updated_text, None)
-                .await;
-            let _ = api.remove_inline_keyboard(chat_id, message_id).await;
+            // Approval callbacks retain their original prompt. Questions use
+            // the bounded receipt containing only previously displayed labels.
+            let text = if detail.is_empty() {
+                format!("{}\n\n{label}", msg.text().unwrap_or_default())
+            } else {
+                format!("{label}\n\n{detail}")
+            };
+            if let Err(e) = api.finish_interaction(msg.chat.id.0, msg.id.0, &text).await {
+                app_warn!(
+                    "channel",
+                    "telegram::polling",
+                    "Failed to update resolved prompt: {}",
+                    e
+                );
+            }
         }
     }
 }
@@ -457,16 +377,15 @@ async fn inject_slash_callback_from_query(
     account_id: &str,
     rest: &str,
     inbound_tx: &mpsc::Sender<InboundEvent>,
-) {
+) -> bool {
     let Some(msg) = cb.message.as_ref().and_then(|m| m.regular_message()) else {
         app_warn!(
             "channel",
             "telegram::polling",
-            "[{}] slash callback dropped: callback has no regular message ({})",
-            account_id,
-            rest
+            "[{}] slash callback dropped: callback has no regular message",
+            account_id
         );
-        return;
+        return false;
     };
 
     let chat_id = msg.chat.id.0.to_string();
@@ -485,14 +404,14 @@ async fn inject_slash_callback_from_query(
         inbound_tx,
         "telegram::polling",
     )
-    .await;
+    .await
 }
 
 /// Check if the bot is addressed in a group message.
 ///
 /// Returns true if:
 /// - The message is a reply to the bot's message
-/// - The message text contains @bot_username
+/// - Telegram marked @bot_username in the message text or media caption
 /// - The message text starts with a / command
 fn is_bot_addressed(msg: &teloxide::types::Message, bot_id: i64, bot_username: &str) -> bool {
     // Reply to bot's message
@@ -504,43 +423,160 @@ fn is_bot_addressed(msg: &teloxide::types::Message, bot_id: i64, bot_username: &
         }
     }
 
-    // @mention in text
-    if let Some(text) = msg.text() {
-        let mention = format!("@{}", bot_username);
-        if text.contains(&mention) {
-            return true;
-        }
-        // Also check entities for bot_command type
-        if text.starts_with('/') {
-            return true;
-        }
+    // Commands are accepted only as message text. A caption belongs to the
+    // attachment, even when it starts with a slash.
+    if msg.text().is_some_and(|text| text.starts_with('/')) {
+        return true;
+    }
+    if bot_username.is_empty() {
+        return false;
+    }
+    let Some((text, entities)) = msg
+        .text()
+        .zip(msg.entities())
+        .or_else(|| msg.caption().zip(msg.caption_entities()))
+    else {
+        return false;
+    };
+    let mention = format!("@{bot_username}");
+    // Retain the plain-text fallback for older gateways without annotations.
+    // Captions require an actual mention entity, never a substring match.
+    if entities.is_empty() && msg.text().is_some() {
+        return text
+            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '@')
+            .any(|token| token.eq_ignore_ascii_case(&mention));
     }
 
-    // Check for mention entities
-    if let Some(entities) = msg.entities() {
-        for entity in entities {
-            if let teloxide::types::MessageEntityKind::Mention = entity.kind {
-                if let Some(text) = msg.text() {
-                    // Safe UTF-8 extraction: use char boundaries instead of byte offsets
-                    let mention_text: String = text
-                        .chars()
-                        .skip(entity.offset)
-                        .take(entity.length)
-                        .collect();
-                    if mention_text.eq_ignore_ascii_case(&format!("@{}", bot_username)) {
-                        return true;
-                    }
+    // Telegram offsets are UTF-16 code units. A broken range (including one
+    // inside an emoji) must not panic or count as addressing the bot.
+    let units: Vec<_> = text.encode_utf16().collect();
+    entities.iter().any(|entity| {
+        if !matches!(entity.kind, teloxide::types::MessageEntityKind::Mention)
+            || entity.length != mention.len()
+        {
+            return false;
+        }
+        units
+            .get(entity.offset..)
+            .and_then(|tail| {
+                // Reject a broken entity that ends partway through a longer username.
+                if tail.get(entity.length).is_some_and(|&next| {
+                    char::from_u32(u32::from(next))
+                        .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                }) {
+                    return None;
                 }
-            }
-        }
-    }
-
-    false
+                tail.get(..entity.length)
+            })
+            .and_then(|part| String::from_utf16(part).ok())
+            .is_some_and(|name| name.eq_ignore_ascii_case(&mention))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn button_click(data: &str) -> teloxide::types::CallbackQuery {
+        serde_json::from_value(serde_json::json!({
+            "id": "query-1", "data": data, "chat_instance": "instance",
+            "from": {"id": 42, "is_bot": false, "first_name": "Owner"},
+            "message": {
+                "message_id": 10, "date": 1700000000, "text": "Choose",
+                "chat": {"id": -100123, "type": "supergroup", "title": "Group", "is_forum": true},
+                "message_thread_id": 42, "is_topic_message": true
+            }
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn localized_callbacks_only_retire_completed_keyboards_and_ack_slash_commands() {
+        use serde_json::{json, Value};
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        for (method_name, count, result) in [
+            ("answerCallbackQuery", 5, json!(true)),
+            (
+                "editMessageText",
+                2,
+                json!({
+                    "message_id": 10, "date": 1700000000, "text": "Done",
+                    "chat": {"id": -100123, "type": "supergroup", "title": "Group"}
+                }),
+            ),
+        ] {
+            Mock::given(method("POST"))
+                .and(path_regex(format!("(?i)/{method_name}$")))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(json!({"ok": true, "result": result})),
+                )
+                .expect(count)
+                .mount(&server)
+                .await;
+        }
+        let api = TelegramBotApi::isolated(&server);
+        let cb = button_click("ask_user:example:c");
+        present_callback(&api, &cb, Ok(CallbackFeedback::Pending("✓ 已选择"))).await;
+        present_callback(
+            &api,
+            &cb,
+            Ok(CallbackFeedback::Resolved {
+                label: "✅ 已回答",
+                detail: "先写哪版？\n✓ 先写 6 条".into(),
+            }),
+        )
+        .await;
+        present_callback(
+            &api,
+            &cb,
+            Ok(CallbackFeedback::Resolved {
+                label: "❌ 已取消",
+                detail: "先写哪版？".into(),
+            }),
+        )
+        .await;
+
+        let (tx, mut rx) = mpsc::channel(2);
+        for data in ["approval:private-id:deny", "slash:think high"] {
+            let update = teloxide::types::Update {
+                id: teloxide::types::UpdateId(1),
+                kind: teloxide::types::UpdateKind::CallbackQuery(button_click(data)),
+            };
+            assert!(
+                convert_update(&api, &update, "account", 100, "hope_bot", &tx)
+                    .await
+                    .is_none()
+            );
+        }
+        let InboundEvent::Message(msg) = rx.try_recv().unwrap() else {
+            panic!("missing command")
+        };
+        assert_eq!(msg.thread_id.as_deref(), Some("42"));
+        assert_eq!(msg.text.as_deref(), Some("/think high"));
+        assert!(rx.try_recv().is_err());
+
+        let requests = server.received_requests().await.unwrap();
+        let bodies: Vec<Value> = requests
+            .iter()
+            .map(|req| req.body_json().unwrap())
+            .collect();
+        assert_eq!(bodies.len(), 7);
+        assert_eq!(bodies[0]["text"], "✓ 已选择");
+        assert_eq!(bodies[2]["text"], "✅ 已回答\n\n先写哪版？\n✓ 先写 6 条");
+        assert_eq!(bodies[4]["text"], "❌ 已取消\n\n先写哪版？");
+        for body in [&bodies[2], &bodies[4]] {
+            assert_eq!(body["chat_id"], -100123);
+            assert_eq!(body["message_id"], 10);
+            assert_eq!(body["reply_markup"]["inline_keyboard"], json!([]));
+            assert_eq!(body["link_preview_options"]["is_disabled"], true);
+        }
+        assert_eq!(bodies[5]["text"], callback_unavailable());
+        assert_eq!(bodies[6]["callback_query_id"], "query-1");
+        assert!(!format!("{bodies:?}").contains("private-id"));
+    }
 
     fn photo_message(caption: &str) -> teloxide::types::Message {
         serde_json::from_value(serde_json::json!({
@@ -575,5 +611,100 @@ mod tests {
                 .await
                 .is_none()
         );
+        let addressed = group_photo(
+            &format!("@hope_bot {pairing_prefix}test-only"),
+            serde_json::json!([{"type":"mention", "offset":0, "length":9}]),
+        );
+        assert!(
+            convert_message(&addressed, "telegram-account", 100, "hope_bot")
+                .await
+                .is_none()
+        );
+    }
+
+    fn group_photo(caption: &str, entities: serde_json::Value) -> teloxide::types::Message {
+        serde_json::from_value(serde_json::json!({
+            "message_id": 10, "date": 1700000000,
+            "chat":{"id":-100123, "type":"supergroup", "title":"Group", "is_forum":true},
+            "message_thread_id": 42, "is_topic_message":true,
+            "from":{"id":42, "is_bot":false, "first_name":"Owner"},
+            "photo":[{"file_id":"photo-id", "file_unique_id":"unique-id", "width":32, "height":32}],
+            "caption":caption, "caption_entities":entities
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn group_caption_mention_uses_utf16_and_keeps_the_topic_and_caption() {
+        let caption = "📷 看看 @Hope_Bot 这张图";
+        let message = group_photo(
+            caption,
+            serde_json::json!([{"type":"mention", "offset":6, "length":9}]),
+        );
+        let inbound = convert_message(&message, "telegram-account", 100, "hope_bot")
+            .await
+            .unwrap();
+        assert!(inbound.was_mentioned);
+        assert_eq!(inbound.chat_type, ChatType::Forum);
+        assert_eq!(inbound.thread_id.as_deref(), Some("42"));
+        assert_eq!(inbound_caption(&inbound), Some(caption));
+        assert!(inbound.text.is_none());
+        assert!(crate::channel::inbound_media_common::has_pending_refs(
+            &inbound
+        ));
+    }
+
+    #[test]
+    fn group_text_preserves_commands_and_exact_legacy_mentions() {
+        for (text, expected) in [
+            ("/help", true),
+            ("请 @Hope_Bot 看看", true),
+            ("@hope_bot2", false),
+            ("mail@hope_bot", false),
+        ] {
+            let message = serde_json::from_value(serde_json::json!({
+                "message_id": 10, "date": 1700000000,
+                "chat": {"id": -100123, "type": "group", "title": "Group"},
+                "text": text
+            }))
+            .unwrap();
+            assert_eq!(is_bot_addressed(&message, 100, "hope_bot"), expected);
+        }
+    }
+
+    #[test]
+    fn group_caption_requires_a_real_mention_of_this_bot() {
+        use serde_json::json;
+
+        for (caption, entities) in [
+            ("/stop", json!([])),
+            (
+                "@hope_bot",
+                json!([{"type":"code", "offset":0, "length":9}]),
+            ),
+            (
+                "@hope_bot2",
+                json!([{"type":"mention", "offset":0, "length":10}]),
+            ),
+            (
+                "@hope_bot2",
+                json!([{"type":"mention", "offset":0, "length":9}]),
+            ),
+            (
+                "@otherbot",
+                json!([{"type":"mention", "offset":0, "length":9}]),
+            ),
+            (
+                "📷@hope_bot",
+                json!([{"type":"mention", "offset":1, "length":9}]),
+            ),
+            (
+                "@hope_bot",
+                json!([{"type":"mention", "offset":9000, "length":9}]),
+            ),
+        ] {
+            let message = group_photo(caption, entities);
+            assert!(!is_bot_addressed(&message, 100, "hope_bot"));
+        }
     }
 }

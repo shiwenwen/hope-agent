@@ -425,6 +425,13 @@ impl std::error::Error for CardStreamError {}
 // ── Inbound Message Context ──────────────────────────────────────
 // Normalized inbound message from any channel.
 
+/// Bound the quoted reference identically at ingress, replay and insertion
+/// into an active turn. The current user message is handled independently.
+pub fn bounded_quoted_text(text: &str) -> Option<&str> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| crate::truncate_utf8(text, 2 * 1024))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MsgContext {

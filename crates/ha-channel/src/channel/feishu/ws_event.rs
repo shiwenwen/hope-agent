@@ -10,6 +10,9 @@ use tokio::time::Instant as TokioInstant;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use crate::channel::worker::ask_user::{
+    callback_unavailable, handle_interactive_callback, CallbackFeedback, InteractiveCallbackSource,
+};
 use crate::channel::ws;
 use ha_core::channel::types::*;
 
@@ -853,52 +856,71 @@ async fn handle_card_action(
         app_warn!(
             "channel",
             "feishu:gateway",
-            "[{}] card.action.trigger value not recognized: {}",
-            account_id,
-            serde_json::to_string(event_data).unwrap_or_default()
+            "[{}] Unrecognized card action",
+            account_id
         );
         return None;
     };
 
     if let Some(rest) = value.strip_prefix("slash:") {
-        inject_slash_callback(rest, event_data, account_id, inbound_tx).await;
-        Some(card_action_toast("success", "Command sent"))
-    } else {
-        let chat_id = event_str_at(event_data, "/context/open_chat_id");
-        let callback_source = Some(
-            crate::channel::worker::ask_user::InteractiveCallbackSource::new(
-                ChannelId::Feishu,
-                account_id,
-                &chat_id,
-                None,
-            ),
-        );
-        let result = if crate::channel::worker::approval::is_approval_callback(value) {
-            crate::channel::worker::approval::handle_approval_callback_with_source(
-                value,
-                callback_source,
-                "feishu:gateway",
-            )
-            .await
-        } else if crate::channel::worker::ask_user::is_ask_user_callback(value) {
-            crate::channel::worker::ask_user::handle_ask_user_callback_with_source(
-                value,
-                callback_source,
-                "feishu:gateway",
-            )
-            .await
+        let sent = inject_slash_callback(rest, event_data, account_id, inbound_tx).await;
+        return Some(if sent {
+            let label = ha_core::i18n::pick_locale(
+                ha_core::i18n::current_ui_locale(),
+                [
+                    "已发送命令",
+                    "已傳送指令",
+                    "Command sent",
+                    "コマンドを送信しました",
+                    "명령을 보냈습니다",
+                    "Comando enviado",
+                    "Comando enviado",
+                    "Команда отправлена",
+                    "تم إرسال الأمر",
+                    "Komut gönderildi",
+                    "Đã gửi lệnh",
+                    "Arahan dihantar",
+                ],
+            );
+            card_action_toast("success", label)
         } else {
-            return Some(card_action_toast("warning", "Unsupported action"));
-        };
-
-        match result {
-            Ok(label) => Some(card_action_toast("success", &label)),
-            Err(e) => {
-                app_warn!("channel", "feishu:gateway", "Card action failed: {}", e);
-                Some(card_action_toast("error", "Action failed"))
-            }
-        }
+            card_action_toast("error", callback_unavailable())
+        });
     }
+
+    let chat_id = event_str_at(event_data, "/context/open_chat_id");
+    let source = InteractiveCallbackSource::new(ChannelId::Feishu, account_id, chat_id, None);
+    let result = handle_interactive_callback(value, Some(source), "feishu:gateway").await;
+    Some(card_action_response(result))
+}
+
+fn card_action_response(result: anyhow::Result<CallbackFeedback>) -> serde_json::Value {
+    let Ok(feedback) = result else {
+        app_warn!("channel", "feishu:gateway", "Card action was not applied");
+        return card_action_toast("error", callback_unavailable());
+    };
+    let mut response = card_action_toast("success", feedback.label());
+    // Inline update in the existing WebSocket ACK. No follow-up send, no
+    // buttons on a completed card and no Markdown evaluation of the excerpt.
+    if let CallbackFeedback::Resolved { label, detail } = feedback {
+        let content = if detail.trim().is_empty() {
+            label
+        } else {
+            &detail
+        };
+        response["card"] = serde_json::json!({
+            "type": "raw",
+            "data": {
+                "schema": "2.0",
+                "header": {"title": {"tag": "plain_text", "content": label}},
+                "body": {"elements": [{
+                    "tag": "div",
+                    "text": {"tag": "plain_text", "content": content}
+                }]}
+            }
+        });
+    }
+    response
 }
 
 fn card_action_toast(kind: &str, content: &str) -> serde_json::Value {
@@ -931,7 +953,7 @@ async fn inject_slash_callback(
     event_data: &serde_json::Value,
     account_id: &str,
     inbound_tx: &mpsc::Sender<InboundEvent>,
-) {
+) -> bool {
     let chat_id = event_str_at(event_data, "/context/open_chat_id");
     let sender_id = event_str_at(event_data, "/operator/open_id");
     let message_id = event_str_at(event_data, "/context/open_message_id");
@@ -947,7 +969,7 @@ async fn inject_slash_callback(
         inbound_tx,
         "feishu:gateway",
     )
-    .await;
+    .await
 }
 
 /// Extract our `hope_callback` string from a `card.action.trigger` event.
@@ -1078,8 +1100,12 @@ mod tests {
     }
 
     #[test]
-    fn ack_payload_base64_encodes_card_action_response_data() {
-        let response = card_action_toast("success", "Done");
+    fn ack_payload_base64_encodes_a_plain_text_receipt_without_live_actions() {
+        let detail = "先写哪版？\n✓ 先写 6 条 <at id=all>";
+        let response = card_action_response(Ok(CallbackFeedback::Resolved {
+            label: "✅ 已回答",
+            detail: detail.to_string(),
+        }));
         let payload = build_ack_payload(200, Some(&response));
         let parsed: serde_json::Value = serde_json::from_slice(&payload).unwrap();
 
@@ -1091,6 +1117,39 @@ mod tests {
         let decoded_json: serde_json::Value = serde_json::from_slice(&decoded).unwrap();
 
         assert_eq!(decoded_json, response);
+        assert_eq!(response["toast"]["content"], "✅ 已回答");
+        assert_eq!(response["card"]["type"], "raw");
+        let card = &response["card"]["data"];
+        assert_eq!(card["schema"], "2.0");
+        assert_eq!(card["header"]["title"]["content"], "✅ 已回答");
+        let text = &card["body"]["elements"][0]["text"];
+        assert_eq!(text["tag"], "plain_text");
+        assert_eq!(text["content"], detail);
+        assert!(!card.to_string().contains("button"));
+        super::super::validate_feishu_card_payload(card).unwrap();
+    }
+
+    #[tokio::test]
+    async fn partial_stale_and_undelivered_actions_do_not_replace_the_card() {
+        let partial = card_action_response(Ok(CallbackFeedback::Pending("✓ 已选择")));
+        assert!(partial.get("card").is_none());
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        for data in [
+            "ask_user:private-id:c",
+            "approval:private-id:deny",
+            "slash:model test",
+        ] {
+            let event = serde_json::json!({
+                "context": {"open_chat_id": "chat", "open_message_id": "message"},
+                "operator": {"open_id": "user"},
+                "action": {"value": {HOPE_CALLBACK_KEY: data}},
+            });
+            let response = handle_card_action(&event, "account", &tx).await.unwrap();
+            assert_eq!(response["toast"]["type"], "error");
+            assert!(response.get("card").is_none());
+            assert!(!response.to_string().contains("private-id"));
+        }
     }
 
     #[test]
