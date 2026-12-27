@@ -1150,13 +1150,61 @@ mod tests {
         let background = def
             .to_compact_call_variant("background", crate::tools::ToolProvider::OpenAI)
             .expect("background controls can be deferred");
-        for key in ["op", "bundleId", "windowTitle", "fieldId", "value"] {
+        for key in [
+            "op",
+            "bundleId",
+            "windowTitle",
+            "fieldId",
+            "value",
+            "controlId",
+            "controlLabel",
+            "path",
+            "direction",
+            "amount",
+        ] {
             assert!(background["parameters"]["properties"].get(key).is_some());
         }
         assert!(background["parameters"]["properties"].get("keys").is_none());
+        assert!(background["parameters"]["properties"]
+            .get("foreground")
+            .is_none());
+        for (action, keys) in [
+            (
+                "act",
+                &["direction", "amount", "fieldId", "controlLabel"][..],
+            ),
+            ("menu", &["path"][..]),
+        ] {
+            let variant = def
+                .to_compact_call_variant(action, crate::tools::ToolProvider::OpenAI)
+                .unwrap();
+            for key in ["bundleId", "windowTitle", "controlId", "foreground"]
+                .iter()
+                .chain(keys)
+            {
+                assert!(
+                    variant["parameters"]["properties"].get(*key).is_some(),
+                    "{action}.{key}"
+                );
+            }
+        }
+        let spaces = def
+            .to_compact_call_variant("spaces", crate::tools::ToolProvider::OpenAI)
+            .unwrap();
+        assert_eq!(
+            spaces["parameters"]["properties"]["direction"]["enum"],
+            serde_json::json!(["left", "right"])
+        );
         assert_eq!(
             background["parameters"]["properties"]["op"]["enum"],
-            serde_json::json!(["inspect", "set_value"])
+            serde_json::json!([
+                "inspect",
+                "set_value",
+                "click",
+                "scroll",
+                "menu_list",
+                "menu"
+            ])
         );
         assert_eq!(
             background["parameters"]["required"],

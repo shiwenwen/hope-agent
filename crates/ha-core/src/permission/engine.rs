@@ -4,7 +4,8 @@
 //! Priority (high → low):
 //! 1. Plan Mode — overrides everything (even YOLO).
 //! 2. YOLO (global / session) — bypasses approvals, but emits `app_warn!`
-//!    audit logs for strict hits.
+//!    audit logs for strict hits. Raw CDP, macOS background presses and
+//!    foreground takeover still require explicit per-call approval.
 //! 3. Protected paths / dangerous commands / external connector mutations —
 //!    strict ask, no AllowAlways.
 //! 4. AllowAlways accumulators (project / session / agent_home / global).
@@ -319,6 +320,15 @@ pub fn resolve(ctx: &ResolveContext<'_>) -> Decision {
         return Decision::Allow;
     }
 
+    // Foreground takeover is a separate, explicit grant. Semantic presses
+    // can submit forms or invoke destructive menus without any visible UI.
+    if ctx.tool_name == crate::tool_defs::TOOL_MAC_CONTROL
+        && crate::tool_defs::mac_explicit_approval(ctx.args)
+    {
+        if let Some(reason) = check_mac_control_action(ctx) {
+            return Decision::Ask { reason };
+        }
+    }
     let yolo = ctx.global_yolo || ctx.session_mode == SessionMode::Yolo;
     if yolo {
         if let Some(reason) = check_protected_path(ctx) {
@@ -1161,6 +1171,16 @@ fn check_mac_control_action(ctx: &ResolveContext<'_>) -> Option<AskReason> {
             action: label.to_string(),
         });
     }
+    if crate::tool_defs::mac_explicit_approval(ctx.args) {
+        let prefix = if action == "background" {
+            ""
+        } else {
+            "foreground."
+        };
+        return Some(AskReason::MacControlDangerousAction {
+            action: format!("{prefix}{action}.{}", op.unwrap_or("click")),
+        });
+    }
     let label = match (action, op) {
         ("apps", Some("activate")) => "apps.activate",
         ("apps", Some("launch")) => "apps.launch",
@@ -1176,6 +1196,7 @@ fn check_mac_control_action(ctx: &ResolveContext<'_>) -> Option<AskReason> {
         ("windows", Some("resize")) => "windows.resize",
         ("windows", Some("minimize")) => "windows.minimize",
         ("background", Some("set_value")) => "background.set_value",
+        ("background", Some("scroll")) => "background.scroll",
         ("act", Some("click")) => "act.click",
         ("act", Some("click_point")) => "act.click_point",
         ("act", Some("move_cursor")) => "act.move_cursor",
@@ -1874,6 +1895,51 @@ mod tests {
         let c = ctx("mac_control", &args, SessionMode::Default, &plan, &custom);
         assert!(matches!(
             resolve(&c),
+            Decision::Ask {
+                reason: AskReason::MacControlAction { .. }
+            }
+        ));
+    }
+
+    #[test]
+    fn mac_control_takeover_and_semantic_presses_require_per_call_consent() {
+        let empty = Vec::new();
+        for args in [
+            json!({"action":"act","op":"hotkey","foreground":true}),
+            json!({"action":"apps","op":"activate","foreground":true}),
+            json!({"action":"background","op":"click","controlLabel":"Save"}),
+            json!({"action":"background","op":"menu","path":["File","Save"]}),
+        ] {
+            for mode in [SessionMode::Default, SessionMode::Smart, SessionMode::Yolo] {
+                let c = ctx("mac_control", &args, mode, &empty, &empty);
+                assert!(matches!(
+                    resolve(&c),
+                    Decision::Ask {
+                        reason: AskReason::MacControlDangerousAction { .. }
+                    }
+                ));
+            }
+        }
+        let query = json!({"action":"background","op":"menu_list"});
+        assert_eq!(
+            resolve(&ctx(
+                "mac_control",
+                &query,
+                SessionMode::Default,
+                &empty,
+                &empty
+            )),
+            Decision::Allow
+        );
+        let scroll = json!({"action":"background","op":"scroll"});
+        assert!(matches!(
+            resolve(&ctx(
+                "mac_control",
+                &scroll,
+                SessionMode::Default,
+                &empty,
+                &empty
+            )),
             Decision::Ask {
                 reason: AskReason::MacControlAction { .. }
             }

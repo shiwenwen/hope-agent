@@ -86,8 +86,17 @@ function mergeSeed(
   records: PanelActionEntry[],
   liveEntries: PanelActionEntry[],
 ): PanelActionEntry[] {
-  const seen = new Set(records.map((e) => e.actionId))
-  const merged = [...records, ...liveEntries.filter((e) => !seen.has(e.actionId))]
+  const byId = new Map(liveEntries.map((e) => [e.actionId, e]))
+  for (const record of records) {
+    const live = byId.get(record.actionId)
+    // A live frame may have arrived after the history query started.
+    const keepFrame = live?.thumbJpegBase64 && !record.thumbJpegBase64 &&
+      live.sessionId === record.sessionId && live.source === record.source
+    byId.set(record.actionId, keepFrame
+      ? { ...record, hasFrame: true, thumbJpegBase64: live.thumbJpegBase64 }
+      : record)
+  }
+  const merged = Array.from(byId.values())
   merged.sort((a, b) => a.startedAt - b.startedAt || a.actionId.localeCompare(b.actionId))
   return trimThumbnails(
     merged.length > MAX_ENTRIES ? merged.slice(merged.length - MAX_ENTRIES) : merged,
@@ -100,7 +109,11 @@ function mergeSeed(
  * `mac_control:action` events and backfills thumbnails from the matching
  * frame push. Docked-panel only — remount refetches the authoritative ring.
  */
-export function usePanelActionHistory(kind: PanelActionKind, sessionId?: string | null) {
+export function usePanelActionHistory(
+  kind: PanelActionKind,
+  sessionId?: string | null,
+  backgroundOnly = false,
+) {
   const source = kind === "browser" ? "browser" : "mac_control"
   const actionEvent = kind === "browser" ? "browser:action" : "mac_control:action"
   const frameEvent = kind === "browser" ? "browser:frame" : "mac_control:frame"
@@ -112,12 +125,20 @@ export function usePanelActionHistory(kind: PanelActionKind, sessionId?: string 
     entries: [],
   })
   const entries = useMemo(
-    () => (state.key === seedKey ? state.entries : []),
-    [seedKey, state],
+    () => {
+      if (state.key !== seedKey) return []
+      if (kind !== "mac-control") return state.entries
+      return state.entries.filter((entry) =>
+        !!sessionId && entry.source === "mac_control" && entry.sessionId === sessionId &&
+          (!backgroundOnly || entry.action === "background"),
+      )
+    },
+    [backgroundOnly, kind, seedKey, sessionId, state],
   )
 
   // Seed from the backend ring buffer.
   useEffect(() => {
+    if (source === "mac_control" && !sessionId) return
     let alive = true
     getTransport()
       .call<PanelActionEntry[]>("tool_recent_actions", {
@@ -156,12 +177,15 @@ export function usePanelActionHistory(kind: PanelActionKind, sessionId?: string 
     const unlistenAction = getTransport().listen(actionEvent, (raw) => {
       const payload = parsePayload<PanelActionEntry>(raw)
       if (!payload?.actionId) return
+      if (payload.source !== source) return
+      if (source === "mac_control" && (!sessionId || sessionId !== payload.sessionId)) return
       if (payload.sessionId && sessionId && payload.sessionId !== sessionId) return
       append(payload)
     })
     const unlistenFrame = getTransport().listen(frameEvent, (raw) => {
       const payload = parsePayload<FrameEventWithAction>(raw)
       if (!payload?.actionId || !payload.jpegBase64) return
+      if (source === "mac_control" && (!sessionId || sessionId !== payload.sessionId)) return
       if (payload.sessionId && payload.sessionId !== sessionId) return
       const actionId = payload.actionId
       void downscaleJpegBase64(payload.jpegBase64).then((thumb) => {
@@ -184,7 +208,7 @@ export function usePanelActionHistory(kind: PanelActionKind, sessionId?: string 
         // ignore
       }
     }
-  }, [actionEvent, frameEvent, seedKey, sessionId])
+  }, [actionEvent, frameEvent, seedKey, sessionId, source])
 
   const stats = useMemo(() => {
     const steps = entries.length

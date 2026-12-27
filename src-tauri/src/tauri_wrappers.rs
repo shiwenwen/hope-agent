@@ -69,6 +69,14 @@ pub async fn mac_control_elements(
 }
 
 #[tauri::command]
+pub async fn mac_control_preview_window(
+    session_id: String,
+    preview_id: String,
+) -> Option<ha_mac::MacControlFramePayload> {
+    ha_mac::background::preview_window(session_id, preview_id).await
+}
+
+#[tauri::command]
 pub async fn mac_control_capture_frame(display_id: Option<u32>) -> ha_mac::MacControlFrameResponse {
     ha_mac::capture_frame(display_id).await
 }

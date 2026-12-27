@@ -484,6 +484,15 @@ fn best_call_variant_for_query(t: &ToolDefinition, query: &str) -> Option<String
                     "background",
                     "no focus",
                     "without taking focus",
+                    "click",
+                    "scroll",
+                    "menu",
+                    "按钮",
+                    "点击",
+                    "滚动",
+                    "菜单",
+                    "电脑控制",
+                    "编辑文本",
                     "后台",
                     "不抢焦点",
                 ],
@@ -765,7 +774,15 @@ mod tests {
 
     #[tokio::test]
     async fn mac_control_background_can_be_discovered_as_a_compact_variant() {
-        for query in ["不抢焦点", "macOS 后台编辑", "edit without taking focus"] {
+        for query in [
+            "不抢焦点",
+            "macOS 后台编辑",
+            "edit without taking focus",
+            "macOS 点击",
+            "macOS 滚动",
+            "macOS 菜单",
+            "macOS click",
+        ] {
             let result = tool_search(&json!({"query":query}), &ToolExecContext::default())
                 .await
                 .unwrap();

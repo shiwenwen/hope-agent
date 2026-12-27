@@ -440,6 +440,16 @@
       "frameAlt": "瀏覽器畫面"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "背景操作 · 僅此視窗",
+        "stop": "停止任務",
+        "expand": "放大視窗預覽",
+        "unavailable": "暫時無法預覽此視窗。請檢查螢幕錄製權限和視窗狀態。",
+        "paused": "預覽已暫停。再次檢查目標視窗後可繼續。",
+        "expired": "預覽已過期。再次檢查目標視窗可重新整理。",
+        "waiting": "正在等候視窗畫面。也可以手動擷取顯示器。",
+        "submitted": "已送出"
+      },
       "floatWindow": "懸浮視窗",
       "dockPanel": "停靠回面板",
       "resizeWindow": "調整懸浮視窗大小",

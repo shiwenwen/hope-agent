@@ -1,7 +1,9 @@
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Radio } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 
 export interface FramePreviewReplay {
   thumbJpegBase64: string
@@ -22,6 +24,7 @@ interface FramePreviewProps {
   /** Docked: fixed aspect-ratio block capped at 55% height. Floating: fill. */
   variant: "docked" | "floating"
   replay?: FramePreviewReplay | null
+  zoom?: { label: string; footer?: ReactNode }
 }
 
 /**
@@ -38,9 +41,18 @@ export function FramePreview({
   metaText,
   variant,
   replay,
+  zoom,
 }: FramePreviewProps) {
   const { t } = useTranslation()
   const displayed = replay ? replay.thumbJpegBase64 : jpegBase64
+  const image = displayed && (
+    <img
+      src={`data:image/jpeg;base64,${displayed}`}
+      alt={alt}
+      className="h-full w-full select-none object-contain"
+      draggable={false}
+    />
+  )
   const aspectRatio = widthPx && heightPx && heightPx > 0 ? widthPx / heightPx : 16 / 10
 
   return (
@@ -59,13 +71,29 @@ export function FramePreview({
         <div className="flex h-full items-center justify-center px-6 text-center text-sm text-destructive">
           {errorText}
         </div>
-      ) : displayed ? (
-        <img
-          src={`data:image/jpeg;base64,${displayed}`}
-          alt={alt}
-          className="h-full w-full select-none object-contain"
-          draggable={false}
-        />
+      ) : image && zoom && !replay ? (
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label={zoom.label}
+              className="h-full w-full cursor-zoom-in rounded-none p-0"
+            >
+              {image}
+            </Button>
+          </DialogTrigger>
+          <DialogContent
+            aria-describedby={undefined}
+            className="w-[92vw] max-w-6xl gap-0 overflow-hidden p-0"
+          >
+            <DialogTitle className="truncate py-3 pl-4 pr-12 text-sm">{alt}</DialogTitle>
+            <div className="h-[72vh] min-h-0 bg-muted/30">{image}</div>
+            {zoom.footer}
+          </DialogContent>
+        </Dialog>
+      ) : image ? (
+        image
       ) : (
         <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
           {emptyText}

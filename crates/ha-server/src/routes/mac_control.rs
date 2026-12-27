@@ -51,6 +51,11 @@ pub async fn elements(
     )))
 }
 
+/// A desktop preview cannot be redeemed over the HTTP bridge.
+pub async fn preview_window() -> Result<Json<Option<ha_mac::MacControlFramePayload>>, AppError> {
+    Ok(Json(None))
+}
+
 pub async fn capture_frame() -> Result<Json<ha_mac::MacControlFrameResponse>, AppError> {
     Ok(Json(ha_mac::unsupported_frame_response(
         HTTP_UNSUPPORTED_MESSAGE,

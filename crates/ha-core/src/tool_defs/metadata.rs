@@ -378,6 +378,12 @@ impl ToolMetadata {
                     &[
                         "电脑控制",
                         "后台编辑",
+                        "点击",
+                        "滚动",
+                        "菜单",
+                        "macOS click",
+                        "macOS scroll",
+                        "macOS menu",
                         "不抢焦点",
                         "edit without taking focus",
                     ],

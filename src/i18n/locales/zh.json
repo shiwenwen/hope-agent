@@ -440,6 +440,16 @@
       "frameAlt": "浏览器画面"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "后台操作 · 仅此窗口",
+        "stop": "停止任务",
+        "expand": "放大窗口预览",
+        "unavailable": "暂时无法预览此窗口。请检查录屏权限和窗口状态。",
+        "paused": "预览已暂停。再次检查目标窗口后可继续。",
+        "expired": "预览已过期。再次检查目标窗口可刷新。",
+        "waiting": "等待窗口画面。也可以手动截取显示器。",
+        "submitted": "已提交"
+      },
       "floatWindow": "悬浮小窗",
       "dockPanel": "停靠回面板",
       "resizeWindow": "调整悬浮窗大小",

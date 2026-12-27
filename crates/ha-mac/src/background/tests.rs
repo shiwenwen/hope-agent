@@ -5,6 +5,11 @@ use std::cell::{Cell, RefCell};
 const A: u8 = 1;
 const B: u8 = 2;
 const FIELD: u8 = 11;
+const CHECK: u8 = 12;
+const BUTTON: u8 = 13;
+const VERTICAL: u8 = 14;
+const HORIZONTAL: u8 = 15;
+const MENU: u8 = 16;
 const OLD: &str = "private draft";
 const NEW: &str = " 会议纪要 📝\n";
 
@@ -16,13 +21,35 @@ struct DesktopFixture {
     text: RefCell<String>,
     writes: Cell<usize>,
     effect: fn(&DesktopFixture, &str) -> Result<(), String>,
+    label: &'static str,
+    toggle: Cell<bool>,
+    scroll: Cell<u32>,
+    menu_owner: u8,
+    menu_nodes: Vec<u8>,
+    menu_command: &'static str,
+    press_effect: fn(&DesktopFixture) -> Result<(), String>,
+    capture: fn(&DesktopFixture) -> Option<WindowImage>,
 }
 
 fn fixture() -> DesktopFixture {
     DesktopFixture {
         focus: Cell::new(A),
         windows: vec![B],
-        fields: vec![10, FIELD],
+        fields: vec![10, FIELD, CHECK, BUTTON, VERTICAL, HORIZONTAL],
+        label: "Pinned",
+        toggle: Cell::new(false),
+        scroll: Cell::new(250_000),
+        menu_owner: B,
+        menu_nodes: vec![MENU],
+        menu_command: "count:",
+        press_effect: |_| Ok(()),
+        capture: |_| {
+            Some(WindowImage {
+                jpeg: vec![1, 2, 3],
+                width: 120,
+                height: 90,
+            })
+        },
         writable: true,
         text: RefCell::new(OLD.into()),
         writes: Cell::new(0),
@@ -63,6 +90,93 @@ impl Desktop for DesktopFixture {
             identifier: Some("internal-id".into()),
             value: self.text.borrow().clone(),
         })
+    }
+    fn control(&self, window: &u8, el: &u8) -> Option<Control> {
+        assert_eq!(*window, B);
+        if !self.writable {
+            return None;
+        }
+        let (role, label, kind) = match *el {
+            BUTTON => ("AXButton", "Count", Kind::Button { state: None }),
+            CHECK => (
+                "AXCheckBox",
+                self.label,
+                Kind::Button {
+                    state: Some(self.toggle.get().to_string()),
+                },
+            ),
+            VERTICAL | HORIZONTAL => (
+                "AXScrollBar",
+                "Rows",
+                Kind::Scroll {
+                    horizontal: *el == HORIZONTAL,
+                    millionths: self.scroll.get(),
+                },
+            ),
+            _ => return None,
+        };
+        Some(Control {
+            role: role.into(),
+            label: label.into(),
+            identifier: Some("internal-id".into()),
+            kind,
+        })
+    }
+    fn check_menu_window(&self, window: &u8) -> Result<(), String> {
+        if *window != self.menu_owner {
+            return Err("different window".into());
+        }
+        Ok(())
+    }
+    fn menu_items(
+        &self,
+        window: &u8,
+        prefix: &[String],
+        _: &dyn Fn() -> bool,
+    ) -> Result<MenuEntries<u8>, String> {
+        self.check_menu_window(window)?;
+        let root = prefix.is_empty();
+        let entries = self
+            .menu_nodes
+            .iter()
+            .map(|node| {
+                (
+                    *node,
+                    Control {
+                        role: if root { "AXMenuBarItem" } else { "AXMenuItem" }.into(),
+                        label: if root { "File" } else { "Count" }.into(),
+                        identifier: None,
+                        kind: Kind::Menu {
+                            command: (!root).then(|| MenuCommand {
+                                identifier: self.menu_command.into(),
+                                ..Default::default()
+                            }),
+                        },
+                    },
+                )
+            })
+            .collect();
+        Ok((entries, false))
+    }
+    fn capture_window(&self, window: &u8, title: &str) -> Option<WindowImage> {
+        assert_eq!((*window, title), (B, "Draft"));
+        (self.capture)(self)
+    }
+    fn press(&self, node: &u8) -> Result<(), String> {
+        assert!(matches!(*node, BUTTON | CHECK | MENU));
+        assert_ne!(self.focus.get(), B);
+        self.writes.set(self.writes.get() + 1);
+        if *node == CHECK {
+            self.toggle.set(!self.toggle.get());
+        }
+        (self.press_effect)(self)
+    }
+    fn scroll(&self, node: &u8, value: f64) -> Result<(), String> {
+        assert!(matches!(*node, VERTICAL | HORIZONTAL));
+        assert_ne!(self.focus.get(), B);
+        self.writes.set(self.writes.get() + 1);
+        self.scroll.set((value * 1000.0).round() as u32 * 1000);
+        Ok(())
     }
     fn set_value(&self, field: &u8, text: &str) -> Result<(), String> {
         assert_eq!(*field, FIELD);
@@ -164,6 +278,9 @@ fn scope_and_disconnection_are_checked_before_commit() {
     other.scope.incognito = true;
     assert!(c.run(other, &|| false).is_err());
     let mut other = call(Some(&id));
+    other.scope.turn_id = Some("another turn".into());
+    assert!(c.run(other, &|| false).is_err());
+    let mut other = call(Some(&id));
     other.scope.session_id.push('2');
     assert!(c.run(other, &|| false).is_err());
     let mut other = call(Some(&id));
@@ -176,6 +293,40 @@ fn scope_and_disconnection_are_checked_before_commit() {
         c.run(call(Some(&id)), &stopped).err().as_deref(),
         Some(CANCELLED)
     );
+    assert_eq!(c.desktop.writes.get(), 0);
+}
+
+#[test]
+fn stop_between_calls_expires_the_preview_and_inspection() {
+    use ha_core::chat_engine::{active_turn, stream_seq::ChatSource};
+    use std::sync::atomic::AtomicBool;
+
+    let mut c = Controller::new(fixture());
+    let sid = Uuid::new_v4().to_string();
+    let turn_id = "background-turn";
+    let _guard = active_turn::try_acquire(
+        &sid,
+        ChatSource::Desktop,
+        turn_id.into(),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .unwrap();
+    let ctx = ToolExecContext {
+        session_id: Some(sid.clone()),
+        turn_id: Some(turn_id.into()),
+        ..Default::default()
+    };
+    let scan = Call::new(Request::parse(&args()).unwrap(), &ctx).unwrap();
+    let key = scan.preview_key.clone();
+    let Outcome::Inspect { fields, .. } = c.run(scan, &|| false).unwrap() else {
+        panic!()
+    };
+    assert_eq!(c.capture(&key).background_state, Some(PreviewState::Live));
+    active_turn::cancel_current(&sid, Some(turn_id));
+    assert!(c.capture(&key).jpeg_base64.is_empty());
+    assert!(c.inspections.is_empty());
+    let apply = Call::new(call(Some(&fields[0].field_id)).request, &ctx).unwrap();
+    assert_eq!(c.run(apply, &|| false).err().as_deref(), Some(CANCELLED));
     assert_eq!(c.desktop.writes.get(), 0);
 }
 
@@ -206,10 +357,14 @@ async fn worker_checks_cancellation_and_skips_an_already_matching_value() {
         panic!()
     };
     let mut edit = call(Some(&fields[0].field_id));
-    edit.cancelled = Box::new(|| true);
+    edit.cancelled = Arc::new(|| true);
     assert_eq!(worker.execute(edit).await.err().as_deref(), Some(CANCELLED));
     let mut edit = call(Some(&fields[0].field_id));
-    let Operation::SetValue { value, .. } = &mut edit.request.operation else {
+    let Operation::Apply {
+        change: request::Change::Text(value),
+        ..
+    } = &mut edit.request.operation
+    else {
         panic!()
     };
     *value = OLD.into();
@@ -245,4 +400,261 @@ fn preflight_refuses_ambiguous_or_foreground_arguments() {
         &ToolExecContext::default()
     )
     .is_err());
+}
+
+fn operation(params: Value) -> Call {
+    let mut input = args();
+    input
+        .as_object_mut()
+        .unwrap()
+        .extend(params.as_object().unwrap().clone());
+    let mut call = call(None);
+    call.request = Request::parse(&input).unwrap();
+    call
+}
+
+fn execute(c: &mut Controller<DesktopFixture>, params: Value) -> Value {
+    serde_json::to_value(c.run(operation(params), &|| false).unwrap()).unwrap()
+}
+
+fn prepare(c: &mut Controller<DesktopFixture>, index: usize) -> Value {
+    let inspection = execute(c, json!({"op":"inspect"}));
+    assert!(!inspection.to_string().contains("internal-id"));
+    let control = &inspection["controls"][index];
+    let mut args = json!({"op":control["action"],"controlId":control["controlId"]});
+    if control["action"] == "click" {
+        args["controlLabel"] = control["label"].clone();
+    }
+    if control["action"] == "scroll" {
+        args["direction"] = json!(if control["axis"] == "horizontal" {
+            "left"
+        } else {
+            "down"
+        });
+    }
+    args
+}
+
+#[test]
+fn clicks_bind_exact_state_and_distinguish_acceptance_from_verification() {
+    let mut c = Controller::new(fixture());
+    for index in [0, 1] {
+        let action = prepare(&mut c, index);
+        let result = execute(&mut c, action.clone());
+        assert_eq!(
+            result,
+            json!({"op":"click","accepted":true,"verified":index == 0})
+        );
+        assert!(c.run(operation(action), &|| false).is_err());
+        assert_eq!(c.desktop.focus.get(), A);
+        assert!(c.desktop.toggle.get());
+    }
+    assert_eq!(c.desktop.writes.get(), 2);
+}
+
+#[test]
+fn click_rechecks_live_target_before_press_and_never_retries_ambiguous_results() {
+    for change in 0..9 {
+        let mut c = Controller::new(fixture());
+        let mut action = prepare(&mut c, 0);
+        match change {
+            0 => c.desktop.toggle.set(true),
+            1 => c.desktop.writable = false,
+            2 => c.desktop.fields.retain(|n| *n != CHECK),
+            3 => c.desktop.label = "Delete",
+            4 => action["controlLabel"] = json!("Different"),
+            5 => c.desktop.focus.set(B),
+            6 => c.desktop.windows = vec![3],
+            7 => c.desktop.press_effect = |_| Err("AX timeout".to_owned()),
+            _ => {
+                c.desktop.press_effect = |d| {
+                    d.focus.set(B);
+                    Ok(())
+                }
+            }
+        }
+        for _ in 0..2 {
+            assert!(c.run(operation(action.clone()), &|| false).is_err());
+        }
+        assert_eq!(c.desktop.writes.get(), usize::from(change >= 7));
+    }
+}
+
+#[test]
+fn scroll_checks_axis_progress_rounding_and_user_scroll() {
+    let mut c = Controller::new(fixture());
+    let mut args = prepare(&mut c, 2);
+    args["amount"] = json!(0.2002);
+    assert_eq!(
+        execute(&mut c, args),
+        json!({"op":"scroll","changed":true,"verified":true,"position":0.45})
+    );
+    let mut args = prepare(&mut c, 3);
+    args["amount"] = json!(1);
+    assert_eq!(
+        execute(&mut c, args),
+        json!({"op":"scroll","changed":true,"verified":true,"position":0.0})
+    );
+    let args = prepare(&mut c, 3);
+    assert_eq!(execute(&mut c, args)["changed"], false);
+    let mut args = prepare(&mut c, 3);
+    args["direction"] = json!("up");
+    assert!(c.run(operation(args), &|| false).is_err());
+    let args = prepare(&mut c, 2);
+    c.desktop.scroll.set(250_000);
+    assert!(c.run(operation(args), &|| false).is_err());
+    assert_eq!(c.desktop.writes.get(), 2);
+    let mut args = prepare(&mut c, 2);
+    args["amount"] = json!(0.00001);
+    assert_eq!(
+        c.run(operation(args), &|| false).err().as_deref(),
+        Some(UNVERIFIED)
+    );
+    assert_eq!(c.desktop.writes.get(), 3);
+}
+
+#[test]
+fn menu_requires_the_same_window_unique_leaf_and_entire_path() {
+    for change in 0..8 {
+        let mut c = Controller::new(fixture());
+        let top = execute(&mut c, json!({"op":"menu_list"}));
+        assert_eq!(top["items"][0]["action"], "menu_list");
+        assert!(top["items"][0]["controlId"].is_null());
+        let list = execute(&mut c, json!({"op":"menu_list","path":["File"]}));
+        let mut action =
+            json!({"op":"menu","path":["File","Count"],"controlId":list["items"][0]["controlId"]});
+        match change {
+            0 => {
+                assert_eq!(
+                    execute(&mut c, action.clone()),
+                    json!({"op":"menu","accepted":true,"verified":false})
+                );
+            }
+            1 => action["path"][0] = json!("Edit"),
+            2 => action["path"][1] = json!("Different"),
+            3 => c.desktop.menu_nodes.push(17),
+            4 => c.desktop.menu_nodes = vec![17],
+            5 => c.desktop.menu_nodes.clear(),
+            6 => c.desktop.menu_command = "other:",
+            _ => c.desktop.menu_owner = A,
+        }
+        assert!(c.run(operation(action), &|| false).is_err());
+        assert_eq!(c.desktop.writes.get(), usize::from(change == 0));
+    }
+}
+
+#[test]
+fn window_preview_is_scoped_ephemeral_and_excluded_from_model_output() {
+    let mut c = Controller::new(fixture());
+    inspect(&mut c);
+    let key = c.previews[0].key.clone();
+    let live = c.capture(&key);
+    assert_eq!(live.background_state, Some(PreviewState::Live));
+    assert_eq!(live.jpeg_base64, "AQID");
+    assert!(live.media_id.is_none() && live.path.is_none() && live.frontmost_app.is_none());
+    let response = Response {
+        preview: Some(live),
+        supported: true,
+        error: None,
+        result: None,
+    };
+    assert_eq!(
+        serde_json::to_value(response).unwrap(),
+        json!({"supported":true,"result":null,"error":null})
+    );
+    let mut foreign = key.clone();
+    foreign.session.push('x');
+    assert_eq!(
+        c.capture(&foreign).background_state,
+        Some(PreviewState::Expired)
+    );
+    inspect(&mut c);
+    assert_eq!(
+        c.capture(&key).background_state,
+        Some(PreviewState::Expired)
+    );
+    let second = c.previews[0].key.clone();
+    c.previews[0].created -= LIFETIME;
+    assert_eq!(
+        c.capture(&second).background_state,
+        Some(PreviewState::Expired)
+    );
+    inspect(&mut c);
+    let third = c.previews[0].key.clone();
+    c.previews[0].cancelled = Arc::new(|| true);
+    assert!(c.capture(&third).jpeg_base64.is_empty());
+}
+
+#[test]
+fn takeover_discards_pixels_and_binding_but_missing_recording_does_not_block_ax() {
+    for change in 0..4 {
+        let mut c = Controller::new(fixture());
+        let action = prepare(&mut c, 1);
+        let key = c.previews[0].key.clone();
+        match change {
+            0 => c.desktop.capture = |_| None,
+            1 => {
+                c.desktop.capture = |d| {
+                    d.focus.set(B);
+                    Some(WindowImage {
+                        jpeg: vec![1],
+                        width: 1,
+                        height: 1,
+                    })
+                }
+            }
+            2 => c.desktop.focus.set(B),
+            _ => c.desktop.windows.clear(),
+        }
+        let frame = c.capture(&key);
+        assert!(frame.jpeg_base64.is_empty() && frame.window_title.is_none());
+        assert_eq!(
+            frame.background_state,
+            Some(if change == 0 {
+                PreviewState::Unavailable
+            } else {
+                PreviewState::Paused
+            })
+        );
+        c.desktop.windows = vec![B];
+        c.desktop.focus.set(A);
+        assert_eq!(c.run(operation(action), &|| false).is_ok(), change == 0);
+        assert_eq!(c.desktop.writes.get(), usize::from(change == 0));
+    }
+}
+
+#[test]
+fn legacy_forms_route_before_approval_but_do_not_weaken_the_background_contract() {
+    let id = format!("bg_{}", Uuid::new_v4().simple());
+    let click = json!({"action":"act","target":{"bundleId":"test.editor","windowTitle":"Draft","text":"Count","elementId":id}});
+    let menu = json!({"action":"menu","op":"click","scope":"app","bundleId":"test.editor","windowTitle":"Draft","controlId":id,"path":["File","Count"]});
+    for mut args in [click, menu] {
+        let routed = crate::sanitize_tool_args(&args);
+        assert_eq!(routed["action"], "background");
+        assert!(ha_core::tool_defs::mac_explicit_approval(&routed));
+        assert!(crate::preflight_tool_args(&routed).is_none());
+        let mut malformed = args.clone();
+        malformed["op"] = json!(123);
+        assert!(crate::preflight_tool_args(&crate::sanitize_tool_args(&malformed)).is_some());
+        args["foreground"] = json!(true);
+        assert!(crate::preflight_tool_args(&crate::sanitize_tool_args(&args)).is_some());
+        args["foreground"] = json!(false);
+        args["modifiers"] = json!(["cmd"]);
+        assert!(crate::preflight_tool_args(&crate::sanitize_tool_args(&args)).is_some());
+    }
+    for (action, op) in [
+        ("act", "click_point"),
+        ("apps", "activate"),
+        ("windows", "focus"),
+        ("menu", "click"),
+        ("clipboard", "set"),
+        ("dock", "hide"),
+        ("dialog", "accept"),
+        ("spaces", "switch"),
+    ] {
+        assert!(crate::preflight_tool_args(&json!({"action":action,"op":op})).is_some());
+    }
+    for amount in [json!(0), json!(-1), json!(1.01), json!("0.2")] {
+        assert!(Request::parse(&json!({"op":"scroll","bundleId":"test","windowTitle":"Draft","controlId":id,"direction":"down","amount":amount})).is_err());
+    }
 }

@@ -1,5 +1,8 @@
-//! Non-activating macOS text edits. Intentionally independent of snapshot
-//! traversal (which can focus a WebArea) and all synthetic event fallbacks.
+//! Direct AX operations and scoped window previews. No synthetic input, app
+//! activation, display capture, or foreground snapshot fallbacks.
+mod controls;
+mod menu;
+mod preview;
 use super::{
     app_element_for_pid, attribute_string, ax_elements_equal, ax_pid, cf_array_values, cf_bool,
     cf_string, cf_string_to_rust, copy_attribute, set_ax_string, AXUIElementCopyAttributeValue,
@@ -7,22 +10,31 @@ use super::{
     CFStringGetLength, CFStringGetTypeID, CfOwned, NSRunningApplication, NSString, NSWorkspace,
     AX_ERROR_SUCCESS,
 };
-use ha_mac::background::{Call, Desktop, Outcome, TextField, Worker, MAX_FIELDS};
+use ha_mac::background::{
+    Control, Desktop, MenuEntries, TextField, WindowImage, Worker, MAX_FIELDS,
+};
 use std::sync::OnceLock;
 
-pub(super) async fn execute(call: Call) -> Result<Outcome, String> {
+pub(super) fn worker() -> Result<&'static Worker, String> {
     static WORKER: OnceLock<Result<Worker, String>> = OnceLock::new();
     WORKER
         .get_or_init(|| Worker::start(|| Ax))
         .as_ref()
-        .map_err(Clone::clone)?
-        .execute(call)
-        .await
+        .map_err(Clone::clone)
 }
 
 struct Ax;
 
 struct Node(CfOwned);
+
+impl Clone for Node {
+    fn clone(&self) -> Self {
+        Self(
+            CfOwned::new(unsafe { CFRetain(self.0.as_ptr()) })
+                .expect("retaining a live AX element"),
+        )
+    }
+}
 
 impl PartialEq for Node {
     fn eq(&self, other: &Self) -> bool {
@@ -180,6 +192,35 @@ impl Desktop for Ax {
         })
     }
 
+    fn control(&self, window: &Node, element: &Node) -> Option<Control> {
+        controls::read(window, element)
+    }
+
+    fn press(&self, node: &Node) -> Result<(), String> {
+        super::perform_ax_action(node.0.as_ptr(), "AXPress")
+    }
+
+    fn scroll(&self, node: &Node, position: f64) -> Result<(), String> {
+        controls::scroll(node, position)
+    }
+
+    fn menu_items(
+        &self,
+        window: &Node,
+        prefix: &[String],
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<MenuEntries<Node>, String> {
+        menu::items(window, prefix, stopped)
+    }
+
+    fn check_menu_window(&self, window: &Node) -> Result<(), String> {
+        menu::owner(window).map(|_| ())
+    }
+
+    fn capture_window(&self, window: &Node, title: &str) -> Option<WindowImage> {
+        preview::capture(window, title)
+    }
+
     fn set_value(&self, field: &Node, text: &str) -> Result<(), String> {
         set_ax_string(field.0.as_ptr(), "AXValue", text)
     }
@@ -212,14 +253,29 @@ fn collect(
         return Ok(true);
     }
     *budget -= 1;
-    if attribute_string(element, "AXRole")
-        .as_deref()
-        .is_some_and(text_role)
-    {
-        if let Some(field) = Node::retain(element) {
-            fields.push(field);
+    if let Some(role) = attribute_string(element, "AXRole") {
+        if text_role(&role) || controls::candidate(&role) {
+            if let Some(field) = Node::retain(element) {
+                if !fields.contains(&field) {
+                    fields.push(field);
+                }
+            }
+            return Ok(false);
         }
-        return Ok(false);
+        if role == "AXScrollArea" {
+            for attr in ["AXVerticalScrollBar", "AXHorizontalScrollBar"] {
+                if fields.len() >= MAX_FIELDS {
+                    return Ok(true);
+                }
+                if let Some(bar) =
+                    copy_attribute(element, attr).and_then(|v| Node::retain(v.as_ptr()))
+                {
+                    if !fields.contains(&bar) {
+                        fields.push(bar);
+                    }
+                }
+            }
+        }
     }
     let Some(children) = optional_attribute(element, "AXChildren")? else {
         return Ok(false);

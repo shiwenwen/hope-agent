@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - 个人助手可从企业微信、Discord、Slack、WhatsApp、Signal、iMessage、LINE、Google Chat、IRC 和国际版 Lark 私聊交办工作，并在平台允许时接收主动提醒。 (#993)
+- macOS 电脑控制默认在后台点击、滚动和执行应用菜单命令，可在缩略图或悬浮窗里查看目标窗口并随时停止任务。 (#995)
 - macOS 上可以让 Hope 在后台替换指定窗口中可写文本框的内容并核对结果，无需切换窗口或占用鼠标、键盘和剪贴板。 (#992)
 - 个人助手可通过飞书、微信、QQ 或 Telegram 私聊交办工作，在平台允许时接收主动提醒，切换机器人后重新配对和授权。 (#989)
 - 个人助手发来的聊天消息按条计入侧栏头像角标，看到最新消息后自动扣除，待处理事项会保留。 (#986)

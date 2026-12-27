@@ -440,6 +440,16 @@
       "frameAlt": "Khung trình duyệt"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Chạy nền · Chỉ cửa sổ này",
+        "stop": "Dừng tác vụ",
+        "expand": "Phóng to bản xem trước",
+        "unavailable": "Không thể xem trước. Hãy kiểm tra quyền ghi màn hình và trạng thái cửa sổ.",
+        "paused": "Đã tạm dừng xem trước. Kiểm tra lại cửa sổ để tiếp tục.",
+        "expired": "Bản xem trước đã hết hạn. Kiểm tra lại cửa sổ để làm mới.",
+        "waiting": "Đang đợi hình ảnh cửa sổ. Bạn cũng có thể chụp màn hình thủ công.",
+        "submitted": "Đã gửi"
+      },
       "floatWindow": "Cửa sổ nổi",
       "dockPanel": "Gắn lại vào bảng",
       "resizeWindow": "Đổi kích thước cửa sổ",

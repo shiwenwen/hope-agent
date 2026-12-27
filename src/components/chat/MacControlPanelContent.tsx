@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next"
-import { Monitor } from "lucide-react"
+import { AppWindow, Monitor, Square } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import type { ChatStopControl } from "./SideChatPanel"
 import { FRAME_CAPTURE_FAILED } from "@/lib/frame-store"
-import { useMacControlFrame } from "@/hooks/useMacControlFrame"
+import { pauseMacControlPreview, useMacControlFrame } from "@/hooks/useMacControlFrame"
 import { usePanelActionHistory } from "@/hooks/usePanelActionHistory"
 import { useReplaySelection } from "@/hooks/useReplaySelection"
 import { ControlPanelHeader } from "./right-panel/ControlPanelHeader"
@@ -14,6 +16,7 @@ export interface MacControlPanelContentProps {
   variant: "docked" | "floating"
   sessionId?: string | null
   active?: boolean
+  stopControl?: ChatStopControl | null
   onClose: () => void
   onFloat?: () => void
   integrated?: boolean
@@ -24,6 +27,7 @@ export function MacControlPanelContent({
   variant,
   sessionId,
   active = true,
+  stopControl,
   onClose,
   onFloat,
   integrated = false,
@@ -34,10 +38,36 @@ export function MacControlPanelContent({
     pollKey: variant,
     pollActive: active,
   })
-  const { entries, stats } = usePanelActionHistory("mac-control", sessionId)
+  const state = frame?.backgroundState
+  const { entries, stats } = usePanelActionHistory("mac-control", sessionId, !!state)
   const { replay, replayActionId, onSelect } = useReplaySelection(entries)
 
-  const title = frame?.frontmostApp?.name || t("settings.macControl.title")
+  const title = frame?.windowTitle || frame?.frontmostApp?.name || t("settings.macControl.title")
+  const live = state === "live"
+  const status = state && (
+    <div className="flex min-h-10 shrink-0 items-center gap-2 border-t border-border/60 px-3 py-1.5">
+      <AppWindow className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <span role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        {t("chat.controlPanel.background.windowOnly")}
+      </span>
+      {stopControl && sessionId === stopControl.sessionId && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-7 shrink-0 gap-1.5 px-2"
+          disabled={stopControl.pending}
+          onClick={() => {
+            pauseMacControlPreview(stopControl.sessionId)
+            stopControl.stop()
+          }}
+        >
+          <Square className="h-3 w-3 fill-current" />
+          {t("chat.controlPanel.background.stop")}
+        </Button>
+      )}
+    </div>
+  )
 
   const preview = (
     <FramePreview
@@ -45,10 +75,15 @@ export function MacControlPanelContent({
       alt={title}
       widthPx={frame?.widthPx}
       heightPx={frame?.heightPx}
-      emptyText={t("settings.macControl.messages.blocked")}
+      emptyText={
+        state && state !== "live"
+          ? t(`chat.controlPanel.background.${state}`)
+          : t("chat.controlPanel.background.waiting")
+      }
+      zoom={live ? { label: t("chat.controlPanel.background.expand"), footer: status } : undefined}
       errorText={error === FRAME_CAPTURE_FAILED ? t("chat.browserPanel.captureFailed") : error}
       metaText={
-        frame
+        frame?.jpegBase64
           ? `${frame.widthPx}x${frame.heightPx} · ${new Date(frame.capturedAt).toLocaleTimeString()}`
           : null
       }
@@ -58,7 +93,12 @@ export function MacControlPanelContent({
   )
 
   if (variant === "floating") {
-    return preview
+    return (
+      <>
+        {preview}
+        {status}
+      </>
+    )
   }
 
   return (
@@ -67,16 +107,18 @@ export function MacControlPanelContent({
         icon={<Monitor className="h-4 w-4 text-muted-foreground" />}
         title={title}
         onFloat={onFloat}
-        onRefresh={() => void refresh()}
+        onRefresh={state && !live ? undefined : () => void refresh()}
         onClose={onClose}
         showFrameControls={!integrated}
       />
       {preview}
-      <MacQuickBar
-        displayId={displayId}
-        onDisplayChange={setDisplayId}
-        onCaptureNow={() => void refresh()}
-      />
+      {status || (
+        <MacQuickBar
+          displayId={displayId}
+          onDisplayChange={setDisplayId}
+          onCaptureNow={() => void refresh()}
+        />
+      )}
       <PanelSessionStats {...stats} />
       <PanelActionTimeline entries={entries} replayActionId={replayActionId} onSelect={onSelect} />
     </>

@@ -440,6 +440,16 @@
       "frameAlt": "Bingkai pelayar"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Latar belakang · Tetingkap ini sahaja",
+        "stop": "Hentikan tugas",
+        "expand": "Besarkan pratonton tetingkap",
+        "unavailable": "Pratonton tidak tersedia. Semak kebenaran rakaman skrin dan keadaan tetingkap.",
+        "paused": "Pratonton dijeda. Periksa tetingkap semula untuk menyambung.",
+        "expired": "Pratonton telah tamat tempoh. Periksa tetingkap semula untuk menyegarkan paparan.",
+        "waiting": "Menunggu paparan tetingkap. Anda juga boleh menangkap skrin secara manual.",
+        "submitted": "Dihantar"
+      },
       "floatWindow": "Tetingkap terapung",
       "dockPanel": "Dok semula ke panel",
       "resizeWindow": "Ubah saiz tetingkap",

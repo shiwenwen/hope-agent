@@ -628,7 +628,9 @@ fn needs_permission_engine(
     // Turn-local immutable reads are deterministically classified inside the
     // engine. Never bypass that single entrance, including for auto-approved
     // surfaces; the engine receives whether this exact ref is actually bound.
-    if name == TOOL_READ_CONTEXT_RESOURCE {
+    if name == TOOL_READ_CONTEXT_RESOURCE
+        || (name == TOOL_MAC_CONTROL && crate::tool_defs::mac_explicit_approval(args))
+    {
         return true;
     }
     let plan_mode_active = !ctx.plan_mode_allowed_tools.is_empty();
@@ -668,7 +670,12 @@ fn is_bound_context_resource_read(name: &str, args: &Value, ctx: &ToolExecContex
 // Background edits target a retained AX object. Restoring the pre-approval
 // frontmost app would undo any switch the user made while deciding.
 fn needs_mac_approval_focus(name: &str, args: &Value) -> bool {
-    name == TOOL_MAC_CONTROL && args["action"] != "background"
+    name == TOOL_MAC_CONTROL
+        && args["foreground"] == true
+        && matches!(
+            args["action"].as_str(),
+            Some("act" | "menu" | "dialog" | "windows")
+        )
 }
 
 async fn capture_mac_control_approval_focus_anchor(
@@ -880,6 +887,26 @@ mod pre_tool_gate_tests {
     }
 }
 
+// This summary also reaches notifications. Keep the destination, menu path
+// and label visible, but never log the text being inserted or a binding ID.
+fn mac_approval_summary(args: &Value) -> String {
+    let mut visible = args.clone();
+    if let Some(fields) = visible.as_object_mut() {
+        fields.retain(|k, v| !v.is_null() && !matches!(k.as_str(), "fieldId" | "controlId"));
+        for key in ["value", "text"] {
+            if let Some(text) = fields.get(key).and_then(Value::as_str) {
+                let redacted = crate::tool_actions::redacted_text_summary(text);
+                fields.insert(key.into(), Value::String(redacted));
+            }
+        }
+    }
+    if args["foreground"] == true {
+        format!("FOREGROUND (may switch focus): {visible}")
+    } else {
+        visible.to_string()
+    }
+}
+
 /// Show the user approval prompt and map the response to a result. `Ok(())`
 /// means proceed (approved, or timed-out-with-`proceed` policy); `Err` blocks
 /// the call. `reason_payload` drives the dialog's reason banner (`None` =
@@ -904,27 +931,16 @@ pub async fn run_tool_approval(
             .as_ref()
             .is_some_and(|payload| payload.kind.is_strict());
     let desc = desc_override.unwrap_or_else(|| {
-        format!("tool: {} {}", name, {
-            // This description also reaches notifications and the approval
-            // log. Show the destination and size without logging the draft.
-            let s = if name == TOOL_MAC_CONTROL && args["action"] == "background" {
-                serde_json::json!({
-                    "action": "background",
-                    "op": args["op"],
-                    "bundleId": args["bundleId"],
-                    "windowTitle": args["windowTitle"],
-                    "value": args["value"].as_str().map(crate::tool_actions::redacted_text_summary),
-                })
-                .to_string()
-            } else {
-                args.to_string()
-            };
-            if s.len() > 200 {
-                format!("{}...", crate::truncate_utf8(&s, 200))
-            } else {
-                s
-            }
-        })
+        let (summary, limit) = if name == TOOL_MAC_CONTROL {
+            (mac_approval_summary(args), 8192)
+        } else {
+            (args.to_string(), 200)
+        };
+        let truncated = if summary.len() > limit { "..." } else { "" };
+        format!(
+            "tool: {name} {}{truncated}",
+            crate::truncate_utf8(&summary, limit)
+        )
     });
     let cwd = ctx.default_path();
     match approval::check_and_request_approval(
@@ -1359,6 +1375,14 @@ pub async fn execute_tool_with_context(
                         )
                         .await?,
                     );
+                    if name == TOOL_MAC_CONTROL
+                        && ctx
+                            .cancellation_token
+                            .as_ref()
+                            .is_some_and(|t| t.is_cancelled())
+                    {
+                        anyhow::bail!("macOS operation stopped before execution.");
+                    }
                     restore_mac_control_approval_focus_anchor(mac_control_focus_anchor).await;
                     // review#3: `exec` reaches the outer engine gate ONLY via
                     // Plan-Mode `ask_tools` (it is otherwise excluded). The user
@@ -1988,10 +2012,43 @@ pub fn purge_tool_results_for_session(session_id: &str) {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn mac_control_approval_shows_scope_without_the_pending_text() {
+        let bg = super::mac_approval_summary(&json!({
+            "action":"background", "op":"set_value", "value":"secret",
+            "bundleId":"com.example", "windowTitle":"Draft", "fieldId":"bg_1"
+        }));
+        assert!(bg.contains("Draft") && bg.contains("text(6 chars)"));
+        assert!(!bg.contains("secret") && !bg.contains("bg_1"));
+        let fg = super::mac_approval_summary(&json!({
+            "action":"act","op":"type","foreground":true,"text":"secret"
+        }));
+        assert!(fg.starts_with("FOREGROUND") && !fg.contains("secret"));
+    }
+
+    #[test]
     fn mac_control_background_never_reactivates_the_pre_approval_window() {
+        for args in [
+            json!({"action":"act","op":"click","foreground":true}),
+            json!({"action":"background","op":"click"}),
+            json!({"action":"background","op":"menu"}),
+        ] {
+            assert!(needs_permission_engine(
+                "mac_control",
+                &args,
+                &Default::default(),
+                true
+            ));
+        }
+        assert!(!super::needs_mac_approval_focus(
+            "mac_control",
+            &json!({"action":"act","op":"click"})
+        ));
         for (action, expected) in [("background", false), ("act", true), ("menu", true)] {
             assert_eq!(
-                super::needs_mac_approval_focus("mac_control", &json!({"action":action})),
+                super::needs_mac_approval_focus(
+                    "mac_control",
+                    &json!({"action":action,"foreground":true})
+                ),
                 expected
             );
         }

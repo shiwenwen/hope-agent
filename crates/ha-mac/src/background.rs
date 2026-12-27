@@ -1,7 +1,8 @@
-//! Background edits bind a single write to a live AX object observed in this
+//! Background operations bind one action to a live AX object observed in this
 //! conversation. This path must not reuse the frontmost snapshot or input fallbacks.
 use std::collections::{hash_map::RandomState, VecDeque};
 use std::hash::BuildHasher;
+use std::sync::{atomic::Ordering, Arc};
 use std::time::{Duration, Instant};
 
 use ha_core::tools::ToolExecContext;
@@ -15,97 +16,34 @@ const LIFETIME: Duration = Duration::from_secs(120);
 const STALE: &str =
     "Background target changed or expired. Inspect the window again before editing.";
 const CANCELLED: &str = "Background operation stopped before writing.";
-const UNVERIFIED: &str = "Background write attempted but not verified. Inspect before retrying. No foreground fallback was used.";
+const UNVERIFIED: &str = "Background action attempted but not verified. Do not repeat it automatically. No foreground fallback was used.";
 
-enum Operation {
-    Inspect,
-    SetValue { field_id: String, value: String },
-}
+mod controls;
+mod preview;
+mod request;
 
-pub(crate) struct Request {
-    bundle_id: String,
-    window_title: String,
-    operation: Operation,
-}
-
-impl Request {
-    pub(crate) fn parse(args: &Value) -> Result<Self, String> {
-        let text = |key: &str| {
-            args.get(key)
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty() && !s.contains('\0'))
-                .ok_or_else(|| format!("mac_control background requires a non-empty {key}."))
-        };
-        let bundle_id = text("bundleId")?;
-        let window_title = text("windowTitle")?;
-        if bundle_id.len() > 255
-            || !bundle_id
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b".-_".contains(&c))
-        {
-            return Err("Use the exact bundleId of a running application.".into());
-        }
-        if window_title.len() > 4096 {
-            return Err("Background window title is too long.".into());
-        }
-        if args.as_object().is_some_and(|obj| {
-            obj.iter().any(|(key, val)| {
-                !val.is_null()
-                    && !matches!(
-                        key.as_str(),
-                        "action" | "op" | "bundleId" | "windowTitle" | "fieldId" | "value"
-                    )
-            })
-        }) {
-            return Err(
-                "Background edits only accept bundleId, windowTitle, op, fieldId and value.".into(),
-            );
-        }
-        let operation = match args.get("op").and_then(Value::as_str) {
-            Some("inspect") if args["fieldId"].is_null() && args["value"].is_null() => {
-                Operation::Inspect
-            }
-            Some("inspect") => {
-                return Err("Use fieldId and value only with background.set_value.".into())
-            }
-            Some("set_value") => {
-                let field_id = text("fieldId")?;
-                if field_id
-                    .strip_prefix("bg_")
-                    .is_none_or(|s| Uuid::parse_str(s).is_err())
-                {
-                    return Err("Use the fieldId returned by background.inspect.".into());
-                }
-                let value = text("value")?;
-                if value.len() > 200_000 {
-                    return Err("Background text is limited to 200000 UTF-8 bytes.".into());
-                }
-                Operation::SetValue {
-                    field_id: field_id.into(),
-                    value: value.into(),
-                }
-            }
-            _ => return Err("mac_control background supports only inspect and set_value.".into()),
-        };
-        Ok(Self {
-            bundle_id: bundle_id.into(),
-            window_title: window_title.into(),
-            operation,
-        })
-    }
-}
+use crate::MacControlFramePayload;
+pub use controls::{Control, Item, Kind, MenuCommand, MenuEntries};
+use preview::Preview;
+pub use preview::{preview_window, PreviewKey, PreviewState, WindowImage};
+use request::Operation;
+pub(crate) use request::{route, Request};
 
 #[derive(Clone, PartialEq, Eq)]
 struct Scope {
     session_id: String,
+    turn_id: Option<String>,
     incognito: bool,
 }
+
+type Cancelled = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Only the tool handler supplies session identity and cancellation, never model arguments.
 pub struct Call {
     request: Request,
     scope: Scope,
-    cancelled: Box<dyn Fn() -> bool + Send + Sync>,
+    preview_key: PreviewKey,
+    cancelled: Cancelled,
 }
 
 impl Call {
@@ -116,13 +54,26 @@ impl Call {
             .filter(|s| !s.is_empty())
             .ok_or("Background controls require an active session.")?;
         let token = ctx.cancellation_token.clone();
+        // The per-tool token no longer receives Stop between calls. Keep
+        // the exact owning turn's flag, never a later turn in this session.
+        let turn_cancel = ha_core::chat_engine::active_turn::current(session_id)
+            .filter(|turn| Some(&turn.turn_id) == ctx.turn_id.as_ref())
+            .map(|turn| turn.cancel);
+        let scope = Scope {
+            session_id: session_id.clone(),
+            turn_id: ctx.turn_id.clone(),
+            incognito: ctx.incognito,
+        };
         Ok(Self {
             request,
-            scope: Scope {
-                session_id: session_id.clone(),
-                incognito: ctx.incognito,
-            },
-            cancelled: Box::new(move || token.as_ref().is_some_and(|t| t.is_cancelled())),
+            preview_key: PreviewKey::new(&scope),
+            scope,
+            cancelled: Arc::new(move || {
+                token.as_ref().is_some_and(|t| t.is_cancelled())
+                    || turn_cancel
+                        .as_ref()
+                        .is_some_and(|t| t.load(Ordering::SeqCst))
+            }),
         })
     }
 }
@@ -141,8 +92,27 @@ pub struct Field {
 pub enum Outcome {
     Inspect {
         fields: Vec<Field>,
+        controls: Vec<Item>,
         truncated: bool,
         expires_in_seconds: u64,
+    },
+    MenuList {
+        items: Vec<Item>,
+        truncated: bool,
+        expires_in_seconds: u64,
+    },
+    Click {
+        accepted: bool,
+        verified: bool,
+    },
+    Menu {
+        accepted: bool,
+        verified: bool,
+    },
+    Scroll {
+        changed: bool,
+        verified: bool,
+        position: f64,
     },
     SetValue {
         changed: bool,
@@ -152,6 +122,8 @@ pub enum Outcome {
 
 #[derive(Serialize)]
 pub(crate) struct Response {
+    #[serde(skip)]
+    pub(crate) preview: Option<MacControlFramePayload>,
     supported: bool,
     result: Option<Outcome>,
     error: Option<String>,
@@ -159,34 +131,44 @@ pub(crate) struct Response {
 
 pub(crate) async fn execute(args: &Value, ctx: &ToolExecContext) -> Result<Response, String> {
     let call = Call::new(Request::parse(args)?, ctx)?;
-    // The AX worker checks only Accessibility at execution time. Avoid the
-    // full permission catalog (including the Screen Recording subprocess).
+    let key = call.preview_key.clone();
     let bridge = super::available_bridge();
     let supported = bridge.is_some();
-    let result = match bridge {
+    let result = match &bridge {
         Some(bridge) => bridge.background(call).await,
         None => Err(super::unsupported_reason().into()),
     };
     Ok(match result {
-        Ok(result) => Response {
-            supported,
-            result: Some(result),
-            error: None,
-        },
+        Ok(result) => {
+            let preview = if let Some(bridge) = bridge {
+                // The edit has completed. A missing or slow preview must
+                // never cause the model to repeat the action.
+                preview::fetch(bridge.as_ref(), key.clone()).await
+            } else {
+                None
+            };
+            Response {
+                supported,
+                result: Some(result),
+                error: None,
+                preview: Some(preview.unwrap_or_else(|| key.frame(PreviewState::Unavailable))),
+            }
+        }
         Err(error) => {
             super::record_error("background", &error);
             Response {
                 supported,
                 result: None,
                 error: Some(error),
+                preview: supported.then(|| key.frame(PreviewState::Paused)),
             }
         }
     })
 }
 
-/// The native adapter deliberately has no activate, click, key or clipboard primitive.
+/// No activation, pointer, keyboard or clipboard primitive is available to this adapter.
 pub trait Desktop {
-    type Node: PartialEq;
+    type Node: PartialEq + Clone;
     type Focus: PartialEq;
 
     /// Resolve exactly one external application and one window with this exact title.
@@ -201,6 +183,40 @@ pub trait Desktop {
     /// Return only live, writable, non-secure text inputs belonging to this window.
     fn read(&self, window: &Self::Node, field: &Self::Node) -> Option<TextField>;
     fn set_value(&self, field: &Self::Node, text: &str) -> Result<(), String>;
+    fn control(&self, _window: &Self::Node, _element: &Self::Node) -> Option<Control> {
+        None
+    }
+    fn press(&self, _node: &Self::Node) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    fn press_verified(&self, window: &Self::Node, node: &Self::Node, before: &Control) -> bool {
+        let Kind::Button { state: Some(old) } = &before.kind else {
+            return false;
+        };
+        self.control(window, node).is_some_and(|next| {
+            next.role == before.role
+                && next.label == before.label
+                && next.identifier == before.identifier
+                && matches!(next.kind, Kind::Button { state: Some(ref new) } if new != old)
+        })
+    }
+    fn scroll(&self, _node: &Self::Node, _position: f64) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    fn check_menu_window(&self, _window: &Self::Node) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    fn menu_items(
+        &self,
+        _window: &Self::Node,
+        _prefix: &[String],
+        _stopped: &dyn Fn() -> bool,
+    ) -> Result<MenuEntries<Self::Node>, String> {
+        Err(STALE.into())
+    }
+    fn capture_window(&self, _window: &Self::Node, _title: &str) -> Option<WindowImage> {
+        None
+    }
 }
 
 /// Short-lived comparison data. Never serialized or held across requests.
@@ -224,12 +240,14 @@ struct Inspection<N> {
     title: String,
     window: N,
     fields: Vec<Binding<N>>,
+    cancelled: Cancelled,
     created: Instant,
 }
 
 struct Controller<D: Desktop> {
     desktop: D,
     inspections: VecDeque<Inspection<D::Node>>,
+    previews: VecDeque<Preview<D::Node>>,
     hashes: RandomState,
 }
 
@@ -238,13 +256,16 @@ impl<D: Desktop> Controller<D> {
         Self {
             desktop,
             inspections: VecDeque::new(),
+            previews: VecDeque::new(),
             hashes: RandomState::new(),
         }
     }
 
     fn expire(&mut self) {
+        self.previews
+            .retain(|p| p.created.elapsed() < LIFETIME && !(p.cancelled)());
         self.inspections
-            .retain(|snapshot| snapshot.created.elapsed() < LIFETIME);
+            .retain(|s| s.created.elapsed() < LIFETIME && !(s.cancelled)());
     }
 
     fn run(&mut self, call: Call, disconnected: &dyn Fn() -> bool) -> Result<Outcome, String> {
@@ -253,143 +274,108 @@ impl<D: Desktop> Controller<D> {
             scope,
             request,
             cancelled,
+            preview_key,
         } = call;
         let stopped = || disconnected() || cancelled();
         if stopped() {
             return Err(CANCELLED.into());
         }
+        self.previews.retain(|p| p.key.session != scope.session_id);
         let Request {
             bundle_id,
             window_title: title,
             operation,
         } = request;
-        match operation {
-            Operation::Inspect => {
-                // Even a failed re-inspection supersedes the earlier choice.
-                self.inspections
-                    .retain(|s| s.scope != scope || s.bundle_id != bundle_id || s.title != title);
-                let window = self.desktop.window(&bundle_id, &title)?;
-                self.desktop.foreground_excluding(&window)?;
-                let (nodes, truncated) = self.desktop.fields(&window, &stopped)?;
-                let mut fields = Vec::new();
-                let mut bindings = Vec::new();
-                for element in nodes {
-                    if stopped() {
-                        return Err(CANCELLED.into());
-                    }
-                    let Some(info) = self.desktop.read(&window, &element) else {
-                        continue;
-                    };
-                    let id = format!("bg_{}", Uuid::new_v4().simple());
-                    bindings.push(Binding {
-                        id: id.clone(),
-                        element,
-                        fingerprint: self.hashes.hash_one(&info),
-                    });
-                    fields.push(Field {
-                        field_id: id,
-                        role: info.role,
-                        label: info
-                            .label
-                            .filter(|s| {
-                                !s.is_empty() && (info.value.is_empty() || !s.contains(&info.value))
-                            })
-                            .map(|s| ha_core::truncate_utf8(&s, 160).to_owned()),
-                        characters: info.value.chars().count(),
-                    });
-                }
-                if !bindings.is_empty() {
-                    if self.inspections.len() >= MAX_WINDOWS {
-                        self.inspections.pop_front();
-                    }
-                    self.inspections.push_back(Inspection {
-                        scope,
-                        bundle_id,
-                        title,
-                        window,
-                        fields: bindings,
-                        created: Instant::now(),
-                    });
-                }
-                Ok(Outcome::Inspect {
-                    fields,
-                    truncated,
-                    expires_in_seconds: LIFETIME.as_secs(),
-                })
-            }
-            Operation::SetValue { field_id, value } => {
-                // Consume the observation even on failure. Never retry a write on
-                // an uncertain AX response or relocate by title, index or label.
-                let index = self
-                    .inspections
-                    .iter()
-                    .position(|s| {
-                        s.scope == scope
-                            && s.bundle_id == bundle_id
-                            && s.title == title
-                            && s.fields.iter().any(|f| f.id == field_id)
-                    })
-                    .ok_or(STALE)?;
-                let snapshot = self.inspections.remove(index).ok_or(STALE)?;
-                let binding = snapshot
+        let index = self
+            .inspections
+            .iter()
+            .position(|s| s.scope == scope && s.bundle_id == bundle_id && s.title == title);
+        // Never rebind a token to a replacement window, even under the same title.
+        let (result, window) = match operation {
+            Operation::Apply { id, change } => {
+                let index = index.ok_or(STALE)?;
+                if !self.inspections[index]
                     .fields
                     .iter()
-                    .find(|f| f.id == field_id)
-                    .ok_or(STALE)?;
+                    .any(|item| item.id == id)
+                {
+                    return Err(STALE.into());
+                }
+                let snapshot = self.inspections.remove(index).ok_or(STALE)?;
+                if self.desktop.window(&bundle_id, &title)? != snapshot.window {
+                    return Err(STALE.into());
+                }
+                self.desktop.foreground_excluding(&snapshot.window)?;
+                let outcome = self.apply(&snapshot, &id, change, &|| {
+                    stopped() || (snapshot.cancelled)()
+                })?;
+                (outcome, snapshot.window)
+            }
+            Operation::Inspect | Operation::MenuList(_) => {
+                if let Some(index) = index {
+                    self.inspections.remove(index);
+                }
                 let window = self.desktop.window(&bundle_id, &title)?;
-                if window != snapshot.window {
-                    return Err(STALE.into());
-                }
                 self.desktop.foreground_excluding(&window)?;
-                let element = &binding.element;
-                // Some controls outlive removal from AXChildren. Reconfirm
-                // membership by object identity, never by the old list index.
-                let (live, _) = self.desktop.fields(&window, &stopped)?;
-                if !live.contains(element) || self.desktop.window(&bundle_id, &title)? != window {
-                    return Err(STALE.into());
-                }
-                let current = self.desktop.read(&window, element).ok_or(STALE)?;
-                if self.hashes.hash_one(&current) != binding.fingerprint {
-                    return Err(STALE.into());
-                }
-                let before = self.desktop.foreground_excluding(&window)?;
-                if snapshot.created.elapsed() >= LIFETIME {
-                    return Err(STALE.into());
-                }
+                let mut snapshot = Inspection {
+                    scope,
+                    bundle_id: bundle_id.clone(),
+                    title: title.clone(),
+                    window: window.clone(),
+                    fields: Vec::new(),
+                    cancelled: Arc::clone(&cancelled),
+                    created: Instant::now(),
+                };
+                let menu = match &operation {
+                    Operation::MenuList(prefix) => Some(prefix.as_slice()),
+                    _ => None,
+                };
+                let result = self.inspect(&mut snapshot, menu, &stopped)?;
+                self.desktop.foreground_excluding(&window)?;
                 if stopped() {
                     return Err(CANCELLED.into());
                 }
-                let changed = current.value != value;
-                if changed {
-                    self.desktop
-                        .set_value(element, &value)
-                        .map_err(|_| UNVERIFIED)?;
-                    let actual = self.desktop.read(&window, element).ok_or(UNVERIFIED)?;
-                    if actual.value != value {
-                        return Err(UNVERIFIED.into());
+                if !snapshot.fields.is_empty() {
+                    if self.inspections.len() >= MAX_WINDOWS {
+                        self.inspections.pop_front();
                     }
-                    if self.desktop.foreground_excluding(&window).as_ref() != Ok(&before) {
-                        return Err("Text verified, but foreground focus changed or could not be confirmed. Do not retry.".into());
-                    }
+                    self.inspections.push_back(snapshot);
                 }
-                Ok(Outcome::SetValue {
-                    changed,
-                    verified: true,
-                })
+                (result, window)
             }
+        };
+        if !stopped() {
+            if self.previews.len() >= MAX_WINDOWS {
+                self.previews.pop_front();
+            }
+            self.previews.push_back(Preview {
+                key: preview_key,
+                bundle: bundle_id,
+                title,
+                window,
+                created: Instant::now(),
+                cancelled,
+            });
         }
+        Ok(result)
     }
 }
 
-type Reply = tokio::sync::oneshot::Sender<Result<Outcome, String>>;
+enum Job {
+    Execute(Call, tokio::sync::oneshot::Sender<Result<Outcome, String>>),
+    Preview(
+        PreviewKey,
+        tokio::sync::oneshot::Sender<MacControlFramePayload>,
+    ),
+}
 
 /// Keep retained AX references on one blocking thread, including their release.
 /// Only plain data crosses the queue. A dropped reply cancels a queued edit.
-pub struct Worker(std::sync::mpsc::SyncSender<(Call, Reply)>);
+pub struct Worker(std::sync::mpsc::SyncSender<Job>);
 
 impl Worker {
     pub fn start<D: Desktop + 'static>(make: fn() -> D) -> Result<Self, String> {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<(Call, Reply)>(4);
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Job>(4);
         std::thread::Builder::new()
             .name("mac-background-ax".into())
             .spawn(move || {
@@ -399,12 +385,21 @@ impl Worker {
                     let timeout = controller
                         .inspections
                         .front()
-                        .map(|s| LIFETIME.saturating_sub(s.created.elapsed()))
+                        .map(|s| s.created)
+                        .into_iter()
+                        .chain(controller.previews.front().map(|p| p.created))
+                        .min()
+                        .map(|start| LIFETIME.saturating_sub(start.elapsed()))
                         .unwrap_or(LIFETIME);
                     match rx.recv_timeout(timeout) {
-                        Ok((call, reply)) => {
+                        Ok(Job::Execute(call, reply)) => {
                             let result = controller.run(call, &|| reply.is_closed());
                             let _ = reply.send(result);
+                        }
+                        Ok(Job::Preview(key, reply)) => {
+                            if !reply.is_closed() {
+                                let _ = reply.send(controller.capture(&key));
+                            }
                         }
                         Err(RecvTimeoutError::Timeout) => controller.expire(),
                         Err(RecvTimeoutError::Disconnected) => break,
@@ -415,10 +410,18 @@ impl Worker {
         Ok(Self(tx))
     }
 
+    pub async fn preview(&self, key: PreviewKey) -> Result<MacControlFramePayload, String> {
+        let (reply, response) = tokio::sync::oneshot::channel();
+        self.0
+            .try_send(Job::Preview(key, reply))
+            .map_err(|_| "Preview unavailable.")?;
+        response.await.map_err(|_| "Preview worker stopped.".into())
+    }
+
     pub async fn execute(&self, call: Call) -> Result<Outcome, String> {
         let (reply, response) = tokio::sync::oneshot::channel();
         self.0
-            .try_send((call, reply))
+            .try_send(Job::Execute(call, reply))
             .map_err(|_| "Background control is busy or unavailable.")?;
         response
             .await

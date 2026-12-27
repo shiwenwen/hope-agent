@@ -262,6 +262,9 @@ pub use crate::tool_defs::ApprovalOrigin;
 /// Why a [`submit_approval_response`] call failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApprovalSubmitError {
+    /// A strict request only accepts an explicit single decision. Leave it
+    /// pending so the user can still choose Allow Once or Deny.
+    AllowAlwaysForbidden,
     /// No pending approval matched the request id — already resolved, timed
     /// out, evicted, or never existed. HTTP maps this to 410 Gone (MISC-18).
     NotPending,
@@ -275,6 +278,7 @@ pub enum ApprovalSubmitError {
 impl std::fmt::Display for ApprovalSubmitError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::AllowAlwaysForbidden => write!(f, "This approval requires Allow Once or Deny."),
             Self::NotPending => write!(f, "No pending approval request"),
             Self::NoLongerActive => write!(f, "Approval is no longer active"),
         }
@@ -329,6 +333,15 @@ pub fn emit_approval_resolved(
 struct PendingApprovalEntry {
     sender: tokio::sync::oneshot::Sender<ApprovalResponse>,
     request: ApprovalRequest,
+}
+
+impl PendingApprovalEntry {
+    fn is_strict(&self) -> bool {
+        self.request
+            .reason
+            .as_ref()
+            .is_some_and(|reason| reason.kind.is_strict())
+    }
 }
 
 /// Global approval request registry
@@ -591,20 +604,17 @@ pub async fn pending_approval_session_id(request_id: &str) -> Result<Option<Stri
 /// option id from an untrusted client.
 pub async fn pending_approval_allows_always(request_id: &str) -> bool {
     let pending = get_pending_approvals().lock().await;
-    pending.get(request_id).is_some_and(|entry| {
-        !entry.request.incognito
-            && !entry
-                .request
-                .reason
-                .as_ref()
-                .is_some_and(|reason| reason.kind.is_strict())
-    })
+    pending
+        .get(request_id)
+        .is_some_and(|entry| !entry.request.incognito && !entry.is_strict())
 }
 
 /// Submit an approval response from a given surface (GUI / HTTP / IM).
 ///
 /// On success broadcasts [`EVENT_APPROVAL_RESOLVED`] so other surfaces dismiss
 /// their dialog. Returns:
+/// - `Err(AllowAlwaysForbidden)` for an invalid persistent grant on a strict
+///   request. No decision is delivered and the original deadline still applies.
 /// - `Err(NotPending)` when no pending approval matches (already resolved /
 ///   timed out / evicted) — HTTP maps to 410.
 /// - `Err(NoLongerActive)` when the entry existed but its receiver was already
@@ -616,6 +626,15 @@ pub async fn submit_approval_response(
     source: ApprovalResolutionSource,
 ) -> std::result::Result<(), ApprovalSubmitError> {
     let mut pending = get_pending_approvals().lock().await;
+    // Check under the same lock as removal. An outdated client must not turn
+    // an unavailable option into one successful click or menu command.
+    if response == ApprovalResponse::AllowAlways
+        && pending
+            .get(request_id)
+            .is_some_and(|entry| entry.is_strict() && !entry.sender.is_closed())
+    {
+        return Err(ApprovalSubmitError::AllowAlwaysForbidden);
+    }
     let Some(entry) = pending.remove(request_id) else {
         return Err(ApprovalSubmitError::NotPending);
     };
@@ -1401,6 +1420,77 @@ mod tests {
         // Strict: force-denied regardless of the configured action.
         assert!(!unattended_effective_proceed(Proceed, true));
         assert!(!unattended_effective_proceed(Deny, true));
+    }
+
+    #[tokio::test]
+    async fn mac_control_strict_approval_rejects_always_without_consuming_the_prompt() {
+        for (kind, decision) in [
+            (
+                ApprovalReasonKind::MacControlDangerousAction,
+                ApprovalResponse::AllowOnce,
+            ),
+            (
+                ApprovalReasonKind::MacControlDangerousAction,
+                ApprovalResponse::Deny,
+            ),
+            (ApprovalReasonKind::BrowserRawCdp, ApprovalResponse::Deny),
+            (
+                ApprovalReasonKind::MacControlAction,
+                ApprovalResponse::AllowAlways,
+            ),
+        ] {
+            let request_id = format!("mac-approval-{}", create_session_id());
+            let session_id = format!("mac-session-{}", create_session_id());
+            let (sender, mut receiver) = tokio::sync::oneshot::channel();
+            let request = ApprovalRequest {
+                request_id: request_id.clone(),
+                command: "tool: mac_control".into(),
+                cwd: "/tmp".into(),
+                session_id: Some(session_id.clone()),
+                reason: Some(ApprovalReasonPayload { kind, detail: None }),
+                incognito: false,
+                created_at_ms: 1_000,
+                server_now_ms: 1_000,
+                timeout_at_ms: None,
+                timeout_secs: 0,
+                timeout_action: crate::config::ApprovalTimeoutAction::Deny,
+                assistant_attention: Default::default(),
+            };
+            get_pending_approvals()
+                .lock()
+                .await
+                .insert(request_id.clone(), PendingApprovalEntry { request, sender });
+            if kind.is_strict() {
+                for source in [
+                    ApprovalResolutionSource::Gui,
+                    ApprovalResolutionSource::Http,
+                ] {
+                    let invalid = submit_approval_response(
+                        &request_id,
+                        ApprovalResponse::AllowAlways,
+                        source,
+                    )
+                    .await;
+                    assert_eq!(invalid, Err(ApprovalSubmitError::AllowAlwaysForbidden));
+                    assert_eq!(
+                        receiver.try_recv(),
+                        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+                    );
+                    assert_eq!(
+                        pending_approval_session_id(&request_id)
+                            .await
+                            .unwrap()
+                            .as_deref(),
+                        Some(session_id.as_str())
+                    );
+                }
+            }
+            submit_approval_response(&request_id, decision, ApprovalResolutionSource::Gui)
+                .await
+                .unwrap();
+            assert_eq!(receiver.await, Ok(decision));
+            assert!(pending_approval_session_id(&request_id).await.is_err());
+        }
     }
 
     #[tokio::test]
