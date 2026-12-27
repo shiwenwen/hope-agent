@@ -19,6 +19,10 @@ pub const EVENT_ASK_USER_TIMED_OUT: &str = "ask_user_timed_out";
 /// Canonical terminal lifecycle event shared by desktop, web, and IM surfaces.
 pub const EVENT_ASK_USER_RESOLVED: &str = "ask_user:resolved";
 
+/// UI cleanup only. A closed receiver cannot tell us whether the tool timed
+/// out or was cancelled. Only the tool can report the actual timeout policy.
+const DISMISSED: &str = "dismissed";
+
 pub fn emit_ask_user_resolved(request_id: &str, session_id: &str, status: &str, source: &str) {
     crate::personal_assistant::attention::signals::close_handoff_later(request_id);
     if let Some(bus) = crate::globals::get_event_bus() {
@@ -313,19 +317,31 @@ async fn submit_response(
         let delivered = entry.sender.send(answers).is_ok();
         drop(pending);
         mark_live_question_answered(request_id.to_owned(), persistence, legacy_db).await;
-        // A concurrent Stop can drop the receiver before IM cleanup. Dismiss
-        // stale prompts on every surface without confirming a lost answer.
-        if delivered {
-            emit_ask_user_resolved(request_id, &session_id, "answered", source);
-        } else {
-            emit_ask_user_resolved(request_id, &session_id, "cancelled", "execution_cancelled");
-        }
+        // The tool can drop its receiver before timeout cleanup takes the
+        // registry lock. A failed submit must not consume the timeout receipt.
+        let status = if delivered { "answered" } else { DISMISSED };
+        emit_ask_user_resolved(request_id, &session_id, status, source);
         crate::tools::approval::emit_pending_interactions_changed(Some(&session_id));
         anyhow::ensure!(delivered, "Question is no longer active");
         Ok(())
     } else {
         drop(pending);
         submit_owner_question_response(request_id, answers, source).await
+    }
+}
+
+/// Release the waiter before database or IM cleanup. An already-closed
+/// receiver cannot acknowledge a late cancel button or a racing Stop.
+fn close_question_waiter(
+    sender: tokio::sync::oneshot::Sender<Vec<AskUserQuestionAnswer>>,
+    source: &str,
+) -> &'static str {
+    if source == "timeout" {
+        "timed_out"
+    } else if sender.is_closed() {
+        DISMISSED
+    } else {
+        "cancelled"
     }
 }
 
@@ -351,16 +367,11 @@ pub async fn cancel_pending_ask_user_question_with_source(request_id: &str, sour
         } else {
             None
         };
-        drop(entry.sender);
+        let status = close_question_waiter(entry.sender, source);
         mark_live_question_answered(request_id.to_owned(), persistence, legacy_db).await;
-        let status = if source == "timeout" {
-            "timed_out"
-        } else {
-            "cancelled"
-        };
         emit_ask_user_resolved(request_id, &session_id, status, source);
         crate::tools::approval::emit_pending_interactions_changed(Some(&session_id));
-        return true;
+        return status != DISMISSED;
     }
     false
 }
@@ -392,8 +403,8 @@ pub async fn cancel_pending_ask_user_questions_for_session(
         if let Some(target) = &entry.persistence {
             target.close_live();
         }
-        drop(entry.sender);
-        emit_ask_user_resolved(&request_id, &entry.session_id, "cancelled", source);
+        let status = close_question_waiter(entry.sender, source);
+        emit_ask_user_resolved(&request_id, &entry.session_id, status, source);
     }
     for (request_id, target) in request_ids {
         let legacy_db = if target.is_none() {
@@ -423,8 +434,8 @@ pub async fn cancel_all_pending_ask_user_questions(source: &str) -> usize {
         if let Some(target) = &entry.persistence {
             target.close_live();
         }
-        drop(entry.sender);
-        emit_ask_user_resolved(&request_id, &entry.session_id, "cancelled", source);
+        let status = close_question_waiter(entry.sender, source);
+        emit_ask_user_resolved(&request_id, &entry.session_id, status, source);
         crate::tools::approval::emit_pending_interactions_changed(Some(&entry.session_id));
     }
     for (request_id, target) in request_ids {
@@ -1026,15 +1037,60 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn lost_question_receiver_cannot_confirm_an_answer() {
-        let request = format!("ask-lost-{}", uuid::Uuid::new_v4());
-        let (sender, receiver) = tokio::sync::oneshot::channel();
-        register_ask_user_question(request.clone(), "lost-session".to_string(), sender).await;
-        drop(receiver);
-        assert!(submit_ask_user_question_response(&request, vec![])
-            .await
-            .is_err());
-        assert!(!is_ask_user_question_live(&request).await);
+    async fn closed_question_waiter_is_dismissed_without_consuming_the_timeout_receipt() {
+        let _serial = crate::channel_hooks::test_seam::serial_guard().lock().await;
+        let bus = crate::globals::EVENT_BUS
+            .get_or_init(|| Arc::new(crate::event_bus::BroadcastEventBus::new(256)));
+        let mut events = bus.subscribe();
+        for (source, closed, expected) in [
+            ("response", true, "dismissed"),
+            ("im_button", true, "dismissed"),
+            ("cancelled", true, "dismissed"),
+            ("user_stop", true, "dismissed"),
+            ("timeout", true, "timed_out"),
+            ("response", false, "answered"),
+            ("im_button", false, "answered"),
+            ("cancelled", false, "cancelled"),
+            ("user_stop", false, "cancelled"),
+        ] {
+            let request = format!("ask-{}", uuid::Uuid::new_v4());
+            let session = format!("session-{}", uuid::Uuid::new_v4());
+            let (sender, mut receiver) = tokio::sync::oneshot::channel();
+            register_ask_user_question(request.clone(), session.clone(), sender).await;
+            if closed {
+                receiver.close();
+            }
+            match source {
+                "response" | "im_button" => {
+                    let result = submit_response(&request, vec![], source).await;
+                    assert_eq!(result.is_err(), closed);
+                }
+                "user_stop" => {
+                    assert_eq!(
+                        cancel_pending_ask_user_questions_for_session(&session, source).await,
+                        1
+                    );
+                }
+                _ => {
+                    assert_eq!(
+                        cancel_pending_ask_user_question_with_source(&request, source).await,
+                        expected != "dismissed"
+                    );
+                }
+            }
+            assert_eq!(receiver.await.is_ok(), expected == "answered");
+            assert!(!is_ask_user_question_live(&request).await);
+            let states = std::iter::from_fn(|| events.try_recv().ok())
+                .filter(|event| {
+                    event.name == EVENT_ASK_USER_RESOLVED && event.payload["requestId"] == request
+                })
+                .map(|event| event.payload)
+                .collect::<Vec<_>>();
+            assert_eq!(states.len(), 1);
+            assert_eq!(states[0]["sessionId"], session);
+            assert_eq!(states[0]["status"], expected);
+            assert_eq!(states[0]["source"], source);
+        }
     }
 
     fn question_persistence_isolated(

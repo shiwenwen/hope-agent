@@ -1445,12 +1445,6 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                         let Some(session) = event.payload["sessionId"].as_str() else {
                             continue;
                         };
-                        // A dropped tool receiver can race timeout cleanup. A
-                        // dismissal alone has no decision to acknowledge. Keep
-                        // the receipt for the authoritative timeout event.
-                        let Some(decision) = event.payload["decision"].as_str() else {
-                            continue;
-                        };
                         let source = event.payload["source"].as_str();
                         let resolution = match source {
                             // The dedicated timeout event owns its receipt,
@@ -1462,6 +1456,12 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                             }
                             Some("im") => Resolution::Button,
                             _ => Resolution::Other,
+                        };
+                        // A dropped tool receiver can race timeout cleanup. A
+                        // dismissal alone has no decision to acknowledge. Keep
+                        // the receipt for the authoritative timeout event.
+                        let Some(decision) = event.payload["decision"].as_str() else {
+                            continue;
                         };
                         let locale = ha_core::i18n::current_ui_locale();
                         let label = match decision {

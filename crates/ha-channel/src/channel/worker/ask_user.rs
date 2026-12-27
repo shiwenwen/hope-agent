@@ -955,7 +955,8 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
                     let label = match event.payload["status"].as_str() {
                         Some("answered") => ask_user_callback_answered(current_locale()),
                         Some("cancelled") => super::receipts::cancelled(current_locale()),
-                        // Only the dedicated timeout event carries fallback semantics.
+                        // Dismissal cleans input routing only. It may precede
+                        // the timeout event that carries the fallback policy.
                         _ => continue,
                     };
                     let resolution = if event.payload["source"] == "im_button" {

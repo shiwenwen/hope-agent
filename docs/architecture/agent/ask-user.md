@@ -409,6 +409,8 @@ pub const EVENT_ASK_USER_RESOLVED:  &str = "ask_user:resolved";   // 统一终�
 | `ask_user_timed_out` | 赢得超时终态时 | `AskUserTimedOutPayload` | 清 active card、桌面通知、IM 超时提示 |
 | `ask_user:resolved` | **每条**终态路径（回答 / 取消 / 超时 / Stop / 删会话） | `{requestId, sessionId, status, source}` | 所有面：统一清卡、对账下一条排队问题、清 IM pending |
 
+工具的回答接收端已经关闭时，迟到的提交只发 `ask_user:resolved`，其中 `status` 为 `dismissed`，`source` 保留实际提交来源。这个状态只用于撤窗和清理旧输入，不属于工具返回的结果。取消按钮或 Stop 遇到已经关闭的接收端也不能抢占超时回执。正常取消仍发 `cancelled`，超时说明只由 `ask_user_timed_out` 提供。
+
 超时事件保留旧字段名 `usedDefaultValues` 兼容现有客户端；工具侧它只表示存在已返回给模型参考的默认方案，不证明模型已经继续执行，也不代表用户选择。桌面通知与 IM 提示须保持这个口径。
 
 `ask_user:resolved` 是"统一撤窗"信号：前端据它清当前卡片并立即查下一条 live pending group，IM listener 据它撤销残留的按钮 / 文本 pending。HTTP EventBus 广播**不做 replay**（at-most-once），所以前端不能把单次 event 当最终真相——WS 首连 / 重连 / `_lagged` 会触发本地对账，重新读 `get_pending_ask_user_group`（详见下文前端集成）。

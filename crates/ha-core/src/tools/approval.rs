@@ -698,8 +698,13 @@ pub async fn deny_pending_for_session(session_id: &str, source: ApprovalResoluti
     let mut cleanup_request_ids = Vec::with_capacity(count);
     for (request_id, entry) in drained {
         crate::personal_assistant::attention::signals::close_handoff_later(&request_id);
-        let _ = entry.sender.send(ApprovalResponse::Deny);
-        emit_approval_resolved(&request_id, Some(session_id), "deny", source);
+        let delivered = entry.sender.send(ApprovalResponse::Deny).is_ok();
+        emit_approval_terminal(
+            &request_id,
+            Some(session_id),
+            delivered.then_some("deny"),
+            source,
+        );
         cleanup_request_ids.push(request_id);
     }
     emit_pending_interactions_changed(Some(session_id));
@@ -732,8 +737,13 @@ pub async fn deny_all_pending(source: ApprovalResolutionSource) -> usize {
     for (request_id, entry) in drained {
         crate::personal_assistant::attention::signals::close_handoff_later(&request_id);
         let session_id = entry.request.session_id;
-        let _ = entry.sender.send(ApprovalResponse::Deny);
-        emit_approval_resolved(&request_id, session_id.as_deref(), "deny", source);
+        let delivered = entry.sender.send(ApprovalResponse::Deny).is_ok();
+        emit_approval_terminal(
+            &request_id,
+            session_id.as_deref(),
+            delivered.then_some("deny"),
+            source,
+        );
         emit_pending_interactions_changed(session_id.as_deref());
         cleanup_request_ids.push(request_id);
     }
@@ -1614,6 +1624,39 @@ mod tests {
                 ))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn stop_dismisses_an_expired_approval_without_claiming_a_deny() {
+        let _serial = crate::channel_hooks::test_seam::serial_guard().lock().await;
+        let bus = crate::globals::EVENT_BUS
+            .get_or_init(|| std::sync::Arc::new(crate::event_bus::BroadcastEventBus::new(256)));
+        let mut events = bus.subscribe();
+        let request_id = create_session_id();
+        let session_id = create_session_id();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let request = serde_json::from_value(serde_json::json!({
+            "request_id": request_id, "session_id": session_id,
+            "command": "test", "cwd": "."
+        }))
+        .unwrap();
+        get_pending_approvals()
+            .lock()
+            .await
+            .insert(request_id.clone(), PendingApprovalEntry { sender, request });
+        drop(receiver);
+        assert_eq!(
+            deny_pending_for_session(&session_id, ApprovalResolutionSource::UserStop).await,
+            1
+        );
+        let payload = std::iter::from_fn(|| events.try_recv().ok())
+            .find(|event| {
+                event.name == EVENT_APPROVAL_RESOLVED && event.payload["requestId"] == request_id
+            })
+            .unwrap()
+            .payload;
+        assert_eq!(payload["source"], "user_stop");
+        assert_eq!(payload.get("decision"), Some(&serde_json::Value::Null));
     }
 
     /// AGENTS.md IM-channel 「审批一致性 + fail-closed」红线的 kernel 守卫：
