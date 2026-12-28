@@ -450,7 +450,9 @@
         "paused": "Önizleme duraklatıldı. Sürdürmek için pencereyi yeniden inceleyin.",
         "expired": "Önizlemenin süresi doldu. Yenilemek için pencereyi yeniden inceleyin.",
         "waiting": "Pencere görüntüsü bekleniyor. Ekranı elle de yakalayabilirsiniz.",
-        "submitted": "Gönderildi"
+        "taken_over": "Bu pencereyi kullanıyorsunuz. Başka bir pencereye geçtiğinizde önizleme devam eder.",
+        "verified": "Doğrulandı",
+        "submitted": "Gönderildi, doğrulanmadı"
       },
       "floatWindow": "Yüzen pencere",
       "dockPanel": "Panele geri tuttur",
@@ -477,6 +479,7 @@
         "displayN": "Ekran {{n}}"
       },
       "actions": {
+        "visual_click": "Görsel tıklama",
         "click": "Tıkla",
         "dblclick": "Çift tıkla",
         "double_click": "Çift tıkla",

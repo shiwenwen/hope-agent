@@ -450,7 +450,9 @@
         "paused": "Vista previa en pausa. Vuelve a inspeccionar la ventana para reanudarla.",
         "expired": "La vista previa ha caducado. Vuelve a inspeccionar la ventana para actualizarla.",
         "waiting": "Esperando una ventana. También puedes capturar la pantalla manualmente.",
-        "submitted": "Enviado"
+        "taken_over": "Estás usando esta ventana. La vista previa se reanudará al cambiar de ventana.",
+        "verified": "Verificado",
+        "submitted": "Enviado sin verificar"
       },
       "floatWindow": "Ventana flotante",
       "dockPanel": "Anclar al panel",
@@ -477,6 +479,7 @@
         "displayN": "Pantalla {{n}}"
       },
       "actions": {
+        "visual_click": "Clic visual",
         "click": "Clic",
         "dblclick": "Doble clic",
         "double_click": "Doble clic",

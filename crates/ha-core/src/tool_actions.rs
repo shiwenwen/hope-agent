@@ -86,6 +86,9 @@ pub struct ToolActionEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
     pub ok: bool,
+    /// A separate result observation, when the tool supports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub duration_ms: u64,
@@ -342,6 +345,7 @@ mod tests {
             url: None,
             app: None,
             ok: true,
+            verified: None,
             error: None,
             duration_ms: 5,
             started_at: at,

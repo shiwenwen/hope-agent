@@ -131,6 +131,38 @@ test("a background push invalidates an older display capture and stop invalidate
   ])
 })
 
+test("takeover discards pixels, polls only the bound window, and resumes unless stopped", async () => {
+  vi.useFakeTimers()
+  const original = live("handoff")
+  const taken = {
+    ...original, backgroundState: "taken_over" as const, capturedAt: 2,
+    jpegBase64: "", windowTitle: undefined, widthPx: 0, heightPx: 0,
+  }
+  primeMacControlFrame(original, "handoff")
+  transport.call.mockResolvedValueOnce(taken).mockResolvedValue({ ...original, capturedAt: 3, jpegBase64: "fresh" })
+  const { result } = renderHook(() => useMacControlFrame({
+    sessionId: "handoff", pollKey: "docked", pollActive: true,
+  }))
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+  expect(result.current.frame).toEqual(taken)
+  act(() => { transport.listener?.(original) })
+  expect(result.current.frame?.jpegBase64).toBe("")
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+  expect(result.current.frame?.jpegBase64).toBe("fresh")
+  act(() => {
+    transport.listener?.({ ...taken, capturedAt: 4 })
+    pauseMacControlPreview("handoff")
+    transport.listener?.({ ...taken, capturedAt: Date.now() + 1 })
+    transport.listener?.({ ...original, capturedAt: Date.now() + 2 })
+  })
+  await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+  expect(result.current.frame?.backgroundState).toBe("paused")
+  expect(result.current.frame?.jpegBase64).toBe("")
+  expect(transport.call.mock.calls).toEqual(Array(2).fill([
+    "mac_control_preview_window", { sessionId: "handoff", previewId: "preview" },
+  ]))
+})
+
 test("stale keys, mismatched owners, bad pixels and failed polls clear the preview without fallback", async () => {
   vi.useFakeTimers()
   const { result, rerender } = renderHook(({ id }) => useMacControlFrame({

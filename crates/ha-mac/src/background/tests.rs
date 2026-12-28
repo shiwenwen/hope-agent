@@ -15,10 +15,19 @@ const NEW: &str = " 会议纪要 📝\n";
 
 struct DesktopFixture {
     focus: Cell<u8>,
+    current_focus: fn(&DesktopFixture) -> u8,
     windows: Vec<u8>,
     fields: Vec<u8>,
     writable: bool,
     text: RefCell<String>,
+    selection: Cell<Option<Selection>>,
+    web_field: bool,
+    editor_ready: bool,
+    status: Cell<Option<bool>>,
+    shortcut: Option<(&'static str, i64)>,
+    mark: Cell<bool>,
+    pixels: u8,
+    observations: Cell<usize>,
     writes: Cell<usize>,
     effect: fn(&DesktopFixture, &str) -> Result<(), String>,
     label: &'static str,
@@ -34,6 +43,7 @@ struct DesktopFixture {
 fn fixture() -> DesktopFixture {
     DesktopFixture {
         focus: Cell::new(A),
+        current_focus: |d| d.focus.get(),
         windows: vec![B],
         fields: vec![10, FIELD, CHECK, BUTTON, VERTICAL, HORIZONTAL],
         label: "Pinned",
@@ -52,6 +62,14 @@ fn fixture() -> DesktopFixture {
         },
         writable: true,
         text: RefCell::new(OLD.into()),
+        selection: Cell::new(None),
+        web_field: false,
+        editor_ready: false,
+        status: Cell::new(Some(false)),
+        shortcut: None,
+        mark: Cell::new(false),
+        pixels: 1,
+        observations: Cell::new(0),
         writes: Cell::new(0),
         effect: |d, value| {
             d.text.replace(value.into());
@@ -72,11 +90,73 @@ impl Desktop for DesktopFixture {
         }
     }
     fn foreground_excluding(&self, window: &u8) -> Result<u8, String> {
-        let focus = self.focus.get();
+        let focus = (self.current_focus)(self);
         if focus == *window {
             return Err("Window active".into());
         }
         Ok(focus)
+    }
+    fn taken_over(&self, window: &u8) -> bool {
+        (self.current_focus)(self) == *window
+    }
+    fn has_label(&self, window: &u8, label: &str, _: &dyn Fn() -> bool) -> Option<bool> {
+        assert_eq!((*window, label), (B, "Done"));
+        self.observations.set(self.observations.get() + 1);
+        self.status.get()
+    }
+    fn visual_target(
+        &self,
+        window: &u8,
+        title: &str,
+        label: &str,
+        expected: Option<&str>,
+        _: &dyn Fn() -> bool,
+    ) -> Result<(u8, VisualTarget), String> {
+        assert_eq!((*window, title), (B, "Draft"));
+        if label != "Count" || (expected.is_some() && self.status.get() != Some(false)) {
+            return Err(STALE.into());
+        }
+        Ok((
+            BUTTON,
+            VisualTarget {
+                role: "AXButton".into(),
+                identifier: Some("internal-id".into()),
+                method: VisualMethod::AxPress,
+                window_id: 91,
+                frame: [1, 2, 500, 400],
+                position: [100, 200],
+                geometry: [60, 180, 80, 40],
+                region: vec![self.pixels],
+            },
+        ))
+    }
+    fn visual_label(
+        &self,
+        window: &u8,
+        _: &str,
+        label: &str,
+        stopped: &dyn Fn() -> bool,
+    ) -> Option<bool> {
+        self.has_label(window, label, stopped)
+    }
+    fn set_selection(&self, field: &u8, selection: Selection) -> Result<(), String> {
+        assert_eq!(*field, FIELD);
+        self.selection.set(Some(selection));
+        Ok(())
+    }
+    fn web_editor_ready(&self, window: &u8, field: &u8) -> bool {
+        *window == B && *field == FIELD && self.editor_ready
+    }
+    fn replace_selection(&self, field: &u8, text: &str) -> Result<(), String> {
+        let sel = self.selection.get().unwrap();
+        let mut value = self.text.borrow().encode_utf16().collect::<Vec<_>>();
+        value.splice(sel.start..sel.start + sel.length, text.encode_utf16());
+        self.set_value(field, &String::from_utf16(&value).unwrap())?;
+        self.selection.set(Some(Selection {
+            start: sel.start + text.encode_utf16().count(),
+            length: 0,
+        }));
+        Ok(())
     }
     fn fields(&self, window: &u8, _: &dyn Fn() -> bool) -> Result<(Vec<u8>, bool), String> {
         assert_eq!(*window, B);
@@ -89,6 +169,8 @@ impl Desktop for DesktopFixture {
             label: Some("Title".into()),
             identifier: Some("internal-id".into()),
             value: self.text.borrow().clone(),
+            selection: self.selection.get(),
+            web_field: self.web_field,
         })
     }
     fn control(&self, window: &u8, el: &u8) -> Option<Control> {
@@ -122,7 +204,7 @@ impl Desktop for DesktopFixture {
             kind,
         })
     }
-    fn check_menu_window(&self, window: &u8) -> Result<(), String> {
+    fn check_application_window(&self, window: &u8) -> Result<(), String> {
         if *window != self.menu_owner {
             return Err("different window".into());
         }
@@ -134,7 +216,7 @@ impl Desktop for DesktopFixture {
         prefix: &[String],
         _: &dyn Fn() -> bool,
     ) -> Result<MenuEntries<u8>, String> {
-        self.check_menu_window(window)?;
+        self.check_application_window(window)?;
         let root = prefix.is_empty();
         let entries = self
             .menu_nodes
@@ -149,6 +231,9 @@ impl Desktop for DesktopFixture {
                         kind: Kind::Menu {
                             command: (!root).then(|| MenuCommand {
                                 identifier: self.menu_command.into(),
+                                mark: self.mark.get().then(|| "✓".to_owned()),
+                                key: self.shortcut.map(|(k, _)| k.into()),
+                                modifiers: self.shortcut.map(|(_, m)| m),
                                 ..Default::default()
                             }),
                         },
@@ -612,6 +697,8 @@ fn takeover_discards_pixels_and_binding_but_missing_recording_does_not_block_ax(
             frame.background_state,
             Some(if change == 0 {
                 PreviewState::Unavailable
+            } else if matches!(change, 1 | 2) {
+                PreviewState::TakenOver
             } else {
                 PreviewState::Paused
             })
@@ -658,3 +745,5 @@ fn legacy_forms_route_before_approval_but_do_not_weaken_the_background_contract(
         assert!(Request::parse(&json!({"op":"scroll","bundleId":"test","windowTitle":"Draft","controlId":id,"direction":"down","amount":amount})).is_err());
     }
 }
+
+mod extended;

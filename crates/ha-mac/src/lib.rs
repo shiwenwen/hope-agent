@@ -164,7 +164,7 @@ pub trait MacControlBridge: Send + Sync {
         request: MacControlWindowsRequest,
     ) -> Result<MacControlWindowsResult, String>;
     async fn act(&self, request: MacControlActRequest) -> Result<MacControlActResult, String>;
-    /// No foreground operations or synthetic input, even on failure.
+    /// No foreground operations or global input, even on failure.
     async fn background(&self, call: background::Call) -> Result<background::Outcome, String>;
     async fn background_preview(
         &self,
@@ -1408,9 +1408,17 @@ fn sanitize_spaces_tool_args(args: &mut serde_json::Value) {
 pub fn preflight_tool_args(args: &serde_json::Value) -> Option<String> {
     let action = args.get("action").and_then(|value| value.as_str())?;
     if action != "background"
-        && (["fieldId", "controlId", "controlLabel"]
-            .iter()
-            .any(|k| args.get(k).is_some_and(has_non_empty_string))
+        && ([
+            "fieldId",
+            "controlId",
+            "controlLabel",
+            "expectLabel",
+            "visualMethod",
+            "insertAt",
+            "rewritePlainText",
+        ]
+        .iter()
+        .any(|k| args.get(k).is_some_and(|v| !v.is_null()))
             || args
                 .pointer("/target/elementId")
                 .and_then(serde_json::Value::as_str)

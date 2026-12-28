@@ -310,7 +310,7 @@ Perplexity 仍使用已有 Sonar `chat/completions` 端点、型号与配置；�
 - 执行层在权限判断和审批**前**做 op 级 sanitize + preflight；无效参数直接失败、不弹审批；Provider 默认填的共享字段不能覆盖显式 op 意图。
 - `act.click` 只接受 AX `target`，裸坐标必须用 `act.click_point`（`(0,0)` 是合法坐标，靠 op 区分意图）。`act.dry_run` 只解析 target、不产生副作用，`dryRunOp` 指明要预演的真实 op 并返回结构化 `preview`。
 - `target.elementId` 最好和产生它的 `target.snapshotId` 一起传：mutation 用旧 snapshot 的 role/label/value/window/bounds 指纹在当前 AX 树重定位，过期 / 跨 App / 歧义时拒绝执行。
-- [默认后台操作](macos-control.md#默认后台操作)通过 `background.inspect` 或 `background.menu_list` 取得单次标识，在已打开窗口内执行 `click`、`scroll`、`set_value` 或 `menu`。缩略图只取已绑定的窗口。后台不激活应用，不模拟键鼠，不回退到前台。
+- [默认后台操作](macos-control.md#默认后台操作)通过 `background.inspect`、`menu_list` 或 `visual_find` 取得单次标识，在已打开窗口内点击、滚动、编辑文本或执行菜单命令与对应快捷键。缩略图和视觉定位只取已绑定的窗口。无辅助功能动作时，`visual_click` 可经单独审批向未激活应用的指定窗口发送一次点击。禁止全局输入和前台回退。接管使旧标识失效。
 - 前台关键动作有受控 fallback（`AXPress` 失败回退中心点点击、`AXValue` 失败回退 pasteboard 替换、`menu.click` 走 `AXShowMenu → AXPress → CGEvent`），并尽量返回结构化 `verification`（`verified` / `failed` / `unverified`）。
 - **只读 op**（不审批）：`status`、`permissions`、`diagnostics.summary/export`、`snapshot`、`elements.find`、`wait`、各 `list/frontmost/installed/search`、`act.dry_run`、`menu.list/popover`、`dialog.inspect/list` 等。
 - 后台滚动、文本替换及剪贴板读取走普通操作审批。后台按压和显式 `foreground=true` 的前台操作须逐次批准，在 YOLO 中也禁用 Allow Always 和超时放行。缺少前台请求标记时，预检拒绝可能抢焦点的操作。

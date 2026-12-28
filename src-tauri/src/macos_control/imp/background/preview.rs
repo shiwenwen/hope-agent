@@ -18,16 +18,17 @@ extern "C" {
         height: f64,
         out_width: *mut u32,
         out_height: *mut u32,
+        out_id: *mut u32,
     ) -> CFDataRef;
 }
 
-fn screen_capture_kit(window: &Node, title: &str) -> Option<image::RgbaImage> {
+fn screen_capture_kit(window: &Node, title: &str) -> Option<(image::RgbaImage, u32)> {
     let raw = window.0.as_ptr();
     let pid = ax_pid(raw)?;
     let title = cf_string(title).ok()?;
     let number = ax_window_number(raw).unwrap_or(0);
     let b = element_bounds(raw)?;
-    let (mut width, mut height) = (0, 0);
+    let (mut width, mut height, mut id) = (0, 0, 0);
     // SAFETY: the synchronous shim borrows the title and output slots only
     // during this call, returning +1 CFData independent of any late callback.
     let data = CfOwned::new(unsafe {
@@ -41,6 +42,7 @@ fn screen_capture_kit(window: &Node, title: &str) -> Option<image::RgbaImage> {
             b.height,
             &mut width,
             &mut height,
+            &mut id,
         )
     })?;
     if !(1..=1280).contains(&width) || !(1..=960).contains(&height) {
@@ -56,7 +58,7 @@ fn screen_capture_kit(window: &Node, title: &str) -> Option<image::RgbaImage> {
         }
         std::slice::from_raw_parts(ptr, len).to_vec()
     };
-    image::RgbaImage::from_raw(width, height, bytes)
+    Some((image::RgbaImage::from_raw(width, height, bytes)?, id))
 }
 
 fn matches_bounds(expected: &MacControlBounds, actual: &MacControlBounds) -> bool {
@@ -108,11 +110,24 @@ pub(super) fn capture(window: &Node, title: &str) -> Option<WindowImage> {
         return None;
     }
     let pixels = if objc2::available!(macos = 14.0) {
-        screen_capture_kit(window, title)?
+        screen_capture_kit(window, title)?.0
     } else {
         legacy_capture(window, title)?
     };
     encode_preview(pixels)
+}
+
+pub(super) fn identified(window: &Node, title: &str) -> Option<(WindowImage, u32)> {
+    if !objc2::available!(macos = 14.0)
+        || ha_core::permissions::raw_system_permission_probe("screen_recording") != Some(true)
+    {
+        return None;
+    }
+    let (pixels, id) = screen_capture_kit(window, title)?;
+    if id == 0 {
+        return None;
+    }
+    Some((encode_preview(pixels)?, id))
 }
 
 fn encode_preview(pixels: image::RgbaImage) -> Option<WindowImage> {

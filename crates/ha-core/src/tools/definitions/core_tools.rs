@@ -978,7 +978,7 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
         // ── macOS Control ──────────────────────────────────────
         ToolDefinition {
             name: TOOL_MAC_CONTROL.into(),
-            description: "Control macOS in the background by default. Start with background.inspect for click, scroll or set_value, or background.menu_list for menu. Never steal focus or switch to foreground without explicit user agreement. Supports `status`, `permissions`, `diagnostics` summary/export for failure analysis, `snapshot` with display/window screenshots, `visual.observe` screenshot-to-model context with optional annotated AX UI map, `visual.point` image-pixel/screen-point mapping with AX hit candidates and suggestedActions, `visual.ocr/find_text` OCR text positioning with AX-first click suggestions, `elements.find` scored AX element search, `wait` present/gone, `apps` list/frontmost/installed/search/activate/launch/quit, `dock` list/launch/hide/show/menu/select_menu, `spaces` list/switch/move_window, `windows` list/focus/move/resize/minimize/close including all-app window discovery, `act` dry_run/perform_action/click/click_point/move_cursor/double_click/right_click/type/paste/set_value/hotkey/press/scroll/drag/swipe plus dryRunOp/explain previews, `menu` list/click for app menus or system menu bar extras plus `menu.popover` for menu bar status popover detection, `clipboard` get/set/clear text, and `dialog` list/inspect/click/input/file/accept/dismiss. Use apps.list and windows.list windowScope=all for discovery. Use foreground=true only when the user agrees to foreground operation and confirms that action. Background clicks, menu commands and foreground actions require fresh approval. Clipboard reads may reveal sensitive content.".into(),
+            description: "Control macOS in the background by default. Start with background.inspect for click, scroll, set_value, type or press. Use background.menu_list for menu or hotkey. When controls have no usable accessibility label, use background.visual_find and a separately approved visual_click. Never steal focus or switch to foreground without explicit user agreement. Supports `status`, `permissions`, `diagnostics` summary/export for failure analysis, `snapshot` with display/window screenshots, `visual.observe` screenshot-to-model context with optional annotated AX UI map, `visual.point` image-pixel/screen-point mapping with AX hit candidates and suggestedActions, `visual.ocr/find_text` OCR text positioning with AX-first click suggestions, `elements.find` scored AX element search, `wait` present/gone, `apps` list/frontmost/installed/search/activate/launch/quit, `dock` list/launch/hide/show/menu/select_menu, `spaces` list/switch/move_window, `windows` list/focus/move/resize/minimize/close including all-app window discovery, `act` dry_run/perform_action/click/click_point/move_cursor/double_click/right_click/type/paste/set_value/hotkey/press/scroll/drag/swipe plus dryRunOp/explain previews, `menu` list/click for app menus or system menu bar extras plus `menu.popover` for menu bar status popover detection, `clipboard` get/set/clear text, and `dialog` list/inspect/click/input/file/accept/dismiss. Use apps.list and windows.list windowScope=all for discovery. Use foreground=true only when the user agrees to foreground operation and confirms that action. Background clicks, key edits, shortcuts, menu commands and foreground actions require fresh approval. After takeover, inspect again. Only verified=true confirms the observed UI change. Clipboard reads may reveal sensitive content.".into(),
             tier: ToolTier::Standard { default_for_main: true, default_for_others: false, default_deferred: true },
             internal: false,
             concurrent_safe: false,
@@ -993,8 +993,8 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                     },
                     "op": {
                         "type": "string",
-                        "enum": ["summary", "export", "observe", "point", "ocr", "find_text", "find", "present", "gone", "list", "frontmost", "installed", "search", "activate", "launch", "quit", "hide", "show", "menu", "menu_list", "select_menu", "switch", "move_window", "focus", "move", "resize", "minimize", "close", "dry_run", "perform_action", "click", "click_point", "move_cursor", "double_click", "right_click", "type", "paste", "set_value", "hotkey", "press", "scroll", "drag", "swipe", "popover", "input", "file", "get", "set", "clear", "inspect", "accept", "dismiss"],
-                        "description": "Sub-operation. For `diagnostics`: summary|export. For `visual`: observe|point|ocr|find_text. For `elements`: find. For `wait`: present|gone. For `apps`: list|frontmost|installed|search|activate|launch|quit. For `dock`: list|launch|hide|show|menu|select_menu. For `spaces`: list|switch|move_window. For `windows`: list|focus|move|resize|minimize|close. For `background`: inspect lists text fields and controls for set_value, click or scroll. menu_list lists menus under an optional path. Use menu with a returned controlId and full path. An accepted press alone does not verify the intended effect. Never replay automatically. For `act`: dry_run resolves a target without mutation and can preview `dryRunOp`, perform_action runs a named AX action after basic format validation, click for AX target clicks, click_point for raw screen coordinates, move_cursor to x/y or target center, double_click|right_click target clicks, type|paste|set_value|hotkey|press|scroll, drag/swipe between coordinate or AX element endpoints. For `menu`: list|click|popover. For `clipboard`: get|set|clear text. For `dialog`: list|inspect|click|input|file|accept|dismiss."
+                        "enum": ["summary", "export", "observe", "point", "ocr", "find_text", "find", "present", "gone", "list", "frontmost", "installed", "search", "activate", "launch", "quit", "hide", "show", "menu", "menu_list", "select_menu", "switch", "move_window", "focus", "move", "resize", "minimize", "close", "dry_run", "perform_action", "click", "click_point", "move_cursor", "double_click", "right_click", "type", "paste", "set_value", "hotkey", "press", "scroll", "drag", "swipe", "popover", "input", "file", "get", "set", "clear", "inspect", "visual_find", "visual_click", "accept", "dismiss"],
+                        "description": "Sub-operation. For `diagnostics`: summary|export. For `visual`: observe|point|ocr|find_text. For `elements`: find. For `wait`: present|gone. For `apps`: list|frontmost|installed|search|activate|launch|quit. For `dock`: list|launch|hide|show|menu|select_menu. For `spaces`: list|switch|move_window. For `windows`: list|focus|move|resize|minimize|close. For `background`: inspect lists text fields and controls for set_value, type, press, click or scroll. menu_list lists menus under an optional path. Use menu or hotkey with a returned controlId and full path. visual_find locates one exact label in a single window. visual_click requires its id, label and visualMethod. An accepted press alone does not verify the intended effect. Never replay automatically. For `act`: dry_run resolves a target without mutation and can preview `dryRunOp`, perform_action runs a named AX action after basic format validation, click for AX target clicks, click_point for raw screen coordinates, move_cursor to x/y or target center, double_click|right_click target clicks, type|paste|set_value|hotkey|press|scroll, drag/swipe between coordinate or AX element endpoints. For `menu`: list|click|popover. For `clipboard`: get|set|clear text. For `dialog`: list|inspect|click|input|file|accept|dismiss."
                     },
                     "scope": {
                         "type": "string",
@@ -1060,7 +1060,23 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                     },
                     "controlLabel": {
                         "type": "string",
-                        "description": "For background.click repeat the exact label from inspect. Never select by index."
+                        "description": "For background.click repeat the exact label from inspect. For visual_find and visual_click use the same unique visible text. Never select by index."
+                    },
+                    "insertAt": {
+                        "type": "string", "enum": ["selection","start","end"],
+                        "description": "For background.type, replace the current selection (default) or insert at an explicit boundary. Never modifies the clipboard."
+                    },
+                    "rewritePlainText": {
+                        "type": "boolean",
+                        "description": "For background.type on a web field reporting requiresPlainTextRewrite, only use true with insertAt=end and explicit consent to replace the full plain text. Never use for rich content."
+                    },
+                    "visualMethod": {
+                        "type": "string", "enum": ["ax_press","window_event"],
+                        "description": "For visual_click repeat the method from visual_find. window_event posts one window-local click to an inactive application. Never change methods or retry."
+                    },
+                    "expectLabel": {
+                        "type": "string",
+                        "description": "Optional exact, newly appearing non-sensitive status label in this window for click, menu, hotkey or visual_click. If it already exists, no action is sent."
                     },
                     "amount": {
                         "type": "number", "exclusiveMinimum": 0, "maximum": 1,
@@ -1068,7 +1084,7 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                     },
                     "fieldId": {
                         "type": "string",
-                        "description": "For background.set_value: required single-use id from background.inspect in this turn. Choose only an unambiguous field. A changed or expired target requires inspection again."
+                        "description": "For background.set_value, type and press: required single-use id from background.inspect in this turn. Choose only an unambiguous field. A changed or expired target requires inspection again."
                     },
                     "dockItemId": {
                         "type": "string",
@@ -1139,7 +1155,7 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                     },
                     "text": {
                         "type": "string",
-                        "description": "For `visual.find_text`: OCR text query. For `act.type`: text to set through Accessibility, or to type character-by-character when typingProfile/typingDelayMs is provided. For `act.paste`: text to paste via the pasteboard without echoing it in the result. For `dialog.input`: text to enter into a dialog field. For `clipboard.set`: text to place on the clipboard; the result does not echo it back. For target matching, use target.text."
+                        "description": "For background.type: literal text. For `visual.find_text`: OCR text query. For `act.type`: text to set through Accessibility, or to type character-by-character when typingProfile/typingDelayMs is provided. For `act.paste`: text to paste via the pasteboard without echoing it in the result. For `dialog.input`: text to enter into a dialog field. For `clipboard.set`: text to place on the clipboard; the result does not echo it back. For target matching, use target.text."
                     },
                     "typingProfile": {
                         "type": "string",
@@ -1198,12 +1214,12 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                     },
                     "key": {
                         "type": "string",
-                        "description": "For `act.hotkey` or `act.press`: single key name, e.g. n, Enter, Escape, Tab."
+                        "description": "For background.press: one of left, right, home, end, select_all, backspace, delete or enter (multiline only). For `act.hotkey` or `act.press`: single key name, e.g. n, Enter, Escape, Tab."
                     },
                     "keys": {
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "For `act.hotkey`: ordered keys/modifiers, e.g. [\"cmd\",\"n\"] or [\"cmd\",\"shift\",\"g\"]. For `act.press`: ordered key names to press sequentially."
+                        "description": "For background.hotkey: exact keys exposed by menu_list. For `act.hotkey`: ordered keys/modifiers, e.g. [\"cmd\",\"n\"] or [\"cmd\",\"shift\",\"g\"]. For `act.press`: ordered key names to press sequentially."
                     },
                     "modifiers": {
                         "type": "array",

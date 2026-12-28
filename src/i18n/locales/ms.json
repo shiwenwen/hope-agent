@@ -450,7 +450,9 @@
         "paused": "Pratonton dijeda. Periksa tetingkap semula untuk menyambung.",
         "expired": "Pratonton telah tamat tempoh. Periksa tetingkap semula untuk menyegarkan paparan.",
         "waiting": "Menunggu paparan tetingkap. Anda juga boleh menangkap skrin secara manual.",
-        "submitted": "Dihantar"
+        "taken_over": "Anda sedang menggunakan tetingkap ini. Pratonton akan bersambung apabila anda beralih ke tetingkap lain.",
+        "verified": "Disahkan",
+        "submitted": "Dihantar, belum disahkan"
       },
       "floatWindow": "Tetingkap terapung",
       "dockPanel": "Dok semula ke panel",
@@ -477,6 +479,7 @@
         "displayN": "Paparan {{n}}"
       },
       "actions": {
+        "visual_click": "Klik visual",
         "click": "Klik",
         "dblclick": "Dwiklik",
         "double_click": "Dwiklik",

@@ -902,6 +902,10 @@ fn mac_approval_summary(args: &Value) -> String {
     }
     if args["foreground"] == true {
         format!("FOREGROUND (may switch focus): {visible}")
+    } else if args["action"] == "background" && args["rewritePlainText"] == true {
+        format!("REPLACE FULL PLAIN TEXT (may remove formatting) {visible}")
+    } else if args["action"] == "background" && args["visualMethod"] == "window_event" {
+        format!("WINDOW CLICK (the app may activate or ignore the click) {visible}")
     } else {
         visible.to_string()
     }
@@ -2019,6 +2023,18 @@ mod tests {
         }));
         assert!(bg.contains("Draft") && bg.contains("text(6 chars)"));
         assert!(!bg.contains("secret") && !bg.contains("bg_1"));
+        let web = super::mac_approval_summary(&json!({
+            "action":"background","op":"type","text":"secret","fieldId":"bg_2","rewritePlainText":true,"insertAt":"end"
+        }));
+        assert!(web.contains("PLAIN TEXT") && !web.contains("secret") && !web.contains("bg_2"));
+        let visual = super::mac_approval_summary(&json!({
+            "action":"background","op":"visual_click","controlLabel":"Publish","visualMethod":"window_event","controlId":"bg_3"
+        }));
+        assert!(
+            visual.contains("WINDOW CLICK")
+                && visual.contains("Publish")
+                && !visual.contains("bg_3")
+        );
         let fg = super::mac_approval_summary(&json!({
             "action":"act","op":"type","foreground":true,"text":"secret"
         }));
@@ -2031,6 +2047,10 @@ mod tests {
             json!({"action":"act","op":"click","foreground":true}),
             json!({"action":"background","op":"click"}),
             json!({"action":"background","op":"menu"}),
+            json!({"action":"background","op":"type"}),
+            json!({"action":"background","op":"press"}),
+            json!({"action":"background","op":"hotkey"}),
+            json!({"action":"background","op":"visual_click"}),
         ] {
             assert!(needs_permission_engine(
                 "mac_control",

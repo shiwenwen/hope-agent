@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- macOS 后台控制支持编辑选中文字、执行菜单快捷键和按窗口内的文字点击，切回目标窗口时暂停，离开后恢复预览，操作记录显示结果是否已验证。 (#997)
 - 个人助手可从企业微信、Discord、Slack、WhatsApp、Signal、iMessage、LINE、Google Chat、IRC 和国际版 Lark 私聊交办工作，并在平台允许时接收主动提醒。 (#993)
 - macOS 电脑控制默认在后台点击、滚动和执行应用菜单命令，可在缩略图或悬浮窗里查看目标窗口并随时停止任务。 (#995)
 - macOS 上可以让 Hope 在后台替换指定窗口中可写文本框的内容并核对结果，无需切换窗口或占用鼠标、键盘和剪贴板。 (#992)
