@@ -142,7 +142,7 @@ Keep the host running and connected. This example uses one instance and its sess
 ### 🛠 Tools & connections
 
 <table>
-<tr><td width="220"><b>🖱️ Computer and browser control</b></td><td>On macOS, granted permissions let Hope Agent observe and operate the desktop, windows, menus, keyboard, and pointer. The controllable browser includes a live mirror so you can see the pages the Agent is visiting and manipulating. Side effects share one approval flow.</td></tr>
+<tr><td width="220"><b>🖱️ Computer and browser control</b></td><td>On macOS, grant access so Hope can operate supported controls and edit text in an open window while you keep working in another app. The window preview shows what Hope is working on. Hope asks before clicking, editing, or running a menu command. The controllable browser has its own live view.</td></tr>
 <tr><td><b>👥 Multiple agents and natural-language scheduling</b></td><td>Preset teams or dynamic sub-agents work in parallel and summarize results back to the main conversation. Natural-language schedules can run recurring work and deliver results to a chosen IM channel.</td></tr>
 <tr><td><b>📁 Project containers</b></td><td>Keep related sessions, project instructions, memory, and shared files together. Uploaded files are extracted automatically and exposed as a directory, inline context, or on-demand reads according to size.</td></tr>
 <tr><td><b>🔌 MCP and Hooks</b></td><td>The built-in MCP client covers major transports and OAuth 2.1. Hooks attach command / HTTP / MCP / prompt / agent handlers to 20+ lifecycle events, with layered configuration and hot reload.</td></tr>

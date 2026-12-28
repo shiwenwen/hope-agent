@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-29
+
 ### Added
 
 - macOS 后台控制支持编辑选中文字、执行菜单快捷键和按窗口内的文字点击，切回目标窗口时暂停，离开后恢复预览，操作记录显示结果是否已验证。 (#997)
