@@ -110,6 +110,50 @@ fn visual_action_is_bound_to_the_same_method_pixels_and_label_and_is_not_replaye
 }
 
 #[test]
+fn window_event_can_verify_a_delayed_label_and_stop_during_observation() {
+    for stop_during_wait in [false, true] {
+        let c = Controller::new(fixture());
+        let snapshot = Inspection {
+            scope: Scope {
+                session_id: "session".into(),
+                turn_id: Some("turn".into()),
+                incognito: true,
+            },
+            bundle_id: "test.editor".into(),
+            title: "Draft".into(),
+            window: B,
+            fields: Vec::new(),
+            cancelled: Arc::new(|| false),
+            created: Instant::now(),
+        };
+        let sent = Cell::new(None::<Instant>);
+        let stopped = || {
+            stop_during_wait
+                && sent
+                    .get()
+                    .is_some_and(|at| at.elapsed() >= Duration::from_millis(150))
+        };
+        let outcome = c.press_once(
+            &snapshot,
+            A,
+            &stopped,
+            true,
+            || {
+                assert!(sent.replace(Some(Instant::now())).is_none());
+                Ok(())
+            },
+            || Some(sent.get().unwrap().elapsed() >= Duration::from_millis(950)),
+        );
+        if stop_during_wait {
+            assert_eq!(outcome, Err(UNVERIFIED.into()));
+        } else {
+            assert_eq!(outcome, Ok(true));
+        }
+        assert!(sent.get().is_some());
+    }
+}
+
+#[test]
 fn shortcuts_revalidate_command_path_and_modifiers_and_read_back_menu_mark() {
     for change in 0..6 {
         let mut c = Controller::new(fixture());
@@ -158,7 +202,9 @@ fn never_exposes_clipboard_or_unbound_keys_or_accepts_an_unscoped_click() {
         json!({"op":"type","fieldId":id,"text":"word","insertAt":"cursor"}),
         json!({"op":"visual_click","controlId":id,"controlLabel":"Count"}),
         json!({"op":"visual_find","controlLabel":"Count","x":100}),
-        json!({"op":"visual_click","controlId":id,"controlLabel":"Count","visualMethod":"window_event","y":200}),
+        json!({"op":"visual_click","controlId":id,"controlLabel":"Count","visualMethod":"window_event"}),
+        json!({"op":"visual_click","controlId":id,"controlLabel":"Count","visualMethod":"window_event","expectLabel":" "}),
+        json!({"op":"visual_click","controlId":id,"controlLabel":"Count","visualMethod":"window_event","expectLabel":"Done","y":200}),
     ] {
         let mut input = args();
         input

@@ -276,7 +276,7 @@ impl<D: Desktop> Controller<D> {
             {
                 return Err(STALE.into());
             }
-            visual = Some(target);
+            visual = Some((label.as_str(), target));
             None
         } else {
             let (live, _) = self.desktop.fields(window, stopped)?;
@@ -314,6 +314,7 @@ impl<D: Desktop> Controller<D> {
                 s,
                 before,
                 stopped,
+                false,
                 || self.desktop.press(el),
                 || match expect {
                     Some(label) => self.desktop.has_label(window, label, stopped),
@@ -332,21 +333,26 @@ impl<D: Desktop> Controller<D> {
                 }
             });
         }
-        if let Some(target) = visual {
+        if let Some((label, target)) = visual {
             let before = authorize()?;
+            let window_event = target.method == VisualMethod::WindowEvent;
             let verified = self.press_once(
                 s,
                 before,
                 stopped,
+                window_event,
                 || self.desktop.press_visual(el, &target, stopped),
                 || {
                     self.desktop
-                        .visual_label(window, &s.title, expect?, stopped)
+                        .visual_label(window, &s.title, label, expect?, stopped)
                 },
             )?;
             return Ok(Outcome::VisualClick {
                 accepted: true,
                 verified,
+                warning: (window_event && !verified).then_some(
+                    "The expected window result was not confirmed. Ask the user to check the target window before continuing. Do not repeat the click.",
+                ),
             });
         }
         if let Change::Edit(edit) = change {
@@ -387,6 +393,7 @@ impl<D: Desktop> Controller<D> {
                     s,
                     before,
                     stopped,
+                    false,
                     || self.desktop.press(el),
                     || match expect {
                         Some(label) => self.desktop.has_label(window, label, stopped),

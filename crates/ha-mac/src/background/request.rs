@@ -188,6 +188,13 @@ impl Request {
                 let expect = (!args["expectLabel"].is_null())
                     .then(|| text("expectLabel", 256))
                     .transpose()?;
+                if matches!(
+                    change,
+                    Change::VisualClick(_, super::VisualMethod::WindowEvent)
+                ) && expect.is_none()
+                {
+                    return Err("A window event needs an expectLabel for a new visible result. No click sent.".into());
+                }
                 Operation::Apply { id, change, expect }
             }
         };
