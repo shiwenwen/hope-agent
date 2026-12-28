@@ -22,6 +22,10 @@ pub struct ChannelDB {
 #[derive(Debug, Clone)]
 pub struct ChannelConversation {
     pub id: i64,
+    /// Incremented on each in-place session switch. Combined with the
+    /// autoincrement row id, this distinguishes A -> B -> A even if two
+    /// switches happen in one clock tick. Ordinary inbound activity is stable.
+    pub binding_generation: i64,
     pub channel_id: String,
     pub account_id: String,
     pub chat_id: String,
@@ -227,7 +231,8 @@ fn attach_session_locked(
     let updated = if let Some(tid) = thread_id {
         conn.execute(
             "UPDATE channel_conversations \
-                 SET session_id = ?1, source = ?2, attached_at = ?3, \
+                 SET binding_generation = binding_generation + (session_id <> ?1), \
+                     session_id = ?1, source = ?2, attached_at = ?3, \
                  sender_id = COALESCE(?4, sender_id), \
                  sender_tenant_id = COALESCE(?5, sender_tenant_id), \
                  sender_name = COALESCE(?6, sender_name), \
@@ -250,7 +255,8 @@ fn attach_session_locked(
     } else {
         conn.execute(
             "UPDATE channel_conversations \
-                 SET session_id = ?1, source = ?2, attached_at = ?3, \
+                 SET binding_generation = binding_generation + (session_id <> ?1), \
+                     session_id = ?1, source = ?2, attached_at = ?3, \
                  sender_id = COALESCE(?4, sender_id), \
                  sender_tenant_id = COALESCE(?5, sender_tenant_id), \
                  sender_name = COALESCE(?6, sender_name), \
@@ -319,12 +325,13 @@ fn row_to_conversation(row: &rusqlite::Row) -> rusqlite::Result<ChannelConversat
         attached_at: row.get(11)?,
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
+        binding_generation: row.get(14)?,
     })
 }
 
 const FULL_COLS: &str =
     "id, channel_id, account_id, chat_id, thread_id, session_id, sender_id, sender_tenant_id, sender_name, \
-     chat_type, source, attached_at, created_at, updated_at";
+     chat_type, source, attached_at, created_at, updated_at, binding_generation";
 
 impl ChannelDB {
     pub fn new(session_db: Arc<SessionDB>) -> Self {
@@ -375,6 +382,7 @@ impl ChannelDB {
                 chat_type TEXT NOT NULL DEFAULT 'dm',
                 source TEXT NOT NULL DEFAULT 'inbound',
                 attached_at TEXT,
+                binding_generation INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
@@ -405,6 +413,16 @@ impl ChannelDB {
         {
             conn.execute(
                 "ALTER TABLE channel_conversations ADD COLUMN sender_tenant_id TEXT",
+                [],
+            )?;
+        }
+
+        if conn
+            .prepare("SELECT binding_generation FROM channel_conversations LIMIT 1")
+            .is_err()
+        {
+            conn.execute(
+                "ALTER TABLE channel_conversations ADD COLUMN binding_generation INTEGER NOT NULL DEFAULT 0",
                 [],
             )?;
         }
@@ -688,7 +706,7 @@ impl ChannelDB {
         // `row_to_conversation`.
         let sql = "SELECT cc.id, cc.channel_id, cc.account_id, cc.chat_id, cc.thread_id, \
                           cc.session_id, cc.sender_id, cc.sender_tenant_id, cc.sender_name, cc.chat_type, \
-                          cc.source, cc.attached_at, cc.created_at, cc.updated_at \
+                          cc.source, cc.attached_at, cc.created_at, cc.updated_at, cc.binding_generation \
                    FROM channel_conversations cc \
                    JOIN sessions s ON s.id = cc.session_id \
                    WHERE s.incognito = 0 \
@@ -767,14 +785,16 @@ impl ChannelDB {
         let rows = if let Some(tid) = thread_id {
             conn.execute(
                 "UPDATE channel_conversations \
-                 SET session_id = ?1, updated_at = ?2 \
+                 SET binding_generation = binding_generation + (session_id <> ?1), \
+                     session_id = ?1, updated_at = ?2 \
                  WHERE channel_id = ?3 AND account_id = ?4 AND chat_id = ?5 AND thread_id = ?6",
                 params![new_session_id, now, channel_id, account_id, chat_id, tid],
             )?
         } else {
             conn.execute(
                 "UPDATE channel_conversations \
-                 SET session_id = ?1, updated_at = ?2 \
+                 SET binding_generation = binding_generation + (session_id <> ?1), \
+                     session_id = ?1, updated_at = ?2 \
                  WHERE channel_id = ?3 AND account_id = ?4 AND chat_id = ?5 AND thread_id IS NULL",
                 params![new_session_id, now, channel_id, account_id, chat_id],
             )?
@@ -1038,6 +1058,61 @@ mod recent_active_tests {
             params![session_id],
         )
         .expect("mark incognito");
+    }
+
+    #[test]
+    fn binding_generation_migrates_without_detaching_or_changing_on_activity() {
+        let db = open_db("binding-generation");
+        let resolve = || {
+            db.channel
+                .resolve_or_create_session(
+                    "telegram",
+                    "account",
+                    "private",
+                    None,
+                    Some("owner"),
+                    None,
+                    None,
+                    &ChatType::Dm,
+                    crate::agent_loader::DEFAULT_AGENT_ID,
+                )
+                .unwrap()
+        };
+        let sid = resolve();
+        let current = || {
+            db.channel
+                .get_conversation_by_session(&sid)
+                .unwrap()
+                .unwrap()
+        };
+        let row = current().id;
+        // Simulate an existing installation with a live 1:1 mapping.
+        db.session
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "ALTER TABLE channel_conversations DROP COLUMN binding_generation",
+                [],
+            )
+            .unwrap();
+        db.channel.migrate().unwrap();
+        assert_eq!(current().id, row);
+        assert_eq!(current().binding_generation, 0);
+        let other = db
+            .session
+            .create_session(crate::agent_loader::DEFAULT_AGENT_ID)
+            .unwrap();
+        for session in [&other.id, &sid, &sid] {
+            assert!(db
+                .channel
+                .update_session("telegram", "account", "private", None, session)
+                .unwrap());
+        }
+        db.channel.migrate().unwrap();
+        assert_eq!(resolve(), sid);
+        assert_eq!(current().id, row);
+        assert_eq!(current().binding_generation, 2);
     }
 
     #[test]

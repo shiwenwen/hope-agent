@@ -353,6 +353,8 @@
     "whatsappHint": "WhatsApp ブリッジサービスの実行が必要です。HTTP API URL を指定してください。",
     "autoTranscribeVoice": "音声メッセージを自動文字起こし",
     "autoTranscribeVoiceHint": "受信した音声 / オーディオを STT サブシステムで文字起こし。1 件ごとに STT API クォータを消費します。",
+    "taskManagers": "タスク管理者",
+    "taskManagersHint": "個別チャットで /tasks を送って送信者 ID を確認します。信頼できる人だけを追加してください。このチャットのタスクと結果の要約を閲覧でき、全配信先の時刻変更、一時停止、再開が可能です。空欄で無効になります。",
     "kbAccessOptIn": "ナレッジベースへのアクセス",
     "kbAccessOptInHint": "このチャネルから、紐付けたナレッジスペースの読み書きを許可します。既定はオフです。グループチャットでは、チャット内で /kb on を実行して個別に確認してください。",
     "removeWithCronTitle": "アカウントを削除しますか？",
@@ -440,6 +442,18 @@
       "frameAlt": "ブラウザ画面"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "バックグラウンド · このウインドウのみ",
+        "stop": "タスクを停止",
+        "expand": "ウインドウのプレビューを拡大",
+        "unavailable": "プレビューできません。画面収録の権限とウインドウの状態を確認してください。",
+        "paused": "プレビューを一時停止しました。ウインドウを再確認すると再開します。",
+        "expired": "プレビューの有効期限が切れました。ウインドウを再確認すると更新されます。",
+        "waiting": "ウインドウの映像を待っています。手動でディスプレイを撮影することもできます。",
+        "taken_over": "このウィンドウを使用中です。別のウィンドウに切り替えるとプレビューが再開します。",
+        "verified": "確認済み",
+        "submitted": "送信済み・結果未確認"
+      },
       "floatWindow": "フローティングウィンドウ",
       "dockPanel": "パネルに戻す",
       "resizeWindow": "ウィンドウサイズを変更",
@@ -465,6 +479,7 @@
         "displayN": "ディスプレイ {{n}}"
       },
       "actions": {
+        "visual_click": "画像認識でクリック",
         "click": "クリック",
         "dblclick": "ダブルクリック",
         "double_click": "ダブルクリック",
@@ -704,7 +719,7 @@
     "newChat": "新しいチャット",
     "newIncognitoChat": "シークレットチャットを開始",
     "noMatchingSessions": "一致するセッションがありません",
-    "noSearchResults": "一致するメッセージがありません",
+    "noSearchResults": "一致する会話やメッセージがありません",
     "openFile": "クリックしてファイルを開く",
     "outputTokens": "出力",
     "pendingDelete": "キュー内のメッセージを削除",
@@ -904,7 +919,13 @@
     "roundLimitResumeButton": "続行",
     "roundLimitResumeMessage": "続行",
     "scrollToBottom": "一番下へスクロール",
-    "searchPlaceholder": "会話を検索...",
+    "searchConversations": "会話を検索",
+    "searchQuickActions": "クイックアクション",
+    "searchTitles": "会話のタイトル",
+    "searchMessages": "メッセージ",
+    "searchScope": "検索範囲",
+    "searchFailed": "検索に失敗しました。もう一度お試しください。",
+    "searchPlaceholder": "会話のタイトルとメッセージを検索…",
     "searchTruncatedHint": "上位 {{count}} 件のみ表示中 — もっと見るにはキーワードを絞り込んでください。",
     "searching": "検索中...",
     "selectModel": "モデルを選択",
@@ -1598,6 +1619,7 @@
     "maxFailures": "連続失敗で自動無効化する回数",
     "message": "プロンプト",
     "messagePlaceholder": "トリガー時に Agent へ送る指示。例: 今日の進捗をまとめて",
+    "mondayToFriday": "月〜金",
     "minuteOfHour": "分に実行",
     "missed": "失効",
     "missingProject": "存在しないプロジェクト",
@@ -1672,6 +1694,7 @@
     "viewCalendar": "カレンダー",
     "viewConversations": "履歴",
     "viewList": "タスク",
+    "weekdayRequired": "曜日を少なくとも1つ選んでください。",
     "weekFri": "金",
     "weekMon": "月",
     "weekSat": "土",
@@ -12960,19 +12983,28 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "依頼した作業の報告",
+      "hint": "Hope のチャットから依頼した作業の報告に、この設定が使われます。「指定なし」を選んで保存すると削除できます。",
+      "unset": "指定なし",
+      "concise": "簡潔",
+      "detailed": "詳細",
+      "save": "設定を保存",
+      "loadFailed": "報告の設定を読み込めませんでした。アシスタント設定を開き直してください。"
+    },
     "im": {
       "identityInUse": "このボットは仕事の会話で使用中です。アシスタント用に別のボットを作成してください。既存の接続は変更されていません。",
-      "title": "Telegram に接続",
-      "separateBot": "アシスタント専用の Telegram ボットを設定し、自分の個人チャットをペアリングします。プロジェクトの会話には作業用ボットを使います。",
+      "title": "個人チャットを接続",
+      "separateBot": "接続できる専用ボットは一度に1つです。自分のチャットをペアリングし、業務用ボットとは分けてください。",
       "token": "専用ボットのトークン",
       "connect": "確認して接続",
       "botId": "ボット ID",
-      "userId": "Telegram ユーザー ID",
+      "userId": "ユーザー ID",
       "chatId": "個人チャット ID",
       "pair": "ペアリングコードを生成",
       "codeExpires": "コードの有効期限",
       "restartPairing": "ペアリングをやり直す",
-      "confirm": "この Telegram アカウントを確認",
+      "confirm": "自分のアカウントと確認",
       "unpair": "個人チャットのペアリングを解除",
       "remove": "アシスタントのボットを削除",
       "paused": "自発的な通知を一時停止",
@@ -12984,7 +13016,7 @@
       "stop": "依頼した作業を停止",
       "completionNotice": "完了通知を受け取る",
       "expires": "権限の有効期限",
-      "statusOnly": "Telegram の返信には作業状況が表示されます。元のメッセージと結果は Hope で確認できます。",
+      "statusOnly": "個人チャットには作業状況が表示されます。元のメッセージと結果は Hope で確認できます。",
       "revoke": "権限を取り消す",
       "receipts": "送信結果",
       "openBot": "Telegram でボットを開く",
@@ -12993,7 +13025,7 @@
       "state": {
         "unpaired": "このボットに自分の個人チャットを接続してください。",
         "awaiting_code": "このボットとの個人チャットにペアリングコマンドを送信してください。",
-        "awaiting_confirmation": "プライベートチャットからコードが送信されました。この Telegram アカウントが自分のものか確認してから承認してください。",
+        "awaiting_confirmation": "ペアリングコードが届きました。以下のアカウントが自分のものか確認してから進んでください。",
         "awaiting_activation": "ボットの個人チャットに戻り「有効化」を押してください。その後の新しいメッセージから受け付けます。",
         "active": "個人チャットが有効になりました。アクセスを許可する作業を選んでください。"
       },
@@ -13006,11 +13038,41 @@
       },
       "notificationPolicy": "自発的な通知：{{start}}〜{{end}} は通知せず、現地日付で1日最大 {{limit}} 件です。メッセージへの即時返信はこの制限の対象外です。",
       "notificationTimezone": "所有者のタイムゾーン：{{timezone}}",
-      "notificationTimezoneRequired": "自発的な通知は無効です。有効にするには、所有者プロフィールに有効な IANA タイムゾーンを設定してください。",
+      "notificationTimezoneRequired": "自動通知はオフです。通知設定で通知先を選び、有効な IANA タイムゾーンを設定してください。",
       "deferred": {
         "timezone_required": "有効な所有者タイムゾーンの設定待ち",
         "quiet_hours": "通知を控える時間帯の終了待ち",
         "daily_limit": "1日の通知上限に達しました"
+      },
+      "activateDirect": "同じチャットに戻り、ボットが送った /ha_activate コマンドを行ごとコピーして送信すると、作業を依頼できます。",
+      "feishu": "飛書",
+      "tenant": "テナント ID",
+      "replace": "ボットを切り替え",
+      "replaceHint": "接続すると現在のペアリングと作業権限は解除されます。新しいボットをペアリングして再度権限を設定してください。",
+      "enableHint": "通知の一時停止を解除し、通知先に「{{route}}」を選び、対象の作業の完了通知を許可してください。",
+      "qrFailed": "WeChat のログイン状態を確認できません。再度スキャンしてください。",
+      "verifyFailed": "認証に失敗しました。認証情報、ボットの権限、接続を確認してください。",
+      "bridgeToken": "ブリッジトークン",
+      "saslPassword": "SASL パスワード",
+      "webhook": "公開 HTTPS Webhook を Hope の実行端末にあるこのローカルアドレスに転送します。接続を切り替えたら転送先も更新してください。",
+      "setup": {
+        "feishu": "飛書の自社開発アプリでボットを有効にします。長時間接続でメッセージ受信イベントを購読し、個人チャットの送受信を許可して公開してください。",
+        "wechat": "スキャン後にボットを確認してください。",
+        "qqbot": "個人チャット対応の公式 QQ ボットを使います。",
+        "lark": "Lark のカスタムアプリでボットを有効にし、常時接続でメッセージ受信イベントを購読します。個別メッセージの送受信を許可して公開してください。",
+        "wecom": "常時接続とプッシュ送信に対応する専用の WeCom AI ボットを使用します。接続はボットごとに 1 つです。",
+        "discord": "DM を許可した専用の Discord ボットを使い、1 対 1 の DM でペアリングコマンドを送信します。",
+        "slack": "Socket Mode を有効にして message.im を購読します。アプリトークンに connections:write、ボットに im:history と chat:write が必要です。",
+        "whatsapp": "ログイン済みの専用 WhatsApp ブリッジを HTTPS または http://127.0.0.1:ポート で使用します。通知には送信時間の制限が適用されます。",
+        "signal": "ローカルで複数アカウント対応の signal-cli HTTP デーモンを起動します。国番号付き電話番号と 127.0.0.1 のポートを入力してください。",
+        "imessage": "imsg 0.16.0+ を導入して許可した Mac 専用です。この Mac の「メッセージ」アカウントで iMessage の個別チャットだけを使用します。別のアカウントからペアリングしてください。",
+        "line": "LINE Messaging API とプッシュ送信を有効にします。ボットを友だちに追加し、接続後に HTTPS Webhook を設定します。",
+        "googlechat": "同じ Google Cloud プロジェクトの Chat アプリとサービスアカウントを使用します。認証対象をプロジェクト番号にし、接続後に HTTPS エンドポイントを設定します。",
+        "irc": "ニックネームをアカウントに固定する IRCv3 サーバー専用です。TLS 6697、SASL PLAIN、アカウントタグ、サーバー時刻、メッセージ ID、エコーが必要です。両者のニックネームをアカウント名と一致させてください。"
+      },
+      "limits": {
+        "wechat": "通知には最新のチャット情報を使います。期限切れの場合は再度メッセージを送ってください。",
+        "qqbot": "依頼には同じチャットで返信します。自動通知にはプラットフォームの権限と上限が適用されます。"
       }
     },
     "stop": "作業を停止",
@@ -13024,7 +13086,7 @@
     "opening": "アシスタントを開いています…",
     "source": "元のチャットを開く",
     "unavailable": "この項目は利用できなくなりました。",
-    "attention": "要対応（{{count}}）",
+    "attention": "未読・要対応（{{count}}件）",
     "blocked": "新たな障害",
     "awaiting_acceptance": "確認待ち",
     "status": {
@@ -13054,7 +13116,7 @@
         "heart": "ハートの画像"
       },
       "identityHint": "個人アシスタント専用のプロフィールです。他の Agent やあなたのプロフィールとは別に保存されます。",
-      "botIdentityHint": "Telegram Bot の名前と画像は Telegram 側で管理します。ここで変更しても Bot には反映されません。"
+      "botIdentityHint": "ボット名と画像は各サービスで管理されます。Hope のプロフィール変更は反映されません。"
     },
     "welcomeTitle": "{{name}}です",
     "welcomeBody": "やりたいことを教えてください。いつでも戻って会話を続けたり、依頼した作業の進捗を確認したりできます。",
@@ -13063,6 +13125,25 @@
     "completionCriteria": "完了条件",
     "waitingFor": "待機理由",
     "nextCheck": "次回の確認",
+    "answerHere": "ここで回答",
+    "groups": {
+      "attention": "対応が必要",
+      "scheduled": "確認予定",
+      "active": "進行中",
+      "finished": "終了"
+    },
+    "check": {
+      "now": "今すぐ確認",
+      "change": "時刻を変更",
+      "localTime": "確認時刻（現地時間）",
+      "window": "現在より後、{{time}} より前の時刻を選んでください。利用枠と期限は変わりません。",
+      "due": "確認時刻になりました。実行待ちです。",
+      "expired": "この依頼は期限切れです。",
+      "unscheduled": "自動確認の予定はありません。",
+      "requested": "できるだけ早く確認するよう依頼しました。",
+      "updated": "確認時刻を更新しました。",
+      "failed": "変更を確認できません。項目を更新してもう一度お試しください。"
+    },
     "openResult": "結果を開く",
     "executionHistory": "実行履歴",
     "emptyItems": "Hope に依頼すると、完了までフォローします。",

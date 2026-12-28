@@ -353,6 +353,8 @@
     "whatsappHint": "Requer um serviço bridge do WhatsApp em execução. Aponte para sua URL HTTP API.",
     "autoTranscribeVoice": "Transcrever mensagens de voz automaticamente",
     "autoTranscribeVoiceHint": "Transcreve voz / áudio recebidos pelo subsistema STT configurado. Cada mensagem consome cota da API STT.",
+    "taskManagers": "Gestores de tarefas",
+    "taskManagersHint": "Envie /tasks no privado para ver o ID. Adicione apenas pessoas de confiança. Elas poderão ver tarefas e resumos deste chat, alterar horários, pausar e retomar tarefas para todos os destinatários. Deixe vazio para desativar.",
     "kbAccessOptIn": "Acesso à base de conhecimento",
     "kbAccessOptInHint": "Permite que este canal leia e grave nos espaços de conhecimento anexados. Desativado por padrão. Em grupos, execute também /kb on no chat para confirmar.",
     "removeWithCronTitle": "Remover conta?",
@@ -440,6 +442,18 @@
       "frameAlt": "Quadro do navegador"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Em segundo plano · Só esta janela",
+        "stop": "Parar tarefa",
+        "expand": "Ampliar prévia da janela",
+        "unavailable": "Prévia indisponível. Confira a permissão de gravação de tela e o estado da janela.",
+        "paused": "Prévia pausada. Inspecione a janela de novo para continuar.",
+        "expired": "A prévia expirou. Inspecione a janela de novo para atualizá-la.",
+        "waiting": "Aguardando uma janela. Você também pode capturar a tela manualmente.",
+        "taken_over": "Você está usando esta janela. A prévia será retomada quando você mudar de janela.",
+        "verified": "Verificado",
+        "submitted": "Enviado sem verificação"
+      },
       "floatWindow": "Janela flutuante",
       "dockPanel": "Encaixar no painel",
       "resizeWindow": "Redimensionar janela",
@@ -465,6 +479,7 @@
         "displayN": "Tela {{n}}"
       },
       "actions": {
+        "visual_click": "Clique visual",
         "click": "Clique",
         "dblclick": "Clique duplo",
         "double_click": "Clique duplo",
@@ -704,7 +719,7 @@
     "newChat": "Nova conversa",
     "newIncognitoChat": "Iniciar chat incógnito",
     "noMatchingSessions": "Nenhuma sessão encontrada",
-    "noSearchResults": "Nenhuma mensagem correspondente",
+    "noSearchResults": "Nenhuma conversa ou mensagem encontrada",
     "openFile": "Clique para abrir o arquivo",
     "outputTokens": "Saída",
     "pendingDelete": "Excluir mensagem em fila",
@@ -904,7 +919,13 @@
     "roundLimitResumeButton": "Continuar",
     "roundLimitResumeMessage": "Continuar",
     "scrollToBottom": "Rolar para baixo",
-    "searchPlaceholder": "Pesquisar conversas...",
+    "searchConversations": "Pesquisar conversas",
+    "searchQuickActions": "Ações rápidas",
+    "searchTitles": "Títulos de conversas",
+    "searchMessages": "Mensagens",
+    "searchScope": "Escopo da pesquisa",
+    "searchFailed": "Falha na pesquisa. Tente novamente.",
+    "searchPlaceholder": "Pesquisar títulos de conversas e mensagens…",
     "searchTruncatedHint": "Exibindo as primeiras {{count}} correspondências — refine a busca para ver mais.",
     "searching": "Pesquisando...",
     "selectModel": "Selecionar Modelo",
@@ -1598,6 +1619,7 @@
     "maxFailures": "Desativar após N falhas",
     "message": "Instrução",
     "messagePlaceholder": "Instrução enviada ao agent quando acionada, ex.: Resumir o progresso de hoje",
+    "mondayToFriday": "Seg–sex",
     "minuteOfHour": "de cada hora",
     "missed": "Perdida",
     "missingProject": "Projeto ausente",
@@ -1672,6 +1694,7 @@
     "viewCalendar": "Calendário",
     "viewConversations": "Histórico",
     "viewList": "Tarefas",
+    "weekdayRequired": "Selecione pelo menos um dia da semana.",
     "weekFri": "Sex",
     "weekMon": "Seg",
     "weekSat": "Sáb",
@@ -12960,19 +12983,28 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Relatórios de tarefas delegadas",
+      "hint": "Hope usa esta preferência ao relatar tarefas que você delega no chat do Hope. Selecione «Sem preferência» e salve para removê-la.",
+      "unset": "Sem preferência",
+      "concise": "Conciso",
+      "detailed": "Detalhado",
+      "save": "Salvar preferência",
+      "loadFailed": "Não foi possível carregar a preferência. Reabra as configurações do assistente para tentar de novo."
+    },
     "im": {
       "identityInUse": "Este bot já é usado em conversas de trabalho. Crie outro para o assistente; a conexão existente não foi alterada.",
-      "title": "Conectar Telegram",
-      "separateBot": "Configure um bot do Telegram exclusivo para o assistente e vincule seu chat privado. Use o bot de trabalho para conversas de projetos.",
+      "title": "Conectar conversa privada",
+      "separateBot": "Conecte um bot exclusivo por vez e vincule sua conversa privada. Use outro bot para o trabalho.",
       "token": "Token do bot exclusivo",
       "connect": "Verificar e conectar",
       "botId": "ID do bot",
-      "userId": "ID do usuário no Telegram",
+      "userId": "ID do usuário",
       "chatId": "ID do chat privado",
       "pair": "Gerar código de vinculação",
       "codeExpires": "Validade do código",
       "restartPairing": "Reiniciar vinculação",
-      "confirm": "Confirmar esta conta do Telegram",
+      "confirm": "Confirmar minha conta",
       "unpair": "Desvincular chat privado",
       "remove": "Remover bot do assistente",
       "paused": "Pausar notificações proativas",
@@ -12984,7 +13016,7 @@
       "stop": "Parar trabalho delegado",
       "completionNotice": "Receber avisos de conclusão",
       "expires": "Validade da permissão",
-      "statusOnly": "As respostas no Telegram mostram o status do trabalho. Abra o Hope para revisar mensagens de origem e resultados.",
+      "statusOnly": "A conversa privada mostra o andamento do trabalho. Consulte as mensagens originais e os resultados no Hope.",
       "revoke": "Revogar acesso",
       "receipts": "Confirmações de envio",
       "openBot": "Abrir bot no Telegram",
@@ -12993,7 +13025,7 @@
       "state": {
         "unpaired": "Vincule seu chat privado a este bot.",
         "awaiting_code": "Envie o comando de vinculação para este bot no seu chat privado.",
-        "awaiting_confirmation": "Um chat privado enviou o código. Confirme somente após verificar que esta identidade do Telegram é sua.",
+        "awaiting_confirmation": "Recebemos um código de vinculação. Confira se a conta abaixo é sua antes de confirmar.",
         "awaiting_activation": "Volte ao chat privado do bot e toque em Ativar. Serão aceitas as novas mensagens enviadas depois disso.",
         "active": "Seu chat privado está ativo. Escolha abaixo os trabalhos aos quais ele pode acessar."
       },
@@ -13006,11 +13038,41 @@
       },
       "notificationPolicy": "Avisos proativos: silêncio das {{start}} às {{end}}, no máximo {{limit}} por dia local. Esta política não limita as respostas às suas mensagens.",
       "notificationTimezone": "Fuso horário do proprietário: {{timezone}}",
-      "notificationTimezoneRequired": "Os avisos proativos estão desativados. Defina um fuso horário IANA válido no perfil do proprietário para ativá-los.",
+      "notificationTimezoneRequired": "Os avisos automáticos estão desativados. Escolha um canal de avisos e defina um fuso horário IANA válido nas configurações de avisos.",
       "deferred": {
         "timezone_required": "Aguardando um fuso horário válido do proprietário",
         "quiet_hours": "Aguardando o fim do horário de silêncio",
         "daily_limit": "Limite diário de avisos atingido"
+      },
+      "activateDirect": "Copie o comando /ha_activate completo enviado pelo bot e envie na mesma conversa para poder delegar tarefas.",
+      "feishu": "Feishu",
+      "tenant": "ID do locatário",
+      "replace": "Trocar de bot",
+      "replaceHint": "Conectar outro bot revoga o vínculo e as permissões atuais. Vincule o novo bot e conceda o acesso novamente.",
+      "enableHint": "Desative a pausa, escolha “{{route}}” para as notificações e permita avisos de conclusão do trabalho selecionado.",
+      "qrFailed": "Não foi possível verificar o login do WeChat. Escaneie um novo código.",
+      "verifyFailed": "Falha na verificação. Confira as credenciais, as permissões do bot e a conexão.",
+      "bridgeToken": "Token da ponte",
+      "saslPassword": "Senha SASL",
+      "webhook": "Encaminhe o webhook HTTPS público a este endereço local do dispositivo que executa o Hope. Atualize o destino ao substituir a conexão.",
+      "setup": {
+        "feishu": "Ative o bot em um aplicativo próprio do Feishu. Assine eventos de mensagens recebidas por conexão persistente, permita enviar e receber mensagens privadas e publique o aplicativo.",
+        "wechat": "Confira a identidade do bot após escanear.",
+        "qqbot": "Use um bot oficial do QQ com conversa privada habilitada.",
+        "lark": "Ative um bot em um aplicativo próprio do Lark. Assine eventos de mensagens por conexão persistente, permita mensagens privadas nos dois sentidos e publique o aplicativo.",
+        "wecom": "Use um bot de IA exclusivo do WeCom com conexão persistente e envio proativo. Cada bot admite apenas uma conexão.",
+        "discord": "Use um bot exclusivo do Discord com mensagens diretas habilitadas. Envie o comando de pareamento na conversa individual.",
+        "slack": "Ative o Socket Mode e assine message.im. O token do app precisa de connections:write e o bot precisa de im:history e chat:write.",
+        "whatsapp": "Use uma ponte exclusiva do WhatsApp com sessão ativa via HTTPS ou http://127.0.0.1:porta. Os lembretes seguem a janela de envio da plataforma.",
+        "signal": "Execute o serviço HTTP do signal-cli para várias contas no dispositivo. Insira o telefone com código do país e a porta em 127.0.0.1.",
+        "imessage": "Requer um Mac com imsg 0.16.0+ instalado e autorizado. O Hope usa a conta do Mensagens deste Mac apenas para conversas individuais do iMessage. Faça o pareamento com outra conta.",
+        "line": "Ative a LINE Messaging API e o envio de mensagens push. Adicione o bot como amigo e configure o webhook HTTPS após conectar.",
+        "googlechat": "Use um app Chat e uma conta de serviço do mesmo projeto do Google Cloud. Defina o número do projeto como público da autenticação e configure o destino HTTPS após conectar.",
+        "irc": "Use um servidor IRCv3 que reserve os apelidos aos titulares. Requer TLS na porta 6697, SASL PLAIN, tags de conta, hora do servidor, IDs de mensagem e eco. Os dois apelidos devem corresponder às contas."
+      },
+      "limits": {
+        "wechat": "Os avisos usam o contexto da última conversa. Envie outra mensagem se ele expirar.",
+        "qqbot": "As respostas vão para essa conversa. Os avisos automáticos dependem de permissões e limites da plataforma."
       }
     },
     "stop": "Parar trabalho",
@@ -13024,7 +13086,7 @@
     "opening": "Abrindo seu assistente…",
     "source": "Abrir origem",
     "unavailable": "Este item não está mais disponível.",
-    "attention": "Precisam de atenção ({{count}})",
+    "attention": "Não lidas e pendentes ({{count}})",
     "blocked": "Novo bloqueio",
     "awaiting_acceptance": "Aguardando sua aceitação",
     "status": {
@@ -13054,7 +13116,7 @@
         "heart": "Avatar de coração"
       },
       "identityHint": "Este perfil pertence ao assistente pessoal e fica separado dos outros Agents e do seu próprio perfil.",
-      "botIdentityHint": "O Telegram gerencia o nome e o avatar do Bot separadamente. As alterações aqui não atualizam o perfil do Bot."
+      "botIdentityHint": "Cada plataforma gerencia o nome e o avatar do bot. As alterações no perfil do Hope só valem no Hope."
     },
     "welcomeTitle": "Sou {{name}}",
     "welcomeBody": "Conte o que deseja fazer. Você pode voltar para continuar a conversa ou acompanhar o trabalho delegado.",
@@ -13063,6 +13125,25 @@
     "completionCriteria": "Critério de conclusão",
     "waitingFor": "Aguardando",
     "nextCheck": "Próxima verificação",
+    "answerHere": "Responder aqui",
+    "groups": {
+      "attention": "Precisam da sua atenção",
+      "scheduled": "Verificações agendadas",
+      "active": "Em andamento",
+      "finished": "Concluídas"
+    },
+    "check": {
+      "now": "Verificar agora",
+      "change": "Alterar horário",
+      "localTime": "Horário da verificação (local)",
+      "window": "Escolha um horário futuro antes de {{time}}. A cota e o prazo continuam os mesmos.",
+      "due": "Chegou a hora da verificação. Aguardando execução.",
+      "expired": "Esta tarefa expirou.",
+      "unscheduled": "Nenhuma verificação automática agendada.",
+      "requested": "Verificação solicitada para o quanto antes.",
+      "updated": "Horário da verificação atualizado.",
+      "failed": "Não foi possível confirmar a alteração. Atualize o item e tente novamente."
+    },
     "openResult": "Abrir resultado",
     "executionHistory": "Histórico de execução",
     "emptyItems": "Deixe o trabalho com Hope; ele fará o acompanhamento.",

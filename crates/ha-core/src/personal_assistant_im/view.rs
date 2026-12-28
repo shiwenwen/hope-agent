@@ -163,8 +163,13 @@ impl SessionDB {
                 let timestamp = chrono::Utc::now().to_rfc3339();
                 tx.execute(
                     "INSERT INTO sessions(id,title,agent_id,created_at,updated_at,kind)
-                     VALUES (?1,'Hope · Telegram',?2,?3,?3,'personal_assistant_im')",
-                    params![id, crate::agent_loader::DEFAULT_AGENT_ID, timestamp],
+                     VALUES (?1,?4,?2,?3,?3,'personal_assistant_im')",
+                    params![
+                        id,
+                        crate::agent_loader::DEFAULT_AGENT_ID,
+                        timestamp,
+                        format!("Hope · {}", state.view.platform.label())
+                    ],
                 )?;
                 tx.execute(
                     "INSERT INTO personal_assistant_private_sessions(session_id) VALUES (?1)",

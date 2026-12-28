@@ -353,6 +353,8 @@
     "whatsappHint": "Çalışan bir WhatsApp bridge servisi gerektirir. HTTP API URL'sini gösterin.",
     "autoTranscribeVoice": "Sesli mesajları otomatik yazıya dök",
     "autoTranscribeVoiceHint": "Gelen ses / sesli mesajları yapılandırılmış STT alt sistemiyle yazıya döker. Her mesaj STT API kotanızdan tüketir.",
+    "taskManagers": "Görev yöneticileri",
+    "taskManagersHint": "Gönderen kimliğini görmek için özel sohbette /tasks gönderin. Yalnızca güvendiğiniz kişileri ekleyin. Bu sohbetin görevlerini ve özetlerini görebilir, tüm alıcılar için saatleri değiştirip görevleri duraklatabilir ve sürdürebilirler. Kapatmak için boş bırakın.",
     "kbAccessOptIn": "Bilgi tabanı erişimi",
     "kbAccessOptInHint": "Bu kanalın bağlı bilgi alanlarını okumasına ve yazmasına izin verir. Varsayılan olarak kapalıdır. Grup sohbetlerinde ayrıca sohbette /kb on komutunu çalıştırarak onaylayın.",
     "removeWithCronTitle": "Hesap silinsin mi?",
@@ -440,6 +442,18 @@
       "frameAlt": "Tarayıcı kare görüntüsü"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Arka plan · Yalnızca bu pencere",
+        "stop": "Görevi durdur",
+        "expand": "Pencere önizlemesini büyüt",
+        "unavailable": "Önizleme kullanılamıyor. Ekran kaydı iznini ve pencerenin durumunu kontrol edin.",
+        "paused": "Önizleme duraklatıldı. Sürdürmek için pencereyi yeniden inceleyin.",
+        "expired": "Önizlemenin süresi doldu. Yenilemek için pencereyi yeniden inceleyin.",
+        "waiting": "Pencere görüntüsü bekleniyor. Ekranı elle de yakalayabilirsiniz.",
+        "taken_over": "Bu pencereyi kullanıyorsunuz. Başka bir pencereye geçtiğinizde önizleme devam eder.",
+        "verified": "Doğrulandı",
+        "submitted": "Gönderildi, doğrulanmadı"
+      },
       "floatWindow": "Yüzen pencere",
       "dockPanel": "Panele geri tuttur",
       "resizeWindow": "Pencereyi yeniden boyutlandır",
@@ -465,6 +479,7 @@
         "displayN": "Ekran {{n}}"
       },
       "actions": {
+        "visual_click": "Görsel tıklama",
         "click": "Tıkla",
         "dblclick": "Çift tıkla",
         "double_click": "Çift tıkla",
@@ -704,7 +719,7 @@
     "newChat": "Yeni Sohbet",
     "newIncognitoChat": "Gizli sohbet başlat",
     "noMatchingSessions": "Eşleşen oturum yok",
-    "noSearchResults": "Eşleşen mesaj yok",
+    "noSearchResults": "Eşleşen sohbet veya mesaj bulunamadı",
     "openFile": "Dosyayı açmak için tıklayın",
     "outputTokens": "Çıkış",
     "pendingDelete": "Sıradaki mesajı sil",
@@ -904,7 +919,13 @@
     "roundLimitResumeButton": "Devam",
     "roundLimitResumeMessage": "Devam",
     "scrollToBottom": "Aşağı kaydır",
-    "searchPlaceholder": "Sohbetlerde ara...",
+    "searchConversations": "Sohbetlerde ara",
+    "searchQuickActions": "Hızlı işlemler",
+    "searchTitles": "Sohbet başlıkları",
+    "searchMessages": "Mesajlar",
+    "searchScope": "Arama kapsamı",
+    "searchFailed": "Arama başarısız oldu. Tekrar deneyin.",
+    "searchPlaceholder": "Sohbet başlıklarında ve mesajlarda ara…",
     "searchTruncatedHint": "İlk {{count}} eşleşme gösteriliyor — daha fazlası için sorguyu daraltın.",
     "searching": "Aranıyor...",
     "selectModel": "Modeli Seçin",
@@ -1598,6 +1619,7 @@
     "maxFailures": "N başarısızlıktan sonra otomatik devre dışı bırak",
     "message": "İstem",
     "messagePlaceholder": "Tetiklendiğinde Agent'a gönderilen talimat, örn. Bugünün ilerlemesini özetle",
+    "mondayToFriday": "Pzt–Cum",
     "minuteOfHour": "her saatin",
     "missed": "Kaçırıldı",
     "missingProject": "Proje bulunamadı",
@@ -1672,6 +1694,7 @@
     "viewCalendar": "Takvim",
     "viewConversations": "Geçmiş",
     "viewList": "Görevler",
+    "weekdayRequired": "Haftanın en az bir gününü seçin.",
     "weekFri": "Cum",
     "weekMon": "Pzt",
     "weekSat": "Cmt",
@@ -12960,19 +12983,28 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Devredilen işlerin raporları",
+      "hint": "Hope, kendi sohbetinden devrettiğiniz işleri raporlarken bu tercihi kullanır. Silmek için «Tercih yok» seçeneğini işaretleyip kaydedin.",
+      "unset": "Tercih yok",
+      "concise": "Kısa",
+      "detailed": "Ayrıntılı",
+      "save": "Tercihi kaydet",
+      "loadFailed": "Rapor tercihi yüklenemedi. Tekrar denemek için asistan ayarlarını yeniden açın."
+    },
     "im": {
       "identityInUse": "Bu bot zaten iş konuşmalarında kullanılıyor. Asistan için ayrı bir bot oluşturun; mevcut bağlantı değiştirilmedi.",
-      "title": "Telegram bağla",
-      "separateBot": "Asistan için ayrı bir Telegram botu oluşturun ve özel sohbetinizi eşleştirin. Proje sohbetleri için iş botunu kullanın.",
+      "title": "Özel sohbet bağla",
+      "separateBot": "Tek seferde bir özel bot bağlayın. Kendi özel sohbetinizi eşleyin ve iş için ayrı bir bot kullanın.",
       "token": "Özel bot belirteci",
       "connect": "Doğrula ve bağla",
       "botId": "Bot kimliği",
-      "userId": "Telegram kullanıcı kimliği",
+      "userId": "Kullanıcı kimliği",
       "chatId": "Özel sohbet kimliği",
       "pair": "Eşleştirme kodu oluştur",
       "codeExpires": "Kodun sona erme zamanı",
       "restartPairing": "Eşleştirmeyi yeniden başlat",
-      "confirm": "Bu Telegram hesabını doğrula",
+      "confirm": "Hesabımı onayla",
       "unpair": "Özel sohbet eşleştirmesini kaldır",
       "remove": "Asistan botunu kaldır",
       "paused": "Proaktif bildirimleri duraklat",
@@ -12984,7 +13016,7 @@
       "stop": "Devredilen işi durdur",
       "completionNotice": "Tamamlanma bildirimleri al",
       "expires": "İznin sona erme zamanı",
-      "statusOnly": "Telegram yanıtları iş durumunu gösterir. Kaynak mesajları ve sonuçları incelemek için Hope uygulamasını açın.",
+      "statusOnly": "Özel sohbette işin durumu görünür. Kaynak mesajları ve sonuçları Hope üzerinden inceleyin.",
       "revoke": "Erişimi iptal et",
       "receipts": "Gönderim kayıtları",
       "openBot": "Botu Telegram içinde aç",
@@ -12993,7 +13025,7 @@
       "state": {
         "unpaired": "Özel sohbetinizi bu botla eşleştirin.",
         "awaiting_code": "Eşleştirme komutunu bu botun özel sohbetine gönderin.",
-        "awaiting_confirmation": "Bir özel sohbet kodu gönderdi. Yalnızca bu Telegram kimliğinin size ait olduğunu doğruladıktan sonra onaylayın.",
+        "awaiting_confirmation": "Eşleme kodu alındı. Onaylamadan önce aşağıdaki hesabın size ait olduğunu doğrulayın.",
         "awaiting_activation": "Botun özel sohbetine dönüp Etkinleştir düğmesine basın. Bundan sonra gönderilen yeni mesajlar kabul edilir.",
         "active": "Özel sohbetiniz etkinleştirildi. Erişebileceği işleri aşağıdan seçin."
       },
@@ -13006,11 +13038,41 @@
       },
       "notificationPolicy": "Proaktif bildirimler: {{start}}–{{end}} arasında sessiz saatler ve yerel gün başına en fazla {{limit}} bildirim. Bu politika mesajlarınıza verilen yanıtları sınırlamaz.",
       "notificationTimezone": "Sahibin saat dilimi: {{timezone}}",
-      "notificationTimezoneRequired": "Proaktif bildirimler devre dışı. Etkinleştirmek için sahip profilinde geçerli bir IANA saat dilimi ayarlayın.",
+      "notificationTimezoneRequired": "Otomatik bildirimler kapalı. Bildirim ayarlarında bir kanal seçin ve geçerli bir IANA saat dilimi belirleyin.",
       "deferred": {
         "timezone_required": "Geçerli bir sahip saat dilimi bekleniyor",
         "quiet_hours": "Sessiz saatlerin bitmesi bekleniyor",
         "daily_limit": "Günlük bildirim sınırına ulaşıldı"
+      },
+      "activateDirect": "Botun gönderdiği /ha_activate komutunun tamamını kopyalayıp aynı sohbette gönderin. Ardından iş verebilirsiniz.",
+      "feishu": "Feishu",
+      "tenant": "Kiracı kimliği",
+      "replace": "Botu değiştir",
+      "replaceHint": "Yeni bot bağlandığında eski eşleme ve iş izinleri iptal edilir. Yeni botu eşleyip yeniden izin verin.",
+      "enableHint": "Duraklatmayı kapatın, bildirim kanalı olarak “{{route}}” seçin ve ilgili iş için tamamlanma bildirimlerine izin verin.",
+      "qrFailed": "WeChat oturumu doğrulanamadı. Yeni bir kod tarayın.",
+      "verifyFailed": "Doğrulama başarısız. Kimlik bilgilerini, bot izinlerini ve ağı kontrol edin.",
+      "bridgeToken": "Köprü belirteci",
+      "saslPassword": "SASL parolası",
+      "webhook": "Herkese açık HTTPS web kancasını Hope’un çalıştığı cihazdaki bu yerel adrese yönlendirin. Bağlantıyı değiştirdiğinizde hedefi güncelleyin.",
+      "setup": {
+        "feishu": "Özel Feishu uygulamasında botu etkinleştirin. Kalıcı bağlantıyla gelen mesajlara abone olun, özel mesaj gönderme ve alma izni verip uygulamayı yayımlayın.",
+        "wechat": "Taramadan sonra bot kimliğini kontrol edin.",
+        "qqbot": "Özel sohbeti açık resmî QQ botu kullanın.",
+        "lark": "Özel Lark uygulamasında botu etkinleştirin. Kalıcı bağlantıyla gelen mesajlara abone olun, özel mesaj gönderip almaya izin verin ve uygulamayı yayımlayın.",
+        "wecom": "Kalıcı bağlantı ve proaktif gönderim destekleyen ayrı bir WeCom yapay zekâ botu kullanın. Her bot tek bir bağlantı kabul eder.",
+        "discord": "Özel mesajlara izin veren ayrı bir Discord botu kullanın. Eşleştirme komutunu bire bir sohbette gönderin.",
+        "slack": "Socket Mode’u açın ve message.im olayına abone olun. Uygulama belirtecinde connections:write, botta im:history ve chat:write izinleri gerekir.",
+        "whatsapp": "Oturum açılmış özel WhatsApp köprüsünü HTTPS veya http://127.0.0.1:port üzerinden kullanın. Hatırlatıcılarda platformun gönderim süresi geçerlidir.",
+        "signal": "Çok hesaplı signal-cli HTTP hizmetini yerel olarak çalıştırın. Ülke koduyla birlikte telefon numarasını ve 127.0.0.1 bağlantı noktasını girin.",
+        "imessage": "imsg 0.16.0+ yüklü ve yetkilendirilmiş bir Mac gerekir. Hope bu Mac’in Mesajlar hesabını yalnızca bire bir iMessage sohbetlerinde kullanır. Başka hesaptan eşleştirin.",
+        "line": "LINE Messaging API’yi ve anlık mesaj göndermeyi açın. Botu arkadaş olarak ekleyin ve bağlandıktan sonra HTTPS web kancasını yapılandırın.",
+        "googlechat": "Aynı Google Cloud projesindeki Chat uygulamasını ve hizmet hesabını kullanın. Kimlik doğrulama hedefini proje numarası olarak belirleyin ve bağlandıktan sonra HTTPS uç noktasını ayarlayın.",
+        "irc": "Takma ad sahipliğini zorunlu tutan bir IRCv3 sunucusu kullanın. 6697 üzerinden TLS, SASL PLAIN, hesap etiketi, sunucu saati, mesaj kimlikleri ve yankı gerekir. Her iki takma ad da hesap adıyla eşleşmelidir."
+      },
+      "limits": {
+        "wechat": "Hatırlatmalar son sohbetin bağlamını kullanır. Süresi biterse yeni bir mesaj gönderin.",
+        "qqbot": "Yanıtlar aynı sohbete gelir. Otomatik hatırlatmalar platformun izinlerine ve kotalarına bağlıdır."
       }
     },
     "stop": "İşi durdur",
@@ -13024,7 +13086,7 @@
     "opening": "Asistanınız açılıyor…",
     "source": "Kaynağı aç",
     "unavailable": "Bu öğe artık kullanılamıyor.",
-    "attention": "İlgi gerekiyor ({{count}})",
+    "attention": "Okunmamış ve bekleyen ({{count}})",
     "blocked": "Yeni engel",
     "awaiting_acceptance": "Kabulünüz bekleniyor",
     "status": {
@@ -13054,7 +13116,7 @@
         "heart": "Kalp avatarı"
       },
       "identityHint": "Bu profil kişisel asistanınıza aittir. Diğer Agents ve kendi profilinizden ayrı saklanır.",
-      "botIdentityHint": "Telegram Bot adı ve avatarı Telegram üzerinden ayrı yönetilir. Buradaki değişiklikler Bot profilini güncellemez."
+      "botIdentityHint": "Bot adı ve avatarını ilgili platform yönetir. Hope profili değişiklikleri yalnızca Hope için geçerlidir."
     },
     "welcomeTitle": "Ben {{name}}",
     "welcomeBody": "Ne yapmak istediğinizi söyleyin. Konuşmayı sürdürmek veya devredilen işleri kontrol etmek için buraya dönebilirsiniz.",
@@ -13063,6 +13125,25 @@
     "completionCriteria": "Tamamlanma ölçütü",
     "waitingFor": "Beklenen",
     "nextCheck": "Sonraki kontrol",
+    "answerHere": "Burada yanıtla",
+    "groups": {
+      "attention": "İlginizi bekleyenler",
+      "scheduled": "Planlanan kontroller",
+      "active": "Devam edenler",
+      "finished": "Sona erenler"
+    },
+    "check": {
+      "now": "Şimdi kontrol et",
+      "change": "Zamanı değiştir",
+      "localTime": "Kontrol zamanı (yerel)",
+      "window": "Şu andan sonra ve {{time}} öncesinde bir zaman seçin. Kota ve son tarih değişmez.",
+      "due": "Kontrol zamanı geldi. Başlatılması bekleniyor.",
+      "expired": "Bu görevin süresi doldu.",
+      "unscheduled": "Otomatik kontrol planlanmadı.",
+      "requested": "En kısa sürede kontrol istendi.",
+      "updated": "Kontrol zamanı güncellendi.",
+      "failed": "Değişiklik doğrulanamadı. Öğeyi yenileyip tekrar deneyin."
+    },
     "openResult": "Sonucu aç",
     "executionHistory": "Çalıştırma geçmişi",
     "emptyItems": "İşi Hope’a verin; tamamlanana kadar takip etsin.",

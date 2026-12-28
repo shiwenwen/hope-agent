@@ -190,7 +190,7 @@ Tauri ↔ COMMAND_MAP 差集为 22 条合法非通用映射命令：5 条 Deskto
 | `dreaming:cycle_started` / `dreaming:cycle_complete` | dreaming 固化周期开始 / 结束（payload 含 `runId`） |
 | `cron:run_completed` | ha-cron 的 cron/executor.rs |
 | `cron:unread_changed` | cron 未读聚合数变化（`cron_mark_all_read` 清除时发 `{ total: 0 }`）；前端 cron 未读 store 收到后刷新侧边栏角标 |
-| `session:unread_changed` | assistant 消息落库或任一会话水位线更新；payload `{ sessionId?: string, domain?: "regular"\|"channel"\|"cron" }` 只作精准失效提示，消费者必须重查各域权威值 |
+| `session:unread_changed` | assistant 消息落库或任一会话水位线更新；payload `{ sessionId?: string\|null, domain?: "regular"\|"channel"\|"cron"\|"personal_assistant"\|null }` 只作失效提示，个人助手主对话的 `sessionId` 固定为 `null`，消费者必须重查各域权威值 |
 | `job:created` / `job:updated` / `job:progress` / `job:completed` / `job:mark_injected_failed` | 统一后台任务事件（替代旧 `async_tool_job:*`）。`async_jobs::events` 发射；kind-tagged（payload `{ job_id, kind: "tool"\|"group", tool, status, session_id }`），覆盖后台**工具 + Group** 生命周期。`created`=新任务出现（running/queued）；`updated`=非终态变化（如 cancelling）；`progress`=`{ job_id, kind, session_id, current, total }`（目前 Group 报 N/M 子完成）；`completed`=终态；`mark_injected_failed`=结果注入主对话失败告警 `{ job_id, error }`。**`subagent` kind 沿用 `subagent:*` 流**（不双发），面板合并两路 + `job_status list`。 |
 | `app_update:progress` / `app_update:completed` | 自升级 (`app_update` 工具) 进度上报。`progress` payload `{ job_id, label, phase, percent?, written?, total? }`（每 5% / 1s 节流）；`completed` payload `{ job_id, status: "done"|"failed", outcome?, error? }`，详见 [`self-update.md`](../infra/self-update.md) |
 
@@ -831,7 +831,7 @@ Loop owner API 管理 session-scoped 重复触发器：`create_loop_schedule` �
 | `stop_chat` | `POST /api/chat/stop` | ✅ |
 | `continue_chat` | `POST /api/chat/continue` | ✅ 精确匹配 `sessionId + pauseId`，迟到请求不得消费更新一代 Stop receipt |
 | `set_permission_mode` | `POST /api/chat/permission-mode` | ✅ 替代旧 `set_tool_permission_mode` |
-| `respond_to_approval` | `POST /api/chat/approval` | ✅ |
+| `respond_to_approval` | `POST /api/chat/approval` 或 `POST /api/chat/approval/{request_id}` | ✅ 严格审批拒绝 `allow_always` 并保持待决（400），已结束的请求返回 410 |
 | `save_attachment` | `POST /api/chat/attachment` | ✅ (multipart) |
 | `stage_chat_attachment` | `POST /api/chat/attachment-stage` | ✅（旧 multipart 兼容，静态 20 MiB） |
 | `discard_chat_attachment_upload` | `DELETE /api/chat/attachment-stage/{uploadId}` | ✅ |
@@ -922,10 +922,11 @@ turn），调用方必须据此自行收敛本地活动状态，不得继续空�
 | `mac_control_permissions` | `GET /api/mac-control/permissions` | ✅ |
 | `mac_control_snapshot` | `POST /api/mac-control/snapshot` | ✅ |
 | `mac_control_capture_frame` | `POST /api/mac-control/capture-frame`（可带 `{ displayId? }` 指定捕获显示器） | ✅ |
+| `mac_control_preview_window` | `POST /api/mac-control/preview-window`（仅桌面 IPC 用 `{ sessionId, previewId }` 刷新已绑定的后台窗口，HTTP 恒返回 `null`） | ✅ |
 | `mac_control_list_displays` | `GET /api/mac-control/displays`（面板快捷条显示器下拉；server 模式返回空 + error） | ✅ |
-| `tool_recent_actions` | `GET /api/tool-actions?source=&sessionId=&limit=`（浏览器 / mac control 面板执行历史，读内存 ring buffer） | ✅ |
+| `tool_recent_actions` | `GET /api/tool-actions?source=&sessionId=&limit=`（浏览器 / mac control 面板执行历史，读内存环形缓冲区。后台窗口缩略图仅在桌面指定所属会话时可见） | ✅ |
 
-这些是前端 Transport 层的桌面状态 / 权限 / 画面镜像入口；聊天里的 builtin tool 统一叫 `mac_control`，其 `wait/apps/windows/act/menu/dialog` 等动作在 ha-core 工具执行层分发，不按每个 op 增加 Tauri / HTTP command。HTTP/server 模式保持同形状响应，但本机桌面控制返回 `supported=false`。
+这些是前端 Transport 层的桌面状态 / 权限 / 画面镜像入口；聊天里的 builtin tool 统一叫 `mac_control`，其 `wait/apps/windows/background/act/menu/dialog` 等动作在 ha-core 工具执行层分发，不按每个 op 增加 Tauri / HTTP command。HTTP/server 模式保持同形状响应，但本机桌面控制返回 `supported=false`。
 
 ### Providers
 
@@ -1919,12 +1920,16 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | Tauri 命令 | HTTP 端点 | 作用 |
 | --- | --- | --- |
 | `ensure_personal_assistant_home` | `POST /api/personal-assistant/home` | 原子取得或创建唯一私人主对话 |
+| `get_personal_assistant_unread` | `GET /api/personal-assistant/unread` | 主人只读主对话的普通未读消息，返回 `{count,latestMessageId}`，没有未读时为 `{count:0,latestMessageId:null}`。读取不创建会话，也不推进已读进度 |
 | `get_personal_assistant_profile` | `GET /api/personal-assistant/profile` | 主人读取独立名字与头像；缺省读取不创建主对话 |
 | `update_personal_assistant_profile` | `PUT /api/personal-assistant/profile` | 主人保存 `{profile:{name,avatar}}`，不修改 Agent、主对话或工作授权 |
-| `list_personal_assistant_items` | `GET /api/personal-assistant/items` | 主人读取轻量事项、等待原因、累计额度和到期时间。可选字段 `completionCriteria`、`waitingFor` 和 `nextCheck` 提供已记录的完成标准、外部等待内容和待检查计划。计划的 `dueAt` 为 Unix 秒，`instruction` 说明如何检查 |
+| `get_personal_assistant_report_style` | `GET /api/personal-assistant/report-style` | 主人读取汇报偏好，返回 `"default"`、`"concise"` 或 `"detailed"` |
+| `update_personal_assistant_report_style` | `PUT /api/personal-assistant/report-style` | 主人保存 `{reportStyle:"concise"}` 或 `{reportStyle:"detailed"}`，传 `"default"` 清除，返回生效选项 |
+| `list_personal_assistant_items` | `GET /api/personal-assistant/items` | 主人读取轻量事项、等待原因、累计额度和到期时间。可选字段 `completionCriteria`、`waitingFor` 和 `nextCheck` 提供已记录的完成标准、外部等待内容和待检查计划。计划的 `dueAt` 为 Unix 秒，`instruction` 说明如何检查，`checkVersion` 用于防止覆盖并发调整。`pendingQuestion` 只返回与当前事项精确绑定的待答问题，沿用 `respond_ask_user_question` 提交 |
 | `list_personal_assistant_updates` | `GET /api/personal-assistant/updates` | 主人读取有界 Home 更新投影。交付卡片可用 `targetSessionId` 和 `resultMessageId` 跳转到原结果 |
 | `view_personal_assistant_update` | `POST /api/personal-assistant/updates/{id}/view` | 主动查看确切更新并幂等记已读 |
 | `stop_personal_assistant_item` | `POST /api/personal-assistant/items/{id}/stop` | 封存事项代际并取消确切关联工作，不取消整会话 |
+| `reschedule_personal_assistant_check` | `POST /api/personal-assistant/items/{id}/reschedule` | 仅主人。`change` 包含 `itemRevision`、`nextCheck.checkVersion` 对应的 `checkVersion` 和 `when`。`{"kind":"now"}` 提前复查，`{"kind":"at","dueAt":...}` 指定到期前的未来 Unix 秒。只调整原复查。版本过期或计划失效返回 409，时间越界返回 400 |
 | `continue_personal_assistant_item` | `POST /api/personal-assistant/items/{id}/continue` | 主人显式追加 8 轮/64 工具/1800 活跃秒；有内部后续拥有者时不另派工 |
 | `list_personal_assistant_requests` | `GET /api/personal-assistant/requests` | 读取交办与实际目标轮次状态 |
 | `cancel_personal_assistant_request` | `POST /api/personal-assistant/requests/{id}/cancel` | 撤销排队项或取消实际绑定的轮次 |
@@ -1956,12 +1961,13 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 
 ### 个人助手专属 IM
 
-以下命令共用独立的 Telegram 连接、配对和授权台账。HTTP 必须提供已配置的主人 Bearer 或同源登录 Cookie；匿名服务以及事件、资源等范围票据均不能管理该入口。请求中的凭据不进入响应或日志。
+以下命令共用独立的个人助手 IM 连接、配对和授权台账。HTTP 必须提供已配置的主人 Bearer 或同源登录 Cookie。匿名服务以及事件、资源等范围票据均不能管理该入口。请求中的凭据不进入响应或日志。
 
 | Tauri 命令 | HTTP 端点 | 作用 |
 | --- | --- | --- |
 | `personal_assistant_im_status` | `GET /api/personal-assistant/im/status` | 连接、逐会话授权及投递回执，不含凭据 |
-| `personal_assistant_im_configure` | `POST /api/personal-assistant/im/connection` | `{token}`；核验并认领专属 Bot 身份 |
+| `personal_assistant_im_configure` | `POST /api/personal-assistant/im/connection` | Telegram 兼容 `{token}`。飞书、Lark 与 QQ 传 `{platform,appId,token}`（`feishu`、`lark`、`qqbot`），其中 `token` 为对应的应用密钥。微信传 `{platform:"wechat",loginId}`。成功替换连接后须重新配对并授权 |
+| `personal_assistant_im_wechat_login` | `POST /api/personal-assistant/im/wechat/login` | 传 `{}` 开始，传 `{loginId}` 查询。返回 `{loginId,qrUrl,state,subject}`，状态依次为 `waiting`、可选的 `scanned`、`ready`。仅开始时返回供本地生成二维码的内容，密钥留在后端。最后显式调用配置命令保存 |
 | `personal_assistant_im_remove_connection` | `DELETE /api/personal-assistant/im/connection` | 撤销连接、授权及待处理内容，清理凭据 |
 | `personal_assistant_im_begin_pairing` | `POST /api/personal-assistant/im/pairing/code` | 取得一次性配对码及有效期 |
 | `personal_assistant_im_confirm_pairing` | `POST /api/personal-assistant/im/pairing/confirm` | `{generation,userId,chatId}`；主人确认候选私聊并排队启用消息，由 Primary 发送 |
@@ -1969,6 +1975,24 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | `personal_assistant_im_set_grant` | `POST /api/personal-assistant/im/grants` | `{input}`；按会话设置查状态、派工、停止、通知及到期时间 |
 | `personal_assistant_im_revoke_grant` | `DELETE /api/personal-assistant/im/grants/{sessionId}` | 撤销一个会话的全部 IM 权限 |
 | `personal_assistant_im_set_notifications_paused` | `POST /api/personal-assistant/im/notifications` | `{paused}`；暂停或恢复主动通知 |
+
+其他连接使用相同的主人命令，提交 `{platform,credentials:{kind,...}}`。下表列出各自的 `credentials` 字段。`kind` 必须与 `platform` 一致。不得混入顶层 `token`、`appId`、`loginId` 或未定义字段。
+
+| 平台与 kind | 除 kind 外的必填字段 |
+| --- | --- |
+| `wecom` | `botId`、`secret` |
+| `discord` | `token` |
+| `slack` | `botToken`、`appToken` |
+| `whatsapp` | `baseUrl`、`token` |
+| `signal` | `account`、`port`（本机 1024 至 65535 的整数） |
+| `imessage` | 无。只使用本机已安装并获授权的 imsg 0.16.0 或更高版本，要求 `chats.get` 可用 |
+| `line` | `channelAccessToken`、`channelSecret` |
+| `googlechat` | `credentialsJson`（字符串）、`projectNumber`（数字字符串） |
+| `irc` | `server`（主机名）、`nick`、`password`（SASL 密码） |
+
+LINE 和 Google Chat 使用独立于主人 API 的平台回调 `POST http://127.0.0.1:1456/webhook/pa/{platform}-{connectionId}`。分别验证 LINE 签名与 Google Chat 身份令牌。外部 HTTPS 转发只需暴露此路径，不能转发主人凭据。
+
+非 Telegram 连接的 `botUsername` 是应用、机器人或本地账号的公开标识，`peer` 为 `null` 或真实身份 `{user,chat,tenant}`。界面展示这些字符串，确认时原样回传数值 `userId`、`chatId` 及 `generation`。非 Telegram 的内部整数不作平台回执展示，`messageId` 返回 `null`。
 
 状态响应的 `notificationPolicy` 返回 `{timezone, quietStartHour:22, quietEndHour:8, dailyLimit:2}`；`timezone` 为主人资料中的有效 IANA 时区，缺失时为 `null`。待发回执的 `deferredReason` 为 `null`、`timezone_required`、`quiet_hours` 或 `daily_limit`。这些是只读策略与状态，不提供模型可写的配置入口。
 

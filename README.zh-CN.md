@@ -25,13 +25,13 @@
   <a href="./README.md">English</a> · <strong>简体中文</strong> · <a href="https://hopeagent.ai">官网</a>
 </p>
 
-### 3 分钟认识 Hope Agent
+### Hope Agent 产品演示 · 04:10
 
-中文配音与字幕，带你了解目标推进、工具执行、长期记忆、知识空间与设计空间的桌面工作流。
+看 Hope Agent 修复阅读器，用 Intelligent UI 比较报价，再让三个智能体协作开发影展排片工具。切换到远程服务器跑测试，用手机审批，最后看个人助手如何处理行程变化。
 
-https://github.com/user-attachments/assets/e3370d21-2255-412f-aafb-1fc75f60330a
+https://github.com/user-attachments/assets/d7e2ada6-6621-4d00-9fb9-ed6d0ea53623
 
-<p align="center"><sub>宣传片使用真实 Hope Agent 组件与固定演示数据制作。</sub></p>
+<p align="center"><sub>真实界面与隔离操作，使用示例数据和预设模型回复。跨端场景在本机演示，飞书消息为示意。</sub></p>
 
 <p align="center">
   <a href="assets/screenshots/chat-home.png">

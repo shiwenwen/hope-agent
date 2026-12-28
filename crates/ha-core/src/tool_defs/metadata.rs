@@ -373,6 +373,26 @@ impl ToolMetadata {
                     &mut aliases,
                     &["macos control", "desktop ui", "accessibility"],
                 );
+                push_all(
+                    &mut search_hints,
+                    &[
+                        "电脑控制",
+                        "后台编辑",
+                        "后台输入",
+                        "视觉点击",
+                        "后台快捷键",
+                        "macOS visual click",
+                        "macOS hotkey",
+                        "点击",
+                        "滚动",
+                        "菜单",
+                        "macOS click",
+                        "macOS scroll",
+                        "macOS menu",
+                        "不抢焦点",
+                        "edit without taking focus",
+                    ],
+                );
                 push_unique(&mut effects, ToolEffect::DesktopAutomation);
                 render.result_kind = ToolResultKind::Json;
                 render.primary_resource = Some("action".to_string());

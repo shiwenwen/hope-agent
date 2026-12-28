@@ -353,6 +353,8 @@
     "whatsappHint": "Yêu cầu dịch vụ bridge WhatsApp đang chạy. Trỏ đến URL HTTP API của nó.",
     "autoTranscribeVoice": "Tự động phiên âm tin nhắn thoại",
     "autoTranscribeVoiceHint": "Phiên âm giọng nói / âm thanh đến qua hệ thống STT đã cấu hình. Mỗi tin nhắn tiêu thụ hạn ngạch API STT.",
+    "taskManagers": "Người quản lý tác vụ",
+    "taskManagersHint": "Gửi /tasks trong tin nhắn riêng để biết ID. Chỉ thêm người đáng tin cậy. Họ có thể xem tác vụ và tóm tắt kết quả của cuộc trò chuyện này, đổi giờ, tạm dừng và tiếp tục tác vụ cho mọi người nhận. Để trống để tắt.",
     "kbAccessOptIn": "Truy cập kho tri thức",
     "kbAccessOptInHint": "Cho phép kênh này đọc và ghi các không gian tri thức đã đính kèm. Mặc định tắt. Trong nhóm chat, hãy chạy /kb on trong cuộc trò chuyện để xác nhận riêng.",
     "removeWithCronTitle": "Xóa tài khoản?",
@@ -440,6 +442,18 @@
       "frameAlt": "Khung trình duyệt"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Chạy nền · Chỉ cửa sổ này",
+        "stop": "Dừng tác vụ",
+        "expand": "Phóng to bản xem trước",
+        "unavailable": "Không thể xem trước. Hãy kiểm tra quyền ghi màn hình và trạng thái cửa sổ.",
+        "paused": "Đã tạm dừng xem trước. Kiểm tra lại cửa sổ để tiếp tục.",
+        "expired": "Bản xem trước đã hết hạn. Kiểm tra lại cửa sổ để làm mới.",
+        "waiting": "Đang đợi hình ảnh cửa sổ. Bạn cũng có thể chụp màn hình thủ công.",
+        "taken_over": "Bạn đang dùng cửa sổ này. Bản xem trước sẽ tiếp tục khi bạn chuyển sang cửa sổ khác.",
+        "verified": "Đã xác minh",
+        "submitted": "Đã gửi, chưa xác minh"
+      },
       "floatWindow": "Cửa sổ nổi",
       "dockPanel": "Gắn lại vào bảng",
       "resizeWindow": "Đổi kích thước cửa sổ",
@@ -465,6 +479,7 @@
         "displayN": "Màn hình {{n}}"
       },
       "actions": {
+        "visual_click": "Nhấp theo hình ảnh",
         "click": "Nhấp",
         "dblclick": "Nhấp đúp",
         "double_click": "Nhấp đúp",
@@ -704,7 +719,7 @@
     "newChat": "Cuộc trò chuyện mới",
     "newIncognitoChat": "Bắt đầu trò chuyện ẩn danh",
     "noMatchingSessions": "Không có phiên nào phù hợp",
-    "noSearchResults": "Không có tin nhắn phù hợp",
+    "noSearchResults": "Không có cuộc trò chuyện hoặc tin nhắn phù hợp",
     "openFile": "Nhấn để mở tệp",
     "outputTokens": "Đầu ra",
     "pendingDelete": "Xóa tin nhắn trong hàng đợi",
@@ -904,7 +919,13 @@
     "roundLimitResumeButton": "Tiếp tục",
     "roundLimitResumeMessage": "Tiếp tục",
     "scrollToBottom": "Cuộn xuống dưới",
-    "searchPlaceholder": "Tìm kiếm cuộc trò chuyện...",
+    "searchConversations": "Tìm kiếm cuộc trò chuyện",
+    "searchQuickActions": "Thao tác nhanh",
+    "searchTitles": "Tiêu đề cuộc trò chuyện",
+    "searchMessages": "Tin nhắn",
+    "searchScope": "Phạm vi tìm kiếm",
+    "searchFailed": "Tìm kiếm thất bại. Vui lòng thử lại.",
+    "searchPlaceholder": "Tìm trong tiêu đề cuộc trò chuyện và tin nhắn…",
     "searchTruncatedHint": "Đang hiển thị {{count}} kết quả đầu tiên — thu hẹp truy vấn để xem thêm.",
     "searching": "Đang tìm kiếm...",
     "selectModel": "Chọn mô hình",
@@ -1598,6 +1619,7 @@
     "maxFailures": "Tự động vô hiệu sau N lần thất bại",
     "message": "Lời nhắc",
     "messagePlaceholder": "Hướng dẫn gửi đến Agent khi kích hoạt, ví dụ: Tóm tắt tiến độ hôm nay",
+    "mondayToFriday": "Thứ Hai–Thứ Sáu",
     "minuteOfHour": "của mỗi giờ",
     "missed": "Đã bỏ lỡ",
     "missingProject": "Thiếu dự án",
@@ -1672,6 +1694,7 @@
     "viewCalendar": "Lịch",
     "viewConversations": "Lịch sử",
     "viewList": "Tác vụ",
+    "weekdayRequired": "Hãy chọn ít nhất một ngày trong tuần.",
     "weekFri": "T6",
     "weekMon": "T2",
     "weekSat": "T7",
@@ -12960,19 +12983,28 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Báo cáo công việc được giao",
+      "hint": "Hope dùng tùy chọn này khi báo cáo công việc bạn giao trong cuộc trò chuyện với Hope. Chọn Không có tùy chọn rồi lưu để xóa.",
+      "unset": "Không có tùy chọn",
+      "concise": "Ngắn gọn",
+      "detailed": "Chi tiết",
+      "save": "Lưu tùy chọn",
+      "loadFailed": "Không thể tải tùy chọn báo cáo. Hãy mở lại phần cài đặt trợ lý để thử lại."
+    },
     "im": {
       "identityInUse": "Bot này đã được dùng cho hội thoại công việc. Hãy tạo bot riêng cho trợ lý; kết nối hiện tại không thay đổi.",
-      "title": "Kết nối Telegram",
-      "separateBot": "Thiết lập bot Telegram riêng cho trợ lý rồi ghép đôi cuộc trò chuyện riêng của bạn. Dùng bot công việc cho các cuộc trò chuyện dự án.",
+      "title": "Kết nối trò chuyện riêng",
+      "separateBot": "Mỗi lần chỉ kết nối một bot chuyên dụng. Ghép đôi cuộc trò chuyện riêng của bạn và dùng bot khác cho công việc.",
       "token": "Token bot riêng",
       "connect": "Xác minh và kết nối",
       "botId": "ID bot",
-      "userId": "ID người dùng Telegram",
+      "userId": "ID người dùng",
       "chatId": "ID trò chuyện riêng",
       "pair": "Tạo mã ghép đôi",
       "codeExpires": "Mã ghép đôi hết hạn",
       "restartPairing": "Bắt đầu ghép đôi lại",
-      "confirm": "Xác nhận tài khoản Telegram này",
+      "confirm": "Xác nhận tài khoản của tôi",
       "unpair": "Hủy ghép đôi trò chuyện riêng",
       "remove": "Xóa bot trợ lý",
       "paused": "Tạm dừng thông báo chủ động",
@@ -12984,7 +13016,7 @@
       "stop": "Dừng công việc được giao",
       "completionNotice": "Nhận thông báo hoàn tất",
       "expires": "Quyền hết hạn",
-      "statusOnly": "Phản hồi Telegram hiển thị trạng thái công việc. Mở Hope để xem tin nhắn nguồn và kết quả.",
+      "statusOnly": "Tin nhắn riêng hiển thị trạng thái công việc. Xem tin nhắn gốc và kết quả trong Hope.",
       "revoke": "Thu hồi quyền",
       "receipts": "Xác nhận gửi",
       "openBot": "Mở bot trong Telegram",
@@ -12993,7 +13025,7 @@
       "state": {
         "unpaired": "Ghép đôi cuộc trò chuyện riêng của bạn với bot này.",
         "awaiting_code": "Gửi lệnh ghép đôi cho bot này trong cuộc trò chuyện riêng của bạn.",
-        "awaiting_confirmation": "Một cuộc trò chuyện riêng đã gửi mã. Chỉ xác nhận sau khi kiểm tra danh tính Telegram này là của bạn.",
+        "awaiting_confirmation": "Đã nhận mã ghép đôi. Hãy kiểm tra tài khoản dưới đây có phải của bạn trước khi xác nhận.",
         "awaiting_activation": "Quay lại trò chuyện riêng của bot và nhấn Bật. Chỉ tin nhắn mới gửi sau bước đó được tiếp nhận.",
         "active": "Trò chuyện riêng đã bật. Chọn công việc được phép truy cập bên dưới."
       },
@@ -13006,11 +13038,41 @@
       },
       "notificationPolicy": "Thông báo chủ động: giờ yên lặng từ {{start}} đến {{end}}, tối đa {{limit}} thông báo mỗi ngày theo giờ địa phương. Chính sách này không giới hạn phản hồi tin nhắn của bạn.",
       "notificationTimezone": "Múi giờ của chủ sở hữu: {{timezone}}",
-      "notificationTimezoneRequired": "Thông báo chủ động đang tắt. Hãy đặt múi giờ IANA hợp lệ trong hồ sơ chủ sở hữu để bật thông báo.",
+      "notificationTimezoneRequired": "Thông báo tự động đang tắt. Hãy chọn kênh nhắc và đặt múi giờ IANA hợp lệ trong phần cài đặt lời nhắc.",
       "deferred": {
         "timezone_required": "Đang chờ múi giờ hợp lệ của chủ sở hữu",
         "quiet_hours": "Đang chờ hết giờ yên lặng",
         "daily_limit": "Đã đạt giới hạn thông báo hằng ngày"
+      },
+      "activateDirect": "Sao chép toàn bộ lệnh /ha_activate do bot gửi rồi gửi lại trong cùng cuộc trò chuyện để bắt đầu giao việc.",
+      "feishu": "Feishu",
+      "tenant": "ID tổ chức",
+      "replace": "Đổi bot",
+      "replaceHint": "Kết nối bot mới sẽ hủy ghép đôi và thu hồi quyền hiện tại. Hãy ghép đôi và cấp quyền cho bot mới.",
+      "enableHint": "Tắt chế độ tạm dừng, chọn “{{route}}” làm kênh nhắc và cho phép thông báo hoàn thành với công việc đã chọn.",
+      "qrFailed": "Không kiểm tra được đăng nhập WeChat. Hãy quét mã mới.",
+      "verifyFailed": "Xác minh thất bại. Hãy kiểm tra thông tin xác thực, quyền của bot và kết nối mạng.",
+      "bridgeToken": "Mã truy cập cầu nối",
+      "saslPassword": "Mật khẩu SASL",
+      "webhook": "Chuyển tiếp webhook HTTPS công khai đến địa chỉ cục bộ này trên thiết bị chạy Hope. Cập nhật đích khi thay kết nối.",
+      "setup": {
+        "feishu": "Bật bot trong ứng dụng Feishu tự tạo. Đăng ký nhận tin nhắn qua kết nối liên tục, cấp quyền gửi và nhận tin nhắn riêng rồi phát hành ứng dụng.",
+        "wechat": "Kiểm tra danh tính bot sau khi quét.",
+        "qqbot": "Dùng bot QQ chính thức hỗ trợ trò chuyện riêng.",
+        "lark": "Bật bot trong ứng dụng Lark tùy chỉnh. Đăng ký sự kiện nhận tin qua kết nối liên tục, cấp quyền gửi và nhận tin nhắn riêng rồi phát hành ứng dụng.",
+        "wecom": "Dùng bot AI WeCom riêng hỗ trợ kết nối liên tục và chủ động gửi tin. Mỗi bot chỉ dùng được một kết nối.",
+        "discord": "Dùng bot Discord riêng có bật tin nhắn trực tiếp. Gửi lệnh ghép đôi trong cuộc trò chuyện một đối một.",
+        "slack": "Bật Socket Mode và đăng ký message.im. Mã ứng dụng cần quyền connections:write. Bot cần im:history và chat:write.",
+        "whatsapp": "Dùng cầu nối WhatsApp riêng đã đăng nhập qua HTTPS hoặc http://127.0.0.1:cổng. Lời nhắc phải tuân theo khung thời gian gửi tin của nền tảng.",
+        "signal": "Chạy dịch vụ HTTP signal-cli nhiều tài khoản trên máy. Nhập số điện thoại kèm mã quốc gia và cổng trên 127.0.0.1.",
+        "imessage": "Cần máy Mac đã cài và cấp quyền cho imsg 0.16.0+. Hope chỉ dùng tài khoản Tin nhắn của máy Mac này cho các cuộc trò chuyện riêng trên iMessage. Ghép đôi từ tài khoản khác.",
+        "line": "Bật LINE Messaging API và tính năng gửi tin chủ động. Kết bạn với bot rồi thiết lập webhook HTTPS sau khi kết nối.",
+        "googlechat": "Dùng ứng dụng Chat và tài khoản dịch vụ trong cùng dự án Google Cloud. Chọn số dự án làm đối tượng xác thực và thiết lập điểm cuối HTTPS sau khi kết nối.",
+        "irc": "Dùng máy chủ IRCv3 bắt buộc bảo lưu biệt danh cho chủ tài khoản. Cần TLS trên cổng 6697, SASL PLAIN, thẻ tài khoản, giờ máy chủ, ID tin nhắn và phản hồi tin đã gửi. Cả hai biệt danh phải khớp với tên tài khoản."
+      },
+      "limits": {
+        "wechat": "Lời nhắc dùng ngữ cảnh trò chuyện mới nhất. Nếu hết hạn, hãy gửi một tin nhắn mới.",
+        "qqbot": "Bot sẽ trả lời tại đây. Lời nhắc tự động tùy thuộc vào quyền và hạn mức của nền tảng."
       }
     },
     "stop": "Dừng công việc",
@@ -13024,7 +13086,7 @@
     "opening": "Đang mở trợ lý…",
     "source": "Mở nguồn",
     "unavailable": "Mục này không còn khả dụng.",
-    "attention": "Cần xử lý ({{count}})",
+    "attention": "Chưa đọc và chờ xử lý ({{count}})",
     "blocked": "Trở ngại mới",
     "awaiting_acceptance": "Đang chờ bạn nghiệm thu",
     "status": {
@@ -13054,7 +13116,7 @@
         "heart": "Ảnh đại diện trái tim"
       },
       "identityHint": "Đây là hồ sơ riêng của trợ lý cá nhân, được lưu tách biệt với các Agent khác và hồ sơ của bạn.",
-      "botIdentityHint": "Tên và ảnh đại diện của Telegram Bot được quản lý riêng trên Telegram. Thay đổi ở đây không cập nhật hồ sơ Bot."
+      "botIdentityHint": "Tên và ảnh đại diện của bot do từng nền tảng quản lý. Thay đổi hồ sơ Hope chỉ có hiệu lực trong Hope."
     },
     "welcomeTitle": "Tôi là {{name}}",
     "welcomeBody": "Hãy cho tôi biết bạn muốn làm gì. Bạn có thể quay lại để tiếp tục trò chuyện hoặc xem tiến độ công việc đã giao.",
@@ -13063,6 +13125,25 @@
     "completionCriteria": "Điều kiện hoàn thành",
     "waitingFor": "Đang chờ",
     "nextCheck": "Lần kiểm tra tiếp theo",
+    "answerHere": "Trả lời tại đây",
+    "groups": {
+      "attention": "Cần bạn xử lý",
+      "scheduled": "Đã lên lịch kiểm tra",
+      "active": "Đang thực hiện",
+      "finished": "Đã kết thúc"
+    },
+    "check": {
+      "now": "Kiểm tra ngay",
+      "change": "Đổi thời gian",
+      "localTime": "Thời gian kiểm tra (giờ địa phương)",
+      "window": "Chọn thời điểm sau hiện tại và trước {{time}}. Hạn mức và thời hạn không đổi.",
+      "due": "Đã đến giờ kiểm tra. Đang chờ chạy.",
+      "expired": "Việc này đã hết hạn.",
+      "unscheduled": "Chưa lên lịch kiểm tra tự động.",
+      "requested": "Đã yêu cầu kiểm tra sớm nhất có thể.",
+      "updated": "Đã cập nhật thời gian kiểm tra.",
+      "failed": "Không thể xác nhận thay đổi. Hãy làm mới mục này và thử lại."
+    },
     "openResult": "Mở kết quả",
     "executionHistory": "Lịch sử thực thi",
     "emptyItems": "Giao việc cho Hope để được theo dõi đến khi hoàn tất.",

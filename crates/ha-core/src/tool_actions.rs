@@ -86,6 +86,9 @@ pub struct ToolActionEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
     pub ok: bool,
+    /// A separate result observation, when the tool supports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub duration_ms: u64,
@@ -106,6 +109,16 @@ pub struct ToolActionRecord {
     /// ≤240px-wide JPEG (quality 60), backfilled by the frame capture task.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumb_jpeg_base64: Option<String>,
+}
+
+impl ToolActionRecord {
+    /// Only the owning desktop session can replay a background window.
+    pub fn omit_background_preview(&mut self) {
+        if self.event.source == ToolActionSource::MacControl && self.event.action == "background" {
+            self.thumb_jpeg_base64 = None;
+            self.event.has_frame = false;
+        }
+    }
 }
 
 pub fn new_action_id() -> String {
@@ -238,7 +251,7 @@ pub fn attach_thumbnail(session_id: Option<&str>, action_id: &str, thumb_jpeg_ba
 
 /// Snapshot recent actions, oldest first. `session_id = Some` reads that
 /// session's ring merged with the global bucket; `None` merges every ring
-/// (mac control panel is not session-scoped).
+/// but never exposes a background window thumbnail.
 pub fn recent(
     source: Option<ToolActionSource>,
     session_id: Option<&str>,
@@ -265,6 +278,12 @@ pub fn recent(
     }
     if let Some(source) = source {
         out.retain(|r| r.event.source == source);
+    }
+    for record in &mut out {
+        if session_id.is_none_or(str::is_empty) || record.event.session_id.as_deref() != session_id
+        {
+            record.omit_background_preview();
+        }
     }
     out.sort_by_key(|r| (r.event.started_at, r.event.action_id.clone()));
     if out.len() > limit {
@@ -326,6 +345,7 @@ mod tests {
             url: None,
             app: None,
             ok: true,
+            verified: None,
             error: None,
             duration_ms: 5,
             started_at: at,
@@ -406,6 +426,28 @@ mod tests {
         assert_eq!(recent(None, Some("purge-me"), 10).len(), 1);
         purge_for_session("purge-me");
         assert!(recent(None, Some("purge-me"), 10).is_empty());
+        reset_store();
+    }
+
+    #[test]
+    fn background_window_thumbnails_are_local_and_session_scoped() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_store();
+        let mut event = make_event(ToolActionSource::MacControl, Some("owner"), 2);
+        event.action = "background".into();
+        event.has_frame = true;
+        let id = event.action_id.clone();
+        record_action(event);
+        attach_thumbnail(Some("owner"), &id, "window".into());
+        for session in [None, Some(""), Some("other")] {
+            assert!(recent(None, session, 10)
+                .iter()
+                .all(|r| r.thumb_jpeg_base64.is_none() && !r.event.has_frame));
+        }
+        let mut record = recent(None, Some("owner"), 10).pop().unwrap();
+        assert_eq!(record.thumb_jpeg_base64.as_deref(), Some("window"));
+        record.omit_background_preview();
+        assert!(record.thumb_jpeg_base64.is_none() && !record.event.has_frame);
         reset_store();
     }
 

@@ -289,7 +289,8 @@ export default function DreamingPanel() {
   // Persist visual edits, skipping the echo from initial hydration.
   useEffect(() => {
     if (loading || !cfg) return
-    if (cronExpression === lastSyncedExpr.current) return
+    // The shared weekly picker is incomplete until at least one day is selected.
+    if (!cronExpression || cronExpression === lastSyncedExpr.current) return
     lastSyncedExpr.current = cronExpression
     save({ ...cfg, cronTrigger: { ...cfg.cronTrigger, cronExpr: cronExpression } })
     // eslint-disable-next-line react-hooks/exhaustive-deps

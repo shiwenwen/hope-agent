@@ -20,7 +20,9 @@ use ha_core::tools::{
 };
 use ha_core::ttl_cache::TtlCache;
 
-use super::ask_user::{interactive_route_key, InteractiveAttachIdentity, InteractiveRouteKey};
+use super::ask_user::{
+    interactive_route_key, CallbackFeedback, InteractiveAttachIdentity, InteractiveRouteKey,
+};
 
 /// Callback data prefix for approval buttons across all channels.
 const APPROVAL_PREFIX: &str = "approval:";
@@ -44,18 +46,25 @@ fn get_text_pending() -> &'static Mutex<HashMap<InteractiveRouteKey, Vec<Pending
     TEXT_PENDING.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+#[derive(Clone)]
+struct PendingApprovalPrompt {
+    identity: InteractiveAttachIdentity,
+    // Feishu's action event omits the card body. Retain only the already
+    // displayed excerpt until the existing pending entry is removed.
+    feishu_preview: String,
+}
+
 /// Exact attach identity for every IM approval prompt, including channels
 /// that use buttons and therefore have no `TEXT_PENDING` entry.
-static APPROVAL_ATTACH_IDENTITIES: OnceLock<StdMutex<HashMap<String, InteractiveAttachIdentity>>> =
+static APPROVAL_ATTACH_IDENTITIES: OnceLock<StdMutex<HashMap<String, PendingApprovalPrompt>>> =
     OnceLock::new();
 
-fn get_approval_attach_identities() -> &'static StdMutex<HashMap<String, InteractiveAttachIdentity>>
-{
+fn get_approval_attach_identities() -> &'static StdMutex<HashMap<String, PendingApprovalPrompt>> {
     APPROVAL_ATTACH_IDENTITIES.get_or_init(|| StdMutex::new(HashMap::new()))
 }
 
 fn with_approval_attach_identities<R>(
-    f: impl FnOnce(&mut HashMap<String, InteractiveAttachIdentity>) -> R,
+    f: impl FnOnce(&mut HashMap<String, PendingApprovalPrompt>) -> R,
 ) -> R {
     let mut identities = get_approval_attach_identities()
         .lock()
@@ -63,13 +72,23 @@ fn with_approval_attach_identities<R>(
     f(&mut identities)
 }
 
-fn register_approval_attach_identity(request_id: &str, identity: InteractiveAttachIdentity) {
+fn register_approval_attach_identity(
+    request_id: &str,
+    identity: InteractiveAttachIdentity,
+    feishu_preview: String,
+) {
     with_approval_attach_identities(|identities| {
-        identities.insert(request_id.to_string(), identity);
+        identities.insert(
+            request_id.to_string(),
+            PendingApprovalPrompt {
+                identity,
+                feishu_preview,
+            },
+        );
     });
 }
 
-fn approval_attach_identity(request_id: &str) -> Option<InteractiveAttachIdentity> {
+fn approval_prompt(request_id: &str) -> Option<PendingApprovalPrompt> {
     with_approval_attach_identities(|identities| identities.get(request_id).cloned())
 }
 
@@ -126,7 +145,7 @@ pub async fn drop_pending_for_session(session_id: &str) {
     let request_ids = with_approval_attach_identities(|identities| {
         let request_ids = identities
             .iter()
-            .filter(|(_, identity)| identity.session_id() == session_id)
+            .filter(|(_, prompt)| prompt.identity.session_id() == session_id)
             .map(|(request_id, _)| request_id.clone())
             .collect::<HashSet<_>>();
         identities.retain(|request_id, _| !request_ids.contains(request_id));
@@ -151,8 +170,9 @@ pub async fn drop_pending_for_session_chat(session_id: &str, account_id: &str, c
     let request_ids = with_approval_attach_identities(|identities| {
         let request_ids = identities
             .iter()
-            .filter(|(_, identity)| {
-                identity.session_id() == session_id && identity.matches_chat(account_id, chat_id)
+            .filter(|(_, prompt)| {
+                prompt.identity.session_id() == session_id
+                    && prompt.identity.matches_chat(account_id, chat_id)
             })
             .map(|(request_id, _)| request_id.clone())
             .collect::<HashSet<_>>();
@@ -194,8 +214,8 @@ pub(crate) async fn take_stale_pending_for_session(
         let mut skipped = 0;
         for request_id in core_request_ids {
             match identities.get(request_id) {
-                Some(identity) if identity.session_id() == session_id => {
-                    candidates.push((request_id.clone(), identity.clone()));
+                Some(prompt) if prompt.identity.session_id() == session_id => {
+                    candidates.push((request_id.clone(), prompt.identity.clone()));
                 }
                 _ => skipped += 1,
             }
@@ -220,7 +240,7 @@ pub(crate) async fn take_stale_pending_for_session(
         for (request_id, expected_identity) in stale {
             let still_same_attach = identities
                 .get(&request_id)
-                .is_some_and(|identity| *identity == expected_identity);
+                .is_some_and(|prompt| prompt.identity == expected_identity);
             if still_same_attach {
                 identities.remove(&request_id);
                 request_ids.push(request_id);
@@ -248,17 +268,14 @@ pub(crate) async fn take_stale_pending_for_session(
 
 /// Build the standard 3-button row for approval prompts.
 /// The `callback_data` format is `approval:{request_id}:{action}`.
-pub(crate) fn build_approval_buttons(
-    request_id: &str,
-    reason: Option<&ApprovalReasonPayload>,
-) -> Vec<Vec<InlineButton>> {
+fn build_approval_buttons(request_id: &str, forbids_allow_always: bool) -> Vec<Vec<InlineButton>> {
     let locale = current_locale();
     let mut row = vec![InlineButton {
         text: approval_button_allow_once(locale).to_string(),
         callback_data: Some(format!("{}{}:allow_once", APPROVAL_PREFIX, request_id)),
         url: None,
     }];
-    if !reason_forbids_allow_always(reason) {
+    if !forbids_allow_always {
         row.push(InlineButton {
             text: approval_button_allow_always(locale).to_string(),
             callback_data: Some(format!("{}{}:allow_always", APPROVAL_PREFIX, request_id)),
@@ -1001,6 +1018,7 @@ fn id_tag(request_id: &str) -> &str {
 /// deadline shown to the user matches the actual timeout. `0` is
 /// rendered as "no time limit" — matches the tool-side behaviour where
 /// `0` makes the approval wait forever.
+#[cfg(test)]
 fn format_text_approval(
     command: &str,
     reason: Option<&ApprovalReasonPayload>,
@@ -1015,6 +1033,7 @@ fn format_text_approval(
         stack_depth,
         timeout_secs,
         current_locale(),
+        reason_forbids_allow_always(reason),
     )
 }
 
@@ -1025,6 +1044,7 @@ fn format_text_approval_for_locale(
     stack_depth: usize,
     timeout_secs: u64,
     locale: &str,
+    allow_always_forbidden: bool,
 ) -> String {
     let preview = ha_core::truncate_utf8(command, 500);
     let tag = id_tag(request_id);
@@ -1034,7 +1054,6 @@ fn format_text_approval_for_locale(
         String::new()
     };
     let reply_header = timeout_reply_header_for_locale(timeout_secs, locale);
-    let allow_always_forbidden = reason_forbids_allow_always(reason);
     let always_line = if allow_always_forbidden {
         ""
     } else {
@@ -1370,6 +1389,8 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
     let mut rx = bus.subscribe();
 
     tokio::spawn(async move {
+        use super::receipts::{Prompts, Resolution};
+        let mut prompts = Prompts::new();
         loop {
             let event = match rx.recv().await {
                 Ok(ev) => ev,
@@ -1390,12 +1411,26 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
             match event.name.as_str() {
                 "approval_required" => {} // fall through to dispatch below
                 "approval_timed_out" => {
-                    handle_timeout_event(
-                        event.payload.clone(),
-                        channel_db.clone(),
-                        registry.clone(),
-                    )
-                    .await;
+                    if let Ok(timeout) =
+                        serde_json::from_value::<ApprovalTimedOut>(event.payload.clone())
+                    {
+                        if let Some(session) = timeout.session_id {
+                            let body = approval_timeout_notice(
+                                ha_core::i18n::current_ui_locale(),
+                                id_tag(&timeout.request_id),
+                                timeout.timeout_secs,
+                                timeout.timeout_action,
+                            );
+                            prompts.finish(
+                                &timeout.request_id,
+                                &session,
+                                Resolution::Timeout,
+                                body,
+                                &channel_db,
+                                &registry,
+                            );
+                        }
+                    }
                     continue;
                 }
                 // G4 (SURFACE-2): an approval resolved on ANY surface (GUI / HTTP /
@@ -1407,6 +1442,45 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                         event.payload.get("requestId").and_then(|v| v.as_str())
                     {
                         drop_pending_by_request_id(request_id).await;
+                        let Some(session) = event.payload["sessionId"].as_str() else {
+                            continue;
+                        };
+                        let source = event.payload["source"].as_str();
+                        let resolution = match source {
+                            // The dedicated timeout event owns its receipt,
+                            // regardless of which event arrives first.
+                            Some("timeout_deny" | "timeout_proceed") => continue,
+                            Some("session_deleted" | "eviction") => {
+                                prompts.discard(request_id);
+                                continue;
+                            }
+                            Some("im") => Resolution::Button,
+                            _ => Resolution::Other,
+                        };
+                        // A dropped tool receiver can race timeout cleanup. A
+                        // dismissal alone has no decision to acknowledge. Keep
+                        // the receipt for the authoritative timeout event.
+                        let Some(decision) = event.payload["decision"].as_str() else {
+                            continue;
+                        };
+                        let locale = ha_core::i18n::current_ui_locale();
+                        let label = match decision {
+                            "deny" if matches!(source, Some("user_stop" | "job_cancelled")) => {
+                                super::receipts::cancelled(locale)
+                            }
+                            "allow_once" => approval_callback_allowed_once(locale),
+                            "allow_always" => approval_callback_allowed_always(locale),
+                            "deny" => approval_callback_denied(locale),
+                            _ => continue,
+                        };
+                        prompts.finish(
+                            request_id,
+                            session,
+                            resolution,
+                            format!("{label} · #{}", id_tag(request_id)),
+                            &channel_db,
+                            &registry,
+                        );
                     }
                     continue;
                 }
@@ -1477,7 +1551,9 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
             };
 
             let plugin = registry.get_plugin(&channel_id);
-            let buttons = build_approval_buttons(&request.request_id, request.reason.as_ref());
+            let forbids_allow_always =
+                request.incognito || reason_forbids_allow_always(request.reason.as_ref());
+            let buttons = build_approval_buttons(&request.request_id, forbids_allow_always);
             let supports_buttons = plugin.as_ref().is_some_and(|plugin| {
                 plugin.supports_reply_buttons(&conversation.account_id, &conversation.chat_id)
                     && match plugin.validate_reply_buttons(&buttons) {
@@ -1494,14 +1570,25 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                 }
             });
 
-            register_approval_attach_identity(&request.request_id, attach_identity.clone());
+            let feishu_preview =
+                if supports_buttons && channel_id == ha_core::channel::types::ChannelId::Feishu {
+                    ha_core::truncate_utf8(&request.command, 500).to_owned()
+                } else {
+                    String::new()
+                };
+            register_approval_attach_identity(
+                &request.request_id,
+                attach_identity.clone(),
+                feishu_preview,
+            );
 
             // Send the approval prompt to the IM channel
             let payload = if supports_buttons {
                 ReplyPayload {
-                    text: Some(format_approval_text(
-                        &request.command,
-                        request.reason.as_ref(),
+                    text: Some(format!(
+                        "{}\n\n#{}",
+                        format_approval_text(&request.command, request.reason.as_ref()),
+                        id_tag(&request.request_id),
                     )),
                     buttons,
                     thread_id: conversation.thread_id.clone(),
@@ -1522,18 +1609,20 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                     let list = pending.entry(key).or_default();
                     list.push(PendingTextApproval {
                         request_id: request.request_id.clone(),
-                        forbids_allow_always: reason_forbids_allow_always(request.reason.as_ref()),
+                        forbids_allow_always,
                     });
                     list.len()
                 };
 
                 ReplyPayload {
-                    text: Some(format_text_approval(
+                    text: Some(format_text_approval_for_locale(
                         &request.command,
                         request.reason.as_ref(),
                         &request.request_id,
                         stack_depth,
                         ha_core::tools::approval_timeout_secs(),
+                        current_locale(),
+                        forbids_allow_always,
                     )),
                     thread_id: conversation.thread_id.clone(),
                     ..ReplyPayload::text("")
@@ -1561,7 +1650,14 @@ pub fn spawn_channel_approval_listener(channel_db: Arc<ChannelDB>, registry: Arc
                 .send_reply(&account_config, &conversation.chat_id, &payload)
                 .await
             {
-                Ok(result) if result.success => {}
+                Ok(result) if result.success => {
+                    prompts.record(
+                        &request.request_id,
+                        attach_identity,
+                        result.message_id,
+                        supports_buttons,
+                    );
+                }
                 Ok(result) => {
                     drop_pending_by_request_id(&request.request_id).await;
                     app_warn!(
@@ -1610,75 +1706,6 @@ struct ApprovalTimedOut {
     /// missing → assume default `Deny`.
     #[serde(default)]
     timeout_action: ha_core::config::ApprovalTimeoutAction,
-}
-
-/// Tell the IM user the approval prompt expired. Best-effort — if the
-/// channel is offline we just log; the tool-side timeout (deny / proceed
-/// per config) has already taken effect, and the IM-side `TEXT_PENDING`
-/// entry has already been cleared by the tools side calling
-/// [`drop_pending_by_request_id`].
-async fn handle_timeout_event(
-    payload: serde_json::Value,
-    channel_db: Arc<ChannelDB>,
-    registry: Arc<ChannelRegistry>,
-) {
-    let event: ApprovalTimedOut = match serde_json::from_value(payload) {
-        Ok(e) => e,
-        Err(err) => {
-            app_warn!(
-                "channel",
-                "approval",
-                "Failed to parse approval_timed_out payload: {}",
-                err
-            );
-            return;
-        }
-    };
-    let Some(session_id) = event.session_id else {
-        return;
-    };
-
-    let conversation = match channel_db.get_conversation_by_session(&session_id) {
-        Ok(Some(c)) => c,
-        Ok(None) => return, // not an IM session — desktop handles its own UI
-        Err(e) => {
-            app_warn!(
-                "channel",
-                "approval",
-                "Timeout lookup failed for session {}: {}",
-                session_id,
-                e
-            );
-            return;
-        }
-    };
-
-    let store = ha_core::config::cached_config();
-    let locale = ha_core::i18n::effective_ui_locale(&store);
-    let account_config = match store.channels.find_account(&conversation.account_id) {
-        Some(c) => c.clone(),
-        None => return,
-    };
-
-    let tag = id_tag(&event.request_id);
-    let timeout_secs = event.timeout_secs;
-    let body = approval_timeout_notice(locale, tag, timeout_secs, event.timeout_action);
-    let payload = ReplyPayload {
-        text: Some(body),
-        thread_id: conversation.thread_id.clone(),
-        ..ReplyPayload::text("")
-    };
-    if let Err(e) = registry
-        .send_reply(&account_config, &conversation.chat_id, &payload)
-        .await
-    {
-        app_warn!(
-            "channel",
-            "approval",
-            "Failed to send approval-timeout notice: {}",
-            e
-        );
-    }
 }
 
 fn approval_timeout_notice(
@@ -1827,7 +1854,7 @@ pub async fn try_handle_approval_reply(msg: &ha_core::channel::types::MsgContext
     };
     let request_id = entry.request_id;
 
-    let Some(attach_identity) = approval_attach_identity(&request_id) else {
+    let Some(attach_identity) = approval_prompt(&request_id).map(|prompt| prompt.identity) else {
         app_warn!(
             "channel",
             "approval",
@@ -1882,12 +1909,7 @@ pub async fn try_handle_approval_reply(msg: &ha_core::channel::types::MsgContext
         }
     }
 
-    let reply_source = super::ask_user::InteractiveCallbackSource::new(
-        msg.channel_id.clone(),
-        msg.account_id.clone(),
-        msg.chat_id.clone(),
-        msg.thread_id.as_deref(),
-    );
+    let reply_source = super::ask_user::InteractiveCallbackSource::from_message(msg);
     if let Err(error) =
         attach_identity.validate_source_live(Some(&reply_source), "approval_text_consume")
     {
@@ -2271,6 +2293,19 @@ pub async fn handle_approval_callback_with_source(
     callback_source: Option<super::ask_user::InteractiveCallbackSource>,
     source: &'static str,
 ) -> anyhow::Result<String> {
+    Ok(
+        handle_approval_feedback(callback_data, callback_source, source)
+            .await?
+            .label()
+            .to_owned(),
+    )
+}
+
+pub(crate) async fn handle_approval_feedback(
+    callback_data: &str,
+    callback_source: Option<super::ask_user::InteractiveCallbackSource>,
+    source: &'static str,
+) -> anyhow::Result<CallbackFeedback> {
     let rest = callback_data
         .strip_prefix(APPROVAL_PREFIX)
         .ok_or_else(|| anyhow::anyhow!("Not an approval callback"))?;
@@ -2296,7 +2331,10 @@ pub async fn handle_approval_callback_with_source(
     // Approval callbacks fail closed unless both the core request and the live
     // conversation still point at the exact attach row that received the
     // prompt. A missing callback source cannot satisfy that boundary.
-    let attach_identity = approval_attach_identity(request_id).ok_or_else(|| {
+    let PendingApprovalPrompt {
+        identity: attach_identity,
+        feishu_preview,
+    } = approval_prompt(request_id).ok_or_else(|| {
         anyhow::anyhow!("Pending approval {} has no IM attach identity", request_id)
     })?;
     let session_id = ha_core::tools::pending_approval_session_id(request_id)
@@ -2310,11 +2348,20 @@ pub async fn handle_approval_callback_with_source(
             attach_identity.session_id()
         ));
     }
+    if action == "allow_always" {
+        anyhow::ensure!(
+            ha_core::tools::pending_approval_allows_always(request_id).await,
+            "Persistent approval is unavailable"
+        );
+    }
     attach_identity.validate_source_live(callback_source.as_ref(), source)?;
 
     submit_approval_response(request_id, response, ApprovalResolutionSource::Im).await?;
     remove_approval_attach_identity(request_id);
-    Ok(label.to_string())
+    Ok(CallbackFeedback::Resolved {
+        label,
+        detail: feishu_preview,
+    })
 }
 
 /// Check if a callback data string is an approval callback.
@@ -2492,6 +2539,17 @@ mod tests {
         let smart_idx = txt.find("Smart Judge").expect("has smart line");
         let reply_idx = txt.find("Reply within").expect("has reply block");
         assert!(smart_idx < reply_idx);
+    }
+
+    #[test]
+    fn per_request_approval_excludes_persistent_grants_from_both_prompts() {
+        let buttons = build_approval_buttons("id", true);
+        assert_eq!(buttons[0].len(), 2);
+        assert_eq!(buttons[0][0].callback_id(), "approval:id:allow_once");
+        assert_eq!(buttons[0][1].callback_id(), "approval:id:deny");
+        let text = format_text_approval_for_locale("exec ls", None, "id", 1, 60, "en", true);
+        assert!(!text.contains("2 / always"));
+        assert_eq!(build_approval_buttons("id", false)[0].len(), 3);
     }
 
     #[test]
@@ -2815,6 +2873,7 @@ mod tests {
         let conversation =
             |id, session_id: &str, thread_id: &str| ha_core::channel::db::ChannelConversation {
                 id,
+                binding_generation: 0,
                 channel_id: "telegram".to_string(),
                 account_id: "acct-shared".to_string(),
                 chat_id: "chat-shared".to_string(),
@@ -2836,6 +2895,7 @@ mod tests {
                 &conversation(101, "session-deleted", "101"),
             )
             .unwrap(),
+            String::new(),
         );
         register_approval_attach_identity(
             sibling_request_id,
@@ -2844,6 +2904,7 @@ mod tests {
                 &conversation(202, "session-sibling", "202"),
             )
             .unwrap(),
+            String::new(),
         );
         {
             let mut pending = get_text_pending().lock().await;
@@ -2874,8 +2935,8 @@ mod tests {
             pending.get(&sibling).is_some(),
             "another session in the same chat must be untouched",
         );
-        assert!(approval_attach_identity(deleted_request_id).is_none());
-        assert!(approval_attach_identity(sibling_request_id).is_some());
+        assert!(approval_prompt(deleted_request_id).is_none());
+        assert!(approval_prompt(sibling_request_id).is_some());
         pending.remove(&sibling);
         drop(pending);
         remove_approval_attach_identity(sibling_request_id);

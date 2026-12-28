@@ -1091,6 +1091,7 @@ mod tests {
                 "dock",
                 "spaces",
                 "windows",
+                "background",
                 "act",
                 "menu",
                 "clipboard",
@@ -1146,6 +1147,83 @@ mod tests {
             .filter_map(|v| v.as_str())
             .collect::<Vec<_>>();
         assert_eq!(window_scopes, vec!["frontmost", "all"]);
+        let background = def
+            .to_compact_call_variant("background", crate::tools::ToolProvider::OpenAI)
+            .expect("background controls can be deferred");
+        for key in [
+            "op",
+            "bundleId",
+            "windowTitle",
+            "fieldId",
+            "value",
+            "controlId",
+            "controlLabel",
+            "path",
+            "direction",
+            "amount",
+            "text",
+            "key",
+            "keys",
+            "insertAt",
+            "expectLabel",
+            "rewritePlainText",
+            "visualMethod",
+        ] {
+            assert!(background["parameters"]["properties"].get(key).is_some());
+        }
+        for key in ["x", "y", "target", "typingProfile"] {
+            assert!(background["parameters"]["properties"].get(key).is_none());
+        }
+        assert!(background["parameters"]["properties"]
+            .get("foreground")
+            .is_none());
+        for (action, keys) in [
+            (
+                "act",
+                &["direction", "amount", "fieldId", "controlLabel"][..],
+            ),
+            ("menu", &["path"][..]),
+        ] {
+            let variant = def
+                .to_compact_call_variant(action, crate::tools::ToolProvider::OpenAI)
+                .unwrap();
+            for key in ["bundleId", "windowTitle", "controlId", "foreground"]
+                .iter()
+                .chain(keys)
+            {
+                assert!(
+                    variant["parameters"]["properties"].get(*key).is_some(),
+                    "{action}.{key}"
+                );
+            }
+        }
+        let spaces = def
+            .to_compact_call_variant("spaces", crate::tools::ToolProvider::OpenAI)
+            .unwrap();
+        assert_eq!(
+            spaces["parameters"]["properties"]["direction"]["enum"],
+            serde_json::json!(["left", "right"])
+        );
+        assert_eq!(
+            background["parameters"]["properties"]["op"]["enum"],
+            serde_json::json!([
+                "inspect",
+                "set_value",
+                "click",
+                "scroll",
+                "menu_list",
+                "menu",
+                "type",
+                "press",
+                "hotkey",
+                "visual_find",
+                "visual_click"
+            ])
+        );
+        assert_eq!(
+            background["parameters"]["required"],
+            serde_json::json!(["op", "bundleId", "windowTitle"])
+        );
         assert!(def
             .parameters
             .pointer("/properties/includeSnapshot")

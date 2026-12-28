@@ -14,6 +14,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -36,6 +37,8 @@ import { WeComConnectionFields, WeComGroupFields } from "./WeComFields"
 import {
   getWeChatConnectionFromAccount,
   readWeComGroups,
+  readTaskManagerIds,
+  taskManagerSettings,
   withWeComGroups,
   parseChannelSaveError,
   readTelegramApiRoot,
@@ -90,6 +93,9 @@ export default function EditAccountDialog({
   const [dmPolicy, setDmPolicy] = useState("open")
   const [userAllowlist, setUserAllowlist] = useState<string[]>([])
   const [allowlistInput, setAllowlistInput] = useState("")
+  const [taskManagerIds, setTaskManagerIds] = useState<string[]>([])
+  const [managerInput, setManagerInput] = useState("")
+  const supportsTaskManagers = !!account && ["telegram", "feishu", "wechat"].includes(account.channelId)
   const [groupPolicy, setGroupPolicy] = useState("open")
   const [autoApproveTools, setAutoApproveTools] = useState(false)
   const [notifySessionEviction, setNotifySessionEviction] = useState(true)
@@ -133,6 +139,8 @@ export default function EditAccountDialog({
       setDmPolicy(account.security.dmPolicy)
       setUserAllowlist([...account.security.userAllowlist])
       setAllowlistInput("")
+      setTaskManagerIds(readTaskManagerIds(account.settings))
+      setManagerInput("")
       setGroupPolicy(account.security.groupPolicy ?? "open")
       setGroups(account.security.groups ? { ...account.security.groups } : {})
       setChannels(account.security.channels ? { ...account.security.channels } : {})
@@ -185,7 +193,7 @@ export default function EditAccountDialog({
 
   const handleSave = async () => {
     if (!account || !label.trim()) return
-    if (account.channelId === "wecom" && getTransport() !== formTransport) {
+    if ((account.channelId === "wecom" || supportsTaskManagers) && getTransport() !== formTransport) {
       setSaveError(t("channels.wecomHostChanged"))
       return
     }
@@ -202,8 +210,15 @@ export default function EditAccountDialog({
       )
       const autoTranscribeChanged = autoTranscribeVoice !== originalAutoTranscribe
 
+      const managerPatch = supportsTaskManagers
+        ? taskManagerSettings(account.settings, taskManagerIds)
+        : {}
+      const base = { ...account.settings }
+      delete base.taskManagerIds
+      delete base.expectedTaskManagerIds
       const commonSettings = {
-        ...((account.settings as Record<string, unknown> | null | undefined) ?? {}),
+        ...base,
+        ...managerPatch,
         imReplyMode: account.channelId === "wecom" ? "final" : imReplyMode,
         ...(account.channelId === "telegram" || account.channelId === "slack"
           ? { nativeReply }
@@ -270,6 +285,7 @@ export default function EditAccountDialog({
             discordFileRequests !== originalDiscordFileRequests)) ||
         showThinking !== originalShowThinking ||
         kbAccessOptIn !== originalKbAccessOptIn ||
+        Object.keys(managerPatch).length > 0 ||
         JSON.stringify({
           dmPolicy,
           userAllowlist,
@@ -333,7 +349,7 @@ export default function EditAccountDialog({
           params.settings = settingsBase
         }
         await getTransport().call("channel_update_account", params)
-        if (account.channelId === "wecom" && getTransport() !== formTransport) {
+        if ((account.channelId === "wecom" || supportsTaskManagers) && getTransport() !== formTransport) {
           setSaveError(t("channels.wecomHostChanged"))
           return
         }
@@ -365,6 +381,7 @@ export default function EditAccountDialog({
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("channels.editAccount")}</DialogTitle>
+          <DialogDescription className="sr-only">{account.label}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -571,6 +588,17 @@ export default function EditAccountDialog({
               onCheckedChange={setAutoTranscribeVoice}
             />
           </div>
+
+          {supportsTaskManagers && (
+            <AllowlistTagInput
+              label={t("channels.taskManagers")}
+              hint={t("channels.taskManagersHint")}
+              tags={taskManagerIds}
+              onTagsChange={setTaskManagerIds}
+              inputValue={managerInput}
+              onInputChange={setManagerInput}
+            />
+          )}
 
           {/* Knowledge-base access opt-in (WS8). Off by default — IM channels
               get zero KB access unless explicitly enabled here. Group chats

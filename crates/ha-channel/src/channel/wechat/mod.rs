@@ -31,6 +31,15 @@ use tokio_util::sync::CancellationToken;
 use ha_core::channel::traits::ChannelPlugin;
 use ha_core::channel::types::*;
 
+pub(crate) const QUOTED_TEXT_KEY: &str = "wechat_quoted_text";
+
+pub(crate) fn inbound_quote(message: &MsgContext) -> Option<&str> {
+    if message.channel_id != ChannelId::WeChat {
+        return None;
+    }
+    bounded_quoted_text(message.raw.get(QUOTED_TEXT_KEY)?.as_str()?)
+}
+
 use self::api::WeChatApi;
 
 struct RunningAccount {
@@ -380,6 +389,7 @@ impl ChannelPlugin for WeChatPlugin {
         inbound_tx: tokio::sync::mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let token = Self::extract_token(&account.credentials)?;
         let base_url = Self::extract_base_url(&account.settings, &account.credentials);
         let api = Arc::new(WeChatApi::new(Some(token), base_url.clone()));

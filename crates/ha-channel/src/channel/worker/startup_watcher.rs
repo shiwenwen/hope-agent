@@ -428,6 +428,7 @@ mod pick_targets_tests {
     fn conv(account_id: &str, chat_id: &str) -> ChannelConversation {
         ChannelConversation {
             id: 0,
+            binding_generation: 0,
             channel_id: "telegram".to_string(),
             account_id: account_id.to_string(),
             chat_id: chat_id.to_string(),

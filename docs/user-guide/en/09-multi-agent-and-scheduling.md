@@ -116,6 +116,8 @@ For an existing-chat task, the system reads the chat's **live** Agent, model, pr
 | Fixed interval (Every) | Fires every N minutes / hours / days (minimum 1 minute) |
 | cron expression (Cron) | Standard cron, with a visual builder in the GUI; includes an **IANA time-zone picker** that defaults to your browser's time zone, interprets the schedule against that zone's wall clock, and is daylight-saving aware |
 
+Select at least one day for a weekly schedule. In a custom expression, use `MON-FRI` for Monday through Friday. Numeric weekdays start at `1` for Sunday, with `2` for Monday and `7` for Saturday. Schedules the visual editor cannot fully represent stay in custom mode.
+
 ### Checks before saving or running now
 
 A preflight appears before you create, edit, or choose "Run now." It leads with the conversation this task will run in — a new chat, or the specific existing chat and its current title — then shows the next three run times and the actual Agent, primary model, project, workspace mode / base ref, number of dirty workspace files, permissions, and sandbox. Delivery targets are listed one by one with their individual problems, and the footer shows whether this process is the scheduler's primary, how many tasks are running against the scheduler-wide concurrency cap, and whether this task itself is running right now.

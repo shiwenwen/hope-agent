@@ -10,12 +10,21 @@ test("personal assistant owner commands use their dedicated HTTP routes", async 
   const transport = new HttpTransport("http://localhost:8420", "synthetic-owner")
   const cases = [
     ["ensure_personal_assistant_home", {}, "POST", "/home"],
+    ["get_personal_assistant_unread", {}, "GET", "/unread"],
     ["get_personal_assistant_profile", {}, "GET", "/profile"],
     [
       "update_personal_assistant_profile",
       { profile: { name: "Hope", avatar: "preset:bot" } },
       "PUT",
       "/profile",
+    ],
+    ["get_personal_assistant_report_style", {}, "GET", "/report-style"],
+    ["update_personal_assistant_report_style", { reportStyle: "default" }, "PUT", "/report-style"],
+    [
+      "reschedule_personal_assistant_check",
+      { id: "item-1", change: { itemRevision: 1, checkVersion: "v1", when: { kind: "now" } } },
+      "POST",
+      "/items/item-1/reschedule",
     ],
     ["list_personal_assistant_requests", {}, "GET", "/requests"],
     [
@@ -46,11 +55,13 @@ test("personal assistant owner commands use their dedicated HTTP routes", async 
         method,
         headers: expect.objectContaining({ Authorization: "Bearer synthetic-owner" }),
         body:
-          method === "PUT"
-            ? JSON.stringify(args)
-            : method === "POST"
-              ? expect.any(String)
-              : undefined,
+          command === "reschedule_personal_assistant_check"
+            ? JSON.stringify({ change: args.change })
+            : method === "PUT"
+              ? JSON.stringify(args)
+              : method === "POST"
+                ? expect.any(String)
+                : undefined,
       }),
     )
   }
@@ -71,6 +82,42 @@ test("personal assistant IM commands preserve owner routes and private JSON bodi
   const cases = [
     ["status", {}, "GET", "/status"],
     ["configure", { token: "synthetic-private-bot-token" }, "POST", "/connection"],
+    [
+      "configure",
+      { platform: "feishu", appId: "cli_synthetic", token: "synthetic-app-secret" },
+      "POST",
+      "/connection",
+    ],
+    [
+      "configure",
+      { platform: "qqbot", appId: "100", token: "synthetic-client-secret" },
+      "POST",
+      "/connection",
+    ],
+    [
+      "configure",
+      { platform: "lark", appId: "cli_lark", token: "synthetic" },
+      "POST",
+      "/connection",
+    ],
+    [
+      "configure",
+      {
+        platform: "slack",
+        credentials: { kind: "slack", botToken: "xoxb-synthetic", appToken: "xapp-1-A1-synthetic" },
+      },
+      "POST",
+      "/connection",
+    ],
+    [
+      "configure",
+      { platform: "imessage", credentials: { kind: "imessage" } },
+      "POST",
+      "/connection",
+    ],
+    ["wechat_login", {}, "POST", "/wechat/login"],
+    ["wechat_login", { loginId: "synthetic-login" }, "POST", "/wechat/login"],
+    ["configure", { platform: "wechat", loginId: "synthetic-login" }, "POST", "/connection"],
     ["begin_pairing", {}, "POST", "/pairing/code"],
     ["confirm_pairing", { generation: 3, userId: 101, chatId: 101 }, "POST", "/pairing/confirm"],
     ["set_grant", { input }, "POST", "/grants"],
@@ -90,7 +137,7 @@ test("personal assistant IM commands preserve owner routes and private JSON bodi
       }),
     )
   }
-  expect(fetchMock).toHaveBeenCalledTimes(9)
+  expect(fetchMock).toHaveBeenCalledTimes(cases.length)
   expect(fetchMock.mock.calls.every(([url]) => !url.includes("synthetic-"))).toBe(true)
 })
 

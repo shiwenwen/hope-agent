@@ -281,6 +281,7 @@ impl ChannelPlugin for DiscordPlugin {
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("Missing 'id' in Discord user response"))?
             .to_string();
+        crate::personal_assistant_im::claim_verified_direct_bot(account, Some(&bot_id)).await?;
         let bot_username = me["username"].as_str().unwrap_or("unknown").to_string();
 
         // Get application ID from the bot user object

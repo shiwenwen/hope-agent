@@ -18,8 +18,9 @@ use ha_core::channel::db::{ChannelConversation, ChannelDB};
 use ha_core::channel::registry::ChannelRegistry;
 use ha_core::channel::types::{ChannelId, ChatType, InlineButton, ReplyPayload};
 
-use super::dispatcher::send_text_chunks;
+use super::dispatcher::send_text_chunks_tracked;
 use super::pipeline::DeliveryTarget;
+use super::receipts::{Prompts, Resolution};
 
 /// Callback data prefix for ask_user buttons across all channels.
 pub(crate) const ASK_USER_PREFIX: &str = "ask_user:";
@@ -35,6 +36,7 @@ pub struct InteractiveCallbackSource {
     pub account_id: String,
     pub chat_id: String,
     pub thread_id: Option<String>,
+    sender_id: Option<String>,
 }
 
 impl InteractiveCallbackSource {
@@ -48,11 +50,85 @@ impl InteractiveCallbackSource {
             channel_id,
             account_id: account_id.into(),
             chat_id: chat_id.into(),
+            sender_id: None,
             thread_id: thread_id
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string),
         }
+    }
+
+    pub(crate) fn with_sender(mut self, sender_id: impl Into<String>) -> Self {
+        self.sender_id = Some(sender_id.into());
+        self
+    }
+
+    pub(super) fn from_message(msg: &ha_core::channel::types::MsgContext) -> Self {
+        Self::new(
+            msg.channel_id.clone(),
+            &msg.account_id,
+            &msg.chat_id,
+            msg.thread_id.as_deref(),
+        )
+        .with_sender(&msg.sender_id)
+    }
+
+    /// Use the verified attach's chat type, but the current actor. The sender
+    /// recorded on the conversation can be a different group participant.
+    fn validate_sender(&self, chat_type: &str) -> anyhow::Result<()> {
+        if !matches!(self.channel_id, ChannelId::Feishu | ChannelId::Telegram) {
+            return Ok(());
+        }
+        let config = ha_core::config::cached_config();
+        let account = config
+            .channels
+            .find_account(&self.account_id)
+            .ok_or_else(|| anyhow::anyhow!("IM account is unavailable"))?;
+        let registry = ha_core::globals::get_channel_registry()
+            .ok_or_else(|| anyhow::anyhow!("Channel registry is unavailable"))?;
+        let plugin = registry
+            .get_plugin(&self.channel_id)
+            .ok_or_else(|| anyhow::anyhow!("Channel plugin is unavailable"))?;
+        let msg = self.sender_context(chat_type)?;
+        anyhow::ensure!(
+            super::dispatcher::allows_inbound(plugin.as_ref(), account, &msg),
+            "IM actor cannot interact with this conversation"
+        );
+        Ok(())
+    }
+
+    fn sender_context(
+        &self,
+        chat_type: &str,
+    ) -> anyhow::Result<ha_core::channel::types::MsgContext> {
+        let sender_id = self
+            .sender_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| anyhow::anyhow!("Missing IM actor"))?;
+        anyhow::ensure!(
+            matches!(chat_type, "dm" | "group" | "forum" | "channel"),
+            "Unknown IM chat type"
+        );
+        Ok(ha_core::channel::types::MsgContext {
+            channel_id: self.channel_id.clone(),
+            account_id: self.account_id.clone(),
+            sender_id: sender_id.to_owned(),
+            sender_name: None,
+            sender_username: None,
+            sender_tenant_id: None,
+            chat_id: self.chat_id.clone(),
+            chat_type: ChatType::from_lowercase(chat_type),
+            chat_title: None,
+            thread_id: self.thread_id.clone(),
+            message_id: String::new(),
+            text: None,
+            media: Vec::new(),
+            reply_to_message_id: None,
+            timestamp: chrono::Utc::now(),
+            was_mentioned: true,
+            raw: serde_json::Value::Null,
+        })
     }
 }
 
@@ -62,12 +138,13 @@ fn normalized_thread(thread_id: Option<&str>) -> Option<&str> {
 
 /// Identity of the exact `channel_conversations` attach that received an
 /// interactive prompt. Route fields alone are insufficient because the same
-/// chat can detach and later reattach to the same session; the row id makes
-/// that new attach a distinct authority.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// chat can detach and reattach (new id), or switch sessions in place
+/// and switch back (same id, new generation).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct InteractiveAttachIdentity {
     session_id: String,
     attach_id: i64,
+    binding_generation: i64,
     channel_id: String,
     account_id: String,
     chat_id: String,
@@ -89,6 +166,7 @@ impl InteractiveAttachIdentity {
         Ok(Self {
             session_id: session_id.to_string(),
             attach_id: conversation.id,
+            binding_generation: conversation.binding_generation,
             channel_id: conversation.channel_id.clone(),
             account_id: conversation.account_id.clone(),
             chat_id: conversation.chat_id.clone(),
@@ -106,6 +184,7 @@ impl InteractiveAttachIdentity {
 
     fn matches_conversation(&self, conversation: &ChannelConversation) -> bool {
         self.attach_id == conversation.id
+            && self.binding_generation == conversation.binding_generation
             && self.session_id == conversation.session_id
             && self.channel_id == conversation.channel_id
             && self.account_id == conversation.account_id
@@ -113,11 +192,11 @@ impl InteractiveAttachIdentity {
             && self.thread_id.as_deref() == normalized_thread(conversation.thread_id.as_deref())
     }
 
-    fn validate_source(
+    fn validate_source<'a>(
         &self,
-        callback_source: Option<&InteractiveCallbackSource>,
+        callback_source: Option<&'a InteractiveCallbackSource>,
         source: &'static str,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<&'a InteractiveCallbackSource> {
         let callback_source = callback_source.ok_or_else(|| {
             anyhow::anyhow!(
                 "Interactive callback from {source} is missing source context for session {}",
@@ -145,14 +224,14 @@ impl InteractiveAttachIdentity {
                 source_thread,
             ));
         }
-        Ok(())
+        Ok(callback_source)
     }
 
     pub(crate) fn validate_live_with_db(
         &self,
         channel_db: &ChannelDB,
         source: &'static str,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<ChannelConversation> {
         let Some(conversation) = channel_db.get_conversation_by_session(&self.session_id)? else {
             return Err(anyhow::anyhow!(
                 "No channel conversation attached to session {} while validating {}",
@@ -168,7 +247,7 @@ impl InteractiveAttachIdentity {
                 source
             ));
         }
-        Ok(())
+        Ok(conversation)
     }
 
     pub(crate) fn validate_source_live(
@@ -176,11 +255,12 @@ impl InteractiveAttachIdentity {
         callback_source: Option<&InteractiveCallbackSource>,
         source: &'static str,
     ) -> anyhow::Result<()> {
-        self.validate_source(callback_source, source)?;
+        let callback_source = self.validate_source(callback_source, source)?;
         let channel_db = ha_core::globals::get_channel_db().ok_or_else(|| {
             anyhow::anyhow!("ChannelDB not initialized for IM callback validation")
         })?;
-        self.validate_live_with_db(&channel_db, source)
+        let conversation = self.validate_live_with_db(channel_db, source)?;
+        callback_source.validate_sender(&conversation.chat_type)
     }
 }
 
@@ -215,6 +295,32 @@ impl PendingAskUser {
             attach_identity,
             progress,
         }
+    }
+
+    /// Only text already shown in the prompt may appear on a shared receipt.
+    /// Never echo machine values, free-form answers, file names or callbacks.
+    fn receipt(&self, answered: bool) -> String {
+        let mut out = String::new();
+        for q in &self.group.questions {
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
+            out.push_str(ha_core::truncate_utf8(q.text.fallback_text(), 500));
+            if answered {
+                if let Some(progress) = self.progress.get(&q.question_id) {
+                    for option in &q.options {
+                        if progress.selected.contains(&option.value) {
+                            out.push_str("\n✓ ");
+                            out.push_str(ha_core::truncate_utf8(option.label.fallback_text(), 100));
+                        }
+                    }
+                }
+            }
+            if out.len() > 2048 {
+                return format!("{}…", ha_core::truncate_utf8(&out, 2048));
+            }
+        }
+        out
     }
 
     fn into_answers(self) -> Vec<AskUserQuestionAnswer> {
@@ -507,6 +613,9 @@ fn format_prompt(group: &AskUserQuestionGroup) -> String {
 fn format_prompt_for_locale(group: &AskUserQuestionGroup, locale: &str) -> String {
     let mut out = String::new();
     out.push_str(question_from_ai_title(locale));
+    // Text-only channels may not support quoting an outgoing message.
+    // Keep the same short reference in the prompt and its terminal receipt.
+    out.push_str(&format!(" · #{}", id_tag(&group.request_id)));
     out.push('\n');
     if let Some(ctx) = &group.context {
         out.push('\n');
@@ -817,6 +926,7 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
     let mut rx = bus.subscribe();
 
     tokio::spawn(async move {
+        let mut prompts = Prompts::new();
         loop {
             let event = match rx.recv().await {
                 Ok(ev) => ev,
@@ -839,12 +949,52 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
                     .and_then(serde_json::Value::as_str)
                 {
                     drop_pending_by_request_id(request_id).await;
+                    let Some(session) = event.payload["sessionId"].as_str() else {
+                        continue;
+                    };
+                    let label = match event.payload["status"].as_str() {
+                        Some("answered") => ask_user_callback_answered(current_locale()),
+                        Some("cancelled") => super::receipts::cancelled(current_locale()),
+                        // Dismissal cleans input routing only. It may precede
+                        // the timeout event that carries the fallback policy.
+                        _ => continue,
+                    };
+                    let resolution = if event.payload["source"] == "im_button" {
+                        Resolution::Button
+                    } else {
+                        Resolution::Other
+                    };
+                    prompts.finish(
+                        request_id,
+                        session,
+                        resolution,
+                        format!("{label} · #{}", id_tag(request_id)),
+                        &channel_db,
+                        &registry,
+                    );
                 }
                 continue;
             }
             if event.name == ask_user_mod::EVENT_ASK_USER_TIMED_OUT {
-                handle_timeout_event(event.payload.clone(), channel_db.clone(), registry.clone())
-                    .await;
+                if let Ok(timeout) =
+                    serde_json::from_value::<AskUserTimedOutPayload>(event.payload.clone())
+                {
+                    let body = ask_user_timeout_notice(
+                        current_locale(),
+                        &id_tag(&timeout.request_id),
+                        timeout.timeout_secs,
+                        timeout.used_default_values,
+                        "",
+                    );
+                    prompts.finish(
+                        &timeout.request_id,
+                        &timeout.session_id,
+                        Resolution::Timeout,
+                        body,
+                        &channel_db,
+                        &registry,
+                    );
+                }
                 continue;
             }
             if event.name != ask_user_mod::EVENT_ASK_USER_REQUEST {
@@ -1038,15 +1188,20 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
             // provider send: handover can still occur after this check and
             // before the provider accepts the request. Eviction cleanup and
             // the response-side identity guard close that residual window.
-            let report = send_text_chunks(
+            let mut message_id = None;
+            let report = send_text_chunks_tracked(
                 &plugin,
                 &target,
                 payload.text.as_deref().unwrap_or_default(),
                 None,
                 &payload.buttons,
+                None,
+                &mut message_id,
             )
             .await;
-            if !report.is_success() {
+            if report.is_success() {
+                prompts.record(&group.request_id, attach_identity, message_id, use_buttons);
+            } else {
                 // A partially/fully failed prompt must not consume the user's
                 // next ordinary chat message through an invisible stale route.
                 drop_pending_by_request_id(&group.request_id).await;
@@ -1059,77 +1214,6 @@ pub fn spawn_channel_ask_user_listener(channel_db: Arc<ChannelDB>, registry: Arc
             }
         }
     });
-}
-
-async fn handle_timeout_event(
-    payload: serde_json::Value,
-    channel_db: Arc<ChannelDB>,
-    registry: Arc<ChannelRegistry>,
-) {
-    let event: AskUserTimedOutPayload = match serde_json::from_value(payload) {
-        Ok(e) => e,
-        Err(err) => {
-            app_warn!(
-                "channel",
-                "ask_user",
-                "Failed to parse ask_user_timed_out payload: {}",
-                err
-            );
-            return;
-        }
-    };
-
-    let conversation = match channel_db.get_conversation_by_session(&event.session_id) {
-        Ok(Some(c)) => c,
-        Ok(None) => return,
-        Err(e) => {
-            app_warn!(
-                "channel",
-                "ask_user",
-                "Timeout lookup failed for session {}: {}",
-                event.session_id,
-                e
-            );
-            return;
-        }
-    };
-
-    let store = ha_core::config::cached_config();
-    let locale = ha_core::i18n::effective_ui_locale(&store);
-    let account_config = match store.channels.find_account(&conversation.account_id) {
-        Some(c) => c.clone(),
-        None => return,
-    };
-
-    let tag = id_tag(&event.request_id);
-    let question = event
-        .question_preview
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| format!("\n\n{}", ha_core::truncate_utf8(s.trim(), 500)));
-    let body = ask_user_timeout_notice(
-        locale,
-        &tag,
-        event.timeout_secs,
-        event.used_default_values,
-        question.as_deref().unwrap_or_default(),
-    );
-    let payload = ReplyPayload {
-        text: Some(body),
-        thread_id: conversation.thread_id.clone(),
-        ..ReplyPayload::text("")
-    };
-    if let Err(e) = registry
-        .send_reply(&account_config, &conversation.chat_id, &payload)
-        .await
-    {
-        app_warn!(
-            "channel",
-            "ask_user",
-            "Failed to send ask_user-timeout notice: {}",
-            e
-        );
-    }
 }
 
 fn ask_user_timeout_notice(
@@ -1183,27 +1267,12 @@ fn ask_user_timeout_notice(
 }
 
 fn id_tag(request_id: &str) -> String {
-    request_id.chars().take(8).collect()
-}
-
-fn ask_user_callback_cancelled(locale: &str) -> &'static str {
-    tr(
-        locale,
-        [
-            "❌ 已取消",
-            "❌ 已取消",
-            "❌ Cancelled",
-            "❌ キャンセルしました",
-            "❌ 취소됨",
-            "❌ Cancelado",
-            "❌ Cancelado",
-            "❌ Отменено",
-            "❌ تم الإلغاء",
-            "❌ İptal edildi",
-            "❌ Đã hủy",
-            "❌ Dibatalkan",
-        ],
-    )
+    request_id
+        .strip_prefix("auq_")
+        .unwrap_or(request_id)
+        .chars()
+        .take(8)
+        .collect()
 }
 
 fn ask_user_callback_selected(locale: &str) -> &'static str {
@@ -1222,6 +1291,26 @@ fn ask_user_callback_selected(locale: &str) -> &'static str {
             "✓ Seçildi",
             "✓ Đã chọn",
             "✓ Dipilih",
+        ],
+    )
+}
+
+fn ask_user_callback_deselected(locale: &str) -> &'static str {
+    tr(
+        locale,
+        [
+            "已取消选择",
+            "已取消選取",
+            "Deselected",
+            "選択を解除しました",
+            "선택 해제됨",
+            "Selección anulada",
+            "Seleção desfeita",
+            "Выбор снят",
+            "أُلغي التحديد",
+            "Seçim kaldırıldı",
+            "Đã bỏ chọn",
+            "Pilihan dibatalkan",
         ],
     )
 }
@@ -1496,12 +1585,7 @@ pub async fn try_handle_ask_user_file_reply(
         return true;
     }
 
-    let reply_source = InteractiveCallbackSource::new(
-        msg.channel_id.clone(),
-        msg.account_id.clone(),
-        msg.chat_id.clone(),
-        msg.thread_id.as_deref(),
-    );
+    let reply_source = InteractiveCallbackSource::from_message(msg);
     if let Err(error) =
         attach_identity.validate_source_live(Some(&reply_source), "file_reply_preflight")
     {
@@ -1692,12 +1776,7 @@ pub async fn try_handle_ask_user_reply(msg: &ha_core::channel::types::MsgContext
     // The session may have been handed over after this prompt was rendered.
     // Revalidate the live session→chat binding exactly like button callbacks;
     // consume mismatched control text so it cannot leak into a different turn.
-    let reply_source = InteractiveCallbackSource::new(
-        msg.channel_id.clone(),
-        msg.account_id.clone(),
-        msg.chat_id.clone(),
-        msg.thread_id.as_deref(),
-    );
+    let reply_source = InteractiveCallbackSource::from_message(msg);
     if let Err(error) = attach_identity.validate_source_live(Some(&reply_source), "text_reply") {
         let mut state = get_pending_state().lock().await;
         if state
@@ -2201,7 +2280,7 @@ fn apply_callback_selection(
     pending: &mut PendingAskUser,
     question_lookup: &QuestionLookup,
     option_lookup: &OptionLookup,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     let question_index = resolve_question_index(pending, question_lookup)?;
     let option_index = resolve_option_index(pending, question_index, option_lookup)?;
     let question = &pending.group.questions[question_index];
@@ -2212,14 +2291,14 @@ fn apply_callback_selection(
     if multi_select {
         if progress.selected.contains(&option_value) {
             progress.selected.retain(|value| value != &option_value);
-        } else {
-            progress.selected.push(option_value);
+            return Ok(false);
         }
+        progress.selected.push(option_value);
     } else {
         progress.selected = vec![option_value];
         progress.custom_input = None;
     }
-    Ok(())
+    Ok(true)
 }
 
 fn validate_done_question(
@@ -2236,17 +2315,64 @@ fn validate_done_question(
     Ok(())
 }
 
+/// Completion is a state transition, never inferred from a translated label.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CallbackFeedback {
+    Pending(&'static str),
+    Resolved { label: &'static str, detail: String },
+}
+
+impl CallbackFeedback {
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            Self::Pending(label) | Self::Resolved { label, .. } => label,
+        }
+    }
+}
+
+pub(crate) fn callback_unavailable() -> &'static str {
+    tr(
+        current_locale(),
+        [
+            "操作未生效，请查看最新消息。",
+            "操作未生效，請查看最新訊息。",
+            "Action not applied. Check the latest message.",
+            "操作は反映されませんでした。最新のメッセージをご確認ください。",
+            "적용되지 않았습니다. 최신 메시지를 확인하세요.",
+            "No se aplicó la acción. Revisa el último mensaje.",
+            "A ação não foi aplicada. Veja a mensagem mais recente.",
+            "Действие не выполнено. Проверьте последнее сообщение.",
+            "لم يتم تنفيذ الإجراء. راجع أحدث رسالة.",
+            "İşlem uygulanmadı. Son mesajı kontrol edin.",
+            "Thao tác chưa được áp dụng. Hãy xem tin nhắn mới nhất.",
+            "Tindakan tidak diterapkan. Semak mesej terkini.",
+        ],
+    )
+}
+
+pub(crate) async fn handle_interactive_callback(
+    data: &str,
+    callback_source: Option<InteractiveCallbackSource>,
+    source: &'static str,
+) -> anyhow::Result<CallbackFeedback> {
+    if super::approval::is_approval_callback(data) {
+        super::approval::handle_approval_feedback(data, callback_source, source).await
+    } else {
+        handle_ask_user_callback_with_source(data, callback_source, source).await
+    }
+}
+
 /// Parse a compact `ask_user:{request_id}:s:{question_index}:{option_index}` /
 /// `:d:{question_index}` / `:c` callback (plus the legacy id/value format),
 /// update canonical pending state, and submit only when the whole group is
 /// complete.
 ///
-/// Returns a short human-readable label for UI feedback.
-pub async fn handle_ask_user_callback_with_source(
+/// Only the winner of the core submission may retire the buttons.
+async fn handle_ask_user_callback_with_source(
     callback_data: &str,
     callback_source: Option<InteractiveCallbackSource>,
     source: &'static str,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<CallbackFeedback> {
     let parsed = parse_ask_user_callback(callback_data)?;
     let request_id = parsed.request_id;
 
@@ -2274,97 +2400,61 @@ pub async fn handle_ask_user_callback_with_source(
     }
 
     let locale = current_locale();
-    match parsed.action {
-        AskUserCallbackAction::Cancel => {
-            let pending = {
-                let mut state = get_pending_state().lock().await;
-                validate_pending_attach_for_source(
-                    &state,
-                    &request_id,
-                    &attach_identity,
-                    callback_source.as_ref(),
-                    source,
-                )?;
-                state.remove(&request_id)
-            };
-            if pending.is_none() {
-                return Err(anyhow::anyhow!(
-                    "No pending ask_user with id {}",
-                    request_id
-                ));
-            }
-            attach_identity.validate_source_live(callback_source.as_ref(), source)?;
-            ask_user_mod::cancel_pending_ask_user_question(&request_id).await;
-            Ok(ask_user_callback_cancelled(locale).to_string())
-        }
+    let mut state = get_pending_state().lock().await;
+    validate_pending_attach_for_source(
+        &state,
+        &request_id,
+        &attach_identity,
+        callback_source.as_ref(),
+        source,
+    )?;
+    let pending = state
+        .by_request
+        .get_mut(&request_id)
+        .ok_or_else(|| anyhow::anyhow!("Question is no longer pending"))?;
+    let cancelled = match parsed.action {
+        AskUserCallbackAction::Cancel => true,
         AskUserCallbackAction::Select { question, option } => {
-            let (should_submit, pending_for_submit) = {
-                let mut state = get_pending_state().lock().await;
-                let Some(pending) = state.by_request.get_mut(&request_id) else {
-                    return Err(anyhow::anyhow!(
-                        "No pending ask_user with id {}",
-                        request_id
-                    ));
-                };
-                if pending.attach_identity != attach_identity {
-                    return Err(anyhow::anyhow!(
-                        "ask_user attach identity changed for request {}",
-                        request_id
-                    ));
-                }
-                attach_identity.validate_source_live(callback_source.as_ref(), source)?;
-                apply_callback_selection(pending, &question, &option)?;
-                // Single-select complete → submit; multi-select waits for "done".
-                let has_multi = pending.group.questions.iter().any(|q| q.multi_select);
-                let should_submit = !has_multi && pending.is_complete();
-                if should_submit {
-                    let pending = state.remove(&request_id);
-                    (true, pending)
-                } else {
-                    (false, None)
-                }
-            };
-
-            if should_submit {
-                if let Some(pending) = pending_for_submit {
-                    attach_identity.validate_source_live(callback_source.as_ref(), source)?;
-                    let answers = pending.into_answers();
-                    ask_user_mod::submit_ask_user_question_response(&request_id, answers).await?;
-                    return Ok(ask_user_callback_answered(locale).to_string());
-                }
+            if !apply_callback_selection(pending, &question, &option)? {
+                return Ok(CallbackFeedback::Pending(ask_user_callback_deselected(
+                    locale,
+                )));
             }
-            Ok(ask_user_callback_selected(locale).to_string())
+            if pending.group.questions.iter().any(|q| q.multi_select) || !pending.is_complete() {
+                return Ok(CallbackFeedback::Pending(ask_user_callback_selected(
+                    locale,
+                )));
+            }
+            false
         }
         AskUserCallbackAction::Done { question } => {
-            let pending = {
-                let mut state = get_pending_state().lock().await;
-                let Some(pending) = state.by_request.get(&request_id) else {
-                    return Err(anyhow::anyhow!(
-                        "No pending ask_user with id {}",
-                        request_id
-                    ));
-                };
-                if pending.attach_identity != attach_identity {
-                    return Err(anyhow::anyhow!(
-                        "ask_user attach identity changed for request {}",
-                        request_id
-                    ));
-                }
-                attach_identity.validate_source_live(callback_source.as_ref(), source)?;
-                validate_done_question(pending, &question)?;
-                if !pending.is_complete() {
-                    return Ok(ask_user_callback_incomplete(locale).to_string());
-                }
-                state
-                    .remove(&request_id)
-                    .ok_or_else(|| anyhow::anyhow!("No pending ask_user with id {}", request_id))?
-            };
-            attach_identity.validate_source_live(callback_source.as_ref(), source)?;
-            let answers = pending.into_answers();
-            ask_user_mod::submit_ask_user_question_response(&request_id, answers).await?;
-            Ok(ask_user_callback_answered(locale).to_string())
+            validate_done_question(pending, &question)?;
+            if !pending.is_complete() {
+                return Ok(CallbackFeedback::Pending(ask_user_callback_incomplete(
+                    locale,
+                )));
+            }
+            false
         }
-    }
+    };
+    let pending = state
+        .remove(&request_id)
+        .ok_or_else(|| anyhow::anyhow!("Question is no longer pending"))?;
+    drop(state);
+    attach_identity.validate_source_live(callback_source.as_ref(), source)?;
+    let detail = pending.receipt(!cancelled);
+    let label = if cancelled {
+        anyhow::ensure!(
+            ask_user_mod::cancel_pending_ask_user_question_with_source(&request_id, "im_button")
+                .await,
+            "Question is no longer active"
+        );
+        super::receipts::cancelled(locale)
+    } else {
+        ask_user_mod::submit_ask_user_button_response(&request_id, pending.into_answers()).await?;
+        ask_user_callback_answered(locale)
+    };
+    Ok(CallbackFeedback::Resolved { label, detail })
 }
 
 pub fn spawn_callback_handler_with_source(
@@ -2375,7 +2465,7 @@ pub fn spawn_callback_handler_with_source(
     let data = data.to_string();
     tokio::spawn(async move {
         match handle_ask_user_callback_with_source(&data, callback_source, source).await {
-            Ok(label) => app_info!("channel", source, "ask_user: {}", label),
+            Ok(feedback) => app_info!("channel", source, "ask_user: {}", feedback.label()),
             Err(e) => app_warn!("channel", source, "ask_user callback failed: {}", e),
         }
     });
@@ -2405,10 +2495,11 @@ pub fn try_dispatch_interactive_callback(
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_callback_selection, apply_text_custom_input, build_buttons_for_locale,
-        buttons_fit_callback_limit, format_prompt_for_locale, parse_ask_user_callback,
-        parse_file_callback_id, parse_marker, text_reply_hint_for_locale, validate_done_question,
-        AskUserCallbackAction, InteractiveAttachIdentity, InteractiveCallbackSource, OptionLookup,
+        apply_callback_selection, apply_text_custom_input, ask_user_callback_answered,
+        ask_user_callback_selected, build_buttons_for_locale, buttons_fit_callback_limit,
+        format_prompt_for_locale, id_tag, parse_ask_user_callback, parse_file_callback_id,
+        parse_marker, text_reply_hint_for_locale, validate_done_question, AskUserCallbackAction,
+        CallbackFeedback, InteractiveAttachIdentity, InteractiveCallbackSource, OptionLookup,
         PendingAskUser, PendingAskUserState, QuestionLookup, ASK_USER_CALLBACK_MAX_BYTES,
     };
     use ha_core::ask_user::AskUserQuestionGroup;
@@ -2418,6 +2509,7 @@ mod tests {
     fn sample_conversation(attach_id: i64) -> ChannelConversation {
         ChannelConversation {
             id: attach_id,
+            binding_generation: 0,
             channel_id: "telegram".to_string(),
             account_id: "account".to_string(),
             chat_id: "chat".to_string(),
@@ -2581,6 +2673,42 @@ mod tests {
     }
 
     #[test]
+    fn text_receipt_reference_uses_the_unique_part_of_the_request() {
+        assert_eq!(id_tag("auq_32c040d2a5d041f1a005"), "32c040d2");
+        assert_eq!(id_tag("old-id"), "old-id");
+    }
+
+    #[test]
+    fn receipt_only_shows_question_and_selected_display_labels() {
+        let mut pending = PendingAskUser::new(sample_group(), sample_attach_identity());
+        apply_callback_selection(
+            &mut pending,
+            &QuestionLookup::Index(0),
+            &OptionLookup::Index(0),
+        )
+        .unwrap();
+        pending.progress.get_mut("q2").unwrap().custom_input = Some("private response".into());
+        assert_eq!(pending.receipt(true), "Choose any\n✓ A\n\nChoose one");
+        assert_eq!(pending.receipt(false), "Choose any\n\nChoose one");
+        assert!(!apply_callback_selection(
+            &mut pending,
+            &QuestionLookup::Index(0),
+            &OptionLookup::Index(0)
+        )
+        .unwrap());
+        assert!(!pending.is_complete());
+        assert_eq!(pending.receipt(true), "Choose any\n\nChoose one");
+        for locale in ha_core::i18n::SUPPORTED_LOCALES {
+            let completed = CallbackFeedback::Resolved {
+                label: ask_user_callback_answered(locale),
+                detail: pending.receipt(true),
+            };
+            assert_eq!(completed.label(), ask_user_callback_answered(locale));
+            assert_ne!(completed.label(), ask_user_callback_selected(locale));
+        }
+    }
+
+    #[test]
     fn button_and_text_paths_share_progress_and_terminal_removal() {
         let mut group = sample_group();
         group.questions.truncate(1);
@@ -2727,6 +2855,83 @@ mod tests {
             .validate_source(None, "test")
             .expect_err("missing callback source must fail closed");
         assert!(error.to_string().contains("missing source context"));
+    }
+
+    #[test]
+    fn interactive_senders_use_the_current_account_group_and_topic_policy() {
+        use crate::channel::worker::dispatcher::allows_inbound;
+        use crate::channel::{
+            feishu::FeishuPlugin, telegram::TelegramPlugin, wechat::WeChatPlugin,
+        };
+        use ha_core::channel::traits::ChannelPlugin;
+        use ha_core::channel::types::ChannelAccountConfig;
+
+        let cases: [(&dyn ChannelPlugin, ChannelId, &str); 3] = [
+            (&FeishuPlugin::new(), ChannelId::Feishu, "group"),
+            (&TelegramPlugin::new(), ChannelId::Telegram, "forum"),
+            (&WeChatPlugin::new(), ChannelId::WeChat, "dm"),
+        ];
+        for (plugin, channel, chat_type) in cases {
+            let topic = (channel == ChannelId::Telegram).then_some("42");
+            let source = InteractiveCallbackSource::new(channel.clone(), "account", "chat", topic);
+            let mut account: ChannelAccountConfig = serde_json::from_value(serde_json::json!({
+                "channelId":channel, "id":"account","label":"Test",
+                "security":{
+                    "dmPolicy":"allowlist","adminIds":["admin"],
+                    "userAllowlist":["member","second"],
+                    "groups":{"chat":{"allowFrom":["member"],"topics":{"42":{"allowFrom":["member"]}}}}
+                }
+            })).unwrap();
+            let actor = |name: &str| {
+                source
+                    .clone()
+                    .with_sender(name)
+                    .sender_context(chat_type)
+                    .unwrap()
+            };
+            assert!(source.sender_context(chat_type).is_err());
+            assert!(source
+                .clone()
+                .with_sender(" ")
+                .sender_context(chat_type)
+                .is_err());
+            assert!(source
+                .clone()
+                .with_sender("member")
+                .sender_context("unknown")
+                .is_err());
+            assert!(!allows_inbound(plugin, &account, &actor("outside")));
+            assert!(allows_inbound(plugin, &account, &actor("member")));
+            assert!(allows_inbound(plugin, &account, &actor("admin")));
+            if channel != ChannelId::WeChat {
+                assert!(!allows_inbound(plugin, &account, &actor("second")));
+                account
+                    .security
+                    .groups
+                    .get_mut("chat")
+                    .unwrap()
+                    .allow_from
+                    .clear();
+                assert_eq!(
+                    allows_inbound(plugin, &account, &actor("second")),
+                    topic.is_none()
+                );
+                account.security.groups.get_mut("chat").unwrap().enabled = Some(false);
+                assert!(!allows_inbound(plugin, &account, &actor("admin")));
+                account.security.groups.clear();
+            }
+            let msg = actor("member");
+            let reply = InteractiveCallbackSource::from_message(&msg)
+                .sender_context(chat_type)
+                .unwrap();
+            assert_eq!(reply.sender_id, "member");
+            assert_eq!(reply.thread_id.as_deref(), topic);
+            account.enabled = false;
+            assert!(!allows_inbound(plugin, &account, &msg));
+            account.enabled = true;
+            account.id = "new-account".into();
+            assert!(!allows_inbound(plugin, &account, &msg));
+        }
     }
 
     #[test]

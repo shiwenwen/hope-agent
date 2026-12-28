@@ -2326,9 +2326,18 @@ fn build_router_with_cors(
             post(routes::execution_mode::set_workflow_mode),
         )
         .route(
+            "/personal-assistant/unread",
+            get(routes::personal_assistant::get_personal_assistant_unread),
+        )
+        .route(
             "/personal-assistant/profile",
             get(routes::personal_assistant::get_personal_assistant_profile)
                 .put(routes::personal_assistant::update_personal_assistant_profile),
+        )
+        .route(
+            "/personal-assistant/report-style",
+            get(routes::personal_assistant::get_personal_assistant_report_style)
+                .put(routes::personal_assistant::update_personal_assistant_report_style),
         )
         .route(
             "/personal-assistant/home",
@@ -2342,6 +2351,10 @@ fn build_router_with_cors(
             "/personal-assistant/im/connection",
             post(routes::personal_assistant_im::personal_assistant_im_configure)
                 .delete(routes::personal_assistant_im::personal_assistant_im_remove_connection),
+        )
+        .route(
+            "/personal-assistant/im/wechat/login",
+            post(routes::personal_assistant_im::personal_assistant_im_wechat_login),
         )
         .route(
             "/personal-assistant/im/pairing/code",
@@ -2444,6 +2457,10 @@ fn build_router_with_cors(
         .route(
             "/personal-assistant/items/{id}/stop",
             post(routes::personal_assistant::stop_personal_assistant_item),
+        )
+        .route(
+            "/personal-assistant/items/{id}/reschedule",
+            post(routes::personal_assistant::reschedule_personal_assistant_check),
         )
         .route(
             "/personal-assistant/items/{id}/continue",
@@ -3803,6 +3820,10 @@ fn build_router_with_cors(
         .route(
             "/mac-control/capture-frame",
             post(routes::mac_control::capture_frame),
+        )
+        .route(
+            "/mac-control/preview-window",
+            post(routes::mac_control::preview_window),
         )
         .route("/mac-control/displays", get(routes::mac_control::displays))
         // Local LLM assistant

@@ -43,6 +43,11 @@ export default function CronExpressionBuilder({
   const hourOptions = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"))
   const minuteOptions = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"))
 
+  // IM accepts an arbitrary minute; keep it visible alongside the shortcuts.
+  if (/^[0-5]\d$/.test(cronMinute) && !minuteOptions.includes(cronMinute))
+    minuteOptions.push(cronMinute)
+  minuteOptions.sort()
+
   return (
     <div className="space-y-3">
       {/* Frequency pills */}
@@ -224,7 +229,10 @@ export default function CronExpressionBuilder({
       )}
 
       {/* Generated expression preview (non-custom modes) */}
-      {cronFreq !== "custom" && (
+      {cronFreq === "weekly" && !cronExpression && (
+        <p role="alert" className="text-xs text-muted-foreground">{t("cron.weekdayRequired")}</p>
+      )}
+      {cronFreq !== "custom" && !!cronExpression && (
         <div className="flex items-center gap-2 text-[10px] text-muted-foreground bg-secondary/40 rounded-md px-2.5 py-1.5">
           <Code2 className="h-3 w-3 shrink-0" />
           <span className="font-mono">{cronExpression}</span>

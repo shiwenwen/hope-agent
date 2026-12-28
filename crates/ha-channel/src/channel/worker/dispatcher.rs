@@ -190,8 +190,31 @@ async fn enqueue_channel_message(
                 recipient_user_id: Some(&msg.sender_id),
                 recipient_tenant_id: msg.sender_tenant_id.as_deref(),
             };
-            let notice = format!("⚠️ I couldn't queue this message: {error}");
-            let _ = send_text_chunks(plugin, &target, &notice, None, &[]).await;
+            app_warn!(
+                "channel",
+                "turn_queue_ack",
+                "[{}] Queue admission failed: {}",
+                channel_id,
+                ha_core::logging::redact_sensitive(&error.to_string())
+            );
+            let notice = ha_core::i18n::pick_locale(
+                ha_core::i18n::current_ui_locale(),
+                [
+                    "⚠️ 消息未能排队，请稍后重试。",
+                    "⚠️ 訊息未能排入佇列，請稍後再試。",
+                    "⚠️ Couldn't queue this message. Please try again later.",
+                    "⚠️ メッセージをキューに追加できませんでした。後でもう一度お試しください。",
+                    "⚠️ 메시지를 대기열에 추가하지 못했습니다. 잠시 후 다시 시도하세요.",
+                    "⚠️ No se pudo poner el mensaje en cola. Inténtalo más tarde.",
+                    "⚠️ Não foi possível colocar a mensagem na fila. Tente mais tarde.",
+                    "⚠️ Не удалось добавить сообщение в очередь. Попробуйте позже.",
+                    "⚠️ تعذرت إضافة الرسالة إلى قائمة الانتظار. حاول لاحقًا.",
+                    "⚠️ Mesaj sıraya alınamadı. Daha sonra tekrar deneyin.",
+                    "⚠️ Không thể đưa tin nhắn vào hàng đợi. Vui lòng thử lại sau.",
+                    "⚠️ Mesej tidak dapat dimasukkan ke dalam baris gilir. Cuba lagi nanti.",
+                ],
+            );
+            let _ = send_text_chunks(plugin, &target, notice, None, &[]).await;
             return Ok(());
         }
     };
@@ -232,6 +255,9 @@ async fn enqueue_channel_message(
         }
     }
     super::turn_queue::kick(session_id);
+    if !outcome.queued_behind_work {
+        return Ok(());
+    }
     let target = DeliveryTarget {
         account_id: &account.id,
         chat_id: &msg.chat_id,
@@ -241,13 +267,24 @@ async fn enqueue_channel_message(
         recipient_user_id: Some(&msg.sender_id),
         recipient_tenant_id: msg.sender_tenant_id.as_deref(),
     };
-    let delivery = send_text_chunks(
-        plugin,
-        &target,
-        "⏳ Message queued. I'll add it at the next safe tool boundary, or continue with it after the current reply.",
-        None,
-        &[],
+    let notice = ha_core::i18n::pick_locale(
+        ha_core::i18n::current_ui_locale(),
+        [
+            "⏳ 已排队，稍后处理。",
+            "⏳ 已排入佇列，稍後處理。",
+            "⏳ Queued. I'll get to this shortly.",
+            "⏳ キューに追加しました。順次処理します。",
+            "⏳ 대기열에 추가했습니다. 곧 처리할게요.",
+            "⏳ En cola. Lo atenderé en breve.",
+            "⏳ Na fila. Vou processar em breve.",
+            "⏳ В очереди. Скоро обработаю.",
+            "⏳ أُضيفت إلى قائمة الانتظار. سأعالجها قريبًا.",
+            "⏳ Sıraya alındı. Birazdan işleme alacağım.",
+            "⏳ Đã xếp hàng. Tôi sẽ xử lý sớm.",
+            "⏳ Dalam baris gilir. Saya akan memprosesnya sebentar lagi.",
+        ],
     );
+    let delivery = send_text_chunks(plugin, &target, notice, None, &[]);
     tokio::pin!(delivery);
     tokio::select! {
         biased;
@@ -530,6 +567,22 @@ fn log_read_receipt(ev: &ReadReceiptEvent) {
     );
 }
 
+/// A callback must meet the same live account and sender policy as a message.
+pub(super) fn allows_inbound(
+    plugin: &dyn ChannelPlugin,
+    account: &ChannelAccountConfig,
+    msg: &MsgContext,
+) -> bool {
+    account.enabled
+        && account.channel_id == msg.channel_id
+        && account.id == msg.account_id
+        && (!matches!(
+            msg.channel_id,
+            ChannelId::Feishu | ChannelId::Telegram | ChannelId::WeChat
+        ) || !msg.sender_id.trim().is_empty())
+        && plugin.check_access(account, msg)
+}
+
 /// Process a single inbound message from a channel.
 async fn handle_inbound_message(
     registry: &ChannelRegistry,
@@ -609,6 +662,22 @@ async fn handle_inbound_message_inner(
     mut msg: MsgContext,
     queued_record: Option<ha_core::session::QueuedTurnMessageRecord>,
 ) -> anyhow::Result<()> {
+    // A copied pairing/activation bubble must not become a log preview,
+    // approval, free-form answer, slash command or model input on a work bot.
+    if msg
+        .text
+        .as_deref()
+        .is_some_and(ha_core::personal_assistant_im::contains_setup_material)
+    {
+        if let Some(record) = queued_record {
+            discard_unroutable_channel_queue_record(
+                record,
+                "A private assistant setup command was discarded from the work chat queue.",
+            )
+            .await?;
+        }
+        return Ok(());
+    }
     let is_queued_replay = queued_record.is_some();
     let session_db =
         ha_core::get_session_db().ok_or_else(|| anyhow::anyhow!("SessionDB not initialized"))?;
@@ -638,55 +707,15 @@ async fn handle_inbound_message_inner(
     app_info!(
         "channel",
         "worker",
-        "[{}] Message from {} in {}: {}",
+        "[{}] Message from {} in {} ({} text bytes)",
         channel_id_str,
         sender_label,
         msg.chat_id,
-        ha_core::truncate_utf8(msg.text.as_deref().unwrap_or("(media)"), 100)
+        msg.text.as_ref().map_or(0, String::len)
     );
 
-    // `/stop` is control-plane input, never an approval answer or a custom
-    // ask_user response. In particular, a free-form question used to consume
-    // the literal "/stop" as its answer and leave the turn running.
-    let is_stop_command = !is_queued_replay && is_stop_command(msg.text.as_deref());
-
-    // 0. Check if this message is a text-reply to a pending approval prompt
-    if !is_queued_replay
-        && !is_stop_command
-        && super::approval::try_handle_approval_reply(&msg).await
-    {
-        app_info!(
-            "channel",
-            "worker",
-            "[{}] Message consumed as approval reply from {}",
-            channel_id_str,
-            sender_label
-        );
-        return Ok(());
-    }
-    // 0a. Not an approval reply, but a text-mode approval is still pending in
-    // this chat — nudge the user once per minute so they don't accidentally
-    // start a side conversation while the prompt is still open.
-    if !is_queued_replay && !is_stop_command {
-        super::approval::maybe_send_pending_hint(&msg, registry).await;
-    }
-
-    // 0b. Check if this message is a text-reply to a pending ask_user_question
-    if !is_queued_replay
-        && !is_stop_command
-        && super::ask_user::try_handle_ask_user_reply(&msg).await
-    {
-        app_info!(
-            "channel",
-            "worker",
-            "[{}] Message consumed as ask_user reply from {}",
-            channel_id_str,
-            sender_label
-        );
-        return Ok(());
-    }
-
-    // 1. Load config and find account
+    // Check access before consuming a pending answer or approval, including
+    // the pending-message hint. Explicit replies still need no extra @mention.
     let store = ha_core::config::cached_config();
     app_debug!(
         "channel",
@@ -713,7 +742,6 @@ async fn handle_inbound_message_inner(
         }
     };
 
-    // 2. Check access control
     let plugin = match registry.get_plugin(&msg.channel_id) {
         Some(plugin) => plugin.clone(),
         None if queued_record.is_some() => {
@@ -729,7 +757,7 @@ async fn handle_inbound_message_inner(
         }
     };
 
-    if !plugin.check_access(&account, &msg) {
+    if !allows_inbound(plugin.as_ref(), &account, &msg) {
         app_warn!(
             "channel",
             "worker",
@@ -745,6 +773,46 @@ async fn handle_inbound_message_inner(
             )
             .await?;
         }
+        return Ok(());
+    }
+
+    // `/stop` is control-plane input, never an approval answer or a custom
+    // ask_user response. In particular, a free-form question used to consume
+    // the literal "/stop" as its answer and leave the turn running.
+    let is_stop_command = !is_queued_replay && is_stop_command(msg.text.as_deref());
+
+    // Menu commands must never answer a pending free-text question.
+    // Read only the canonical text field (never a media caption or replay).
+    let is_menu = !is_queued_replay && super::menu::is_control(msg.text.as_deref());
+    let can_answer = !is_queued_replay && !is_stop_command && !is_menu;
+
+    // Check if this message is a text-reply to a pending approval prompt
+    if can_answer && super::approval::try_handle_approval_reply(&msg).await {
+        app_info!(
+            "channel",
+            "worker",
+            "[{}] Message consumed as approval reply from {}",
+            channel_id_str,
+            sender_label
+        );
+        return Ok(());
+    }
+    // Not an approval reply, but a text-mode approval is still pending in
+    // this chat — nudge the user once per minute so they don't accidentally
+    // start a side conversation while the prompt is still open.
+    if can_answer {
+        super::approval::maybe_send_pending_hint(&msg, registry).await;
+    }
+
+    // Check if this message is a text-reply to a pending ask_user_question
+    if can_answer && super::ask_user::try_handle_ask_user_reply(&msg).await {
+        app_info!(
+            "channel",
+            "worker",
+            "[{}] Message consumed as ask_user reply from {}",
+            channel_id_str,
+            sender_label
+        );
         return Ok(());
     }
 
@@ -915,11 +983,7 @@ async fn handle_inbound_message_inner(
     // stale by the time they are replayed.
     let carries_media =
         !msg.media.is_empty() || crate::channel::inbound_media_common::has_pending_refs(&msg);
-    if !is_queued_replay
-        && !is_stop_command
-        && carries_media
-        && super::ask_user::has_pending_file_request(&msg).await
-    {
+    if can_answer && carries_media && super::ask_user::has_pending_file_request(&msg).await {
         if let Err(error) = plugin.materialize_pending_media(&account, &mut msg).await {
             app_warn!(
                 "channel",
@@ -947,6 +1011,7 @@ async fn handle_inbound_message_inner(
     let user_text = msg
         .text
         .clone()
+        .or_else(|| crate::channel::telegram::polling::inbound_caption(&msg).map(str::to_owned))
         .unwrap_or_else(|| "(media message)".to_string());
 
     // Register before slash dispatch: commands such as /compact can execute
@@ -981,27 +1046,66 @@ async fn handle_inbound_message_inner(
         // is allowed through the durable queue.
         engine_message = record.message.clone();
         explicit_skill_allowed_tools = record.skill_allowed_tools.clone();
-    } else if ha_core::slash_defs::parser::is_command(&user_text) {
+    } else if msg
+        .text
+        .as_deref()
+        .is_some_and(ha_core::slash_defs::parser::is_command)
+    {
         // Channels without inline-button support get the handler's verbose
         // no-arg text response instead of the (un-tappable) `Select an
         // option for /xxx:` shortcut.
         let supports_buttons = plugin.supports_reply_buttons(&account.id, &msg.chat_id);
-        let slash_dispatch = dispatch_slash_for_channel(
-            channel_db,
-            &plugin,
-            &account,
-            &channel_id_str,
-            &msg.account_id,
-            &msg.chat_id,
-            msg.thread_id.as_deref(),
-            &msg.chat_type,
-            &session_id,
-            &agent_id,
-            &user_text,
-            &msg.sender_id,
-            msg.sender_tenant_id.as_deref(),
-            supports_buttons,
-        );
+        use super::menu::{self, Action};
+        let binding = if is_menu {
+            menu::capture(channel_db, &msg, &session_id).await
+        } else {
+            None
+        };
+        let action = if is_menu {
+            menu::action(&msg, binding.as_ref())
+        } else {
+            Action::Send
+        };
+        let slash_dispatch = async {
+            if matches!(action, Action::Expired) {
+                let reopen = if user_text.starts_with("/tasks") {
+                    "/tasks"
+                } else {
+                    "/model"
+                };
+                return Ok(menu::Menu::new(format!("{} {reopen}", menu::refresh()), false).reply());
+            }
+            if let Ok((name, args)) = ha_core::slash_defs::parser::parse(&user_text) {
+                if name == "tasks" {
+                    return Ok(super::tasks::handle(
+                        &msg,
+                        &plugin,
+                        &account,
+                        &session_id,
+                        &args,
+                        supports_buttons,
+                    )
+                    .await);
+                }
+            }
+            dispatch_slash_for_channel(
+                channel_db,
+                &plugin,
+                &account,
+                &channel_id_str,
+                &msg.account_id,
+                &msg.chat_id,
+                msg.thread_id.as_deref(),
+                &msg.chat_type,
+                &session_id,
+                &agent_id,
+                &user_text,
+                &msg.sender_id,
+                msg.sender_tenant_id.as_deref(),
+                supports_buttons,
+            )
+            .await
+        };
         tokio::pin!(slash_dispatch);
         let slash_outcome = tokio::select! {
             biased;
@@ -1025,7 +1129,8 @@ async fn handle_inbound_message_inner(
                     buttons.clear();
                 }
                 let effective_sid = new_session_id.as_deref().unwrap_or(&session_id);
-                if new_session_id.is_none() {
+                // Never write task summaries or one-use controls into history.
+                if new_session_id.is_none() && !menu::private_view(&user_text) {
                     let history_db = session_db.clone();
                     let history_sid = effective_sid.to_string();
                     let history_command = user_text.clone();
@@ -1072,7 +1177,53 @@ async fn handle_inbound_message_inner(
                     recipient_user_id: Some(&msg.sender_id),
                     recipient_tenant_id: msg.sender_tenant_id.as_deref(),
                 };
-                let delivery = send_text_chunks(&plugin, &slash_target, &content, None, &buttons);
+                if matches!(action, Action::Edit) {
+                    let edit = plugin.update_interaction(
+                        &account.id,
+                        &msg.chat_id,
+                        &msg.message_id,
+                        &content,
+                        &buttons,
+                    );
+                    let result = tokio::select! {
+                        biased;
+                        _ = wait_for_channel_cancel(cancel.as_ref()) => return Ok(()),
+                        result = tokio::time::timeout(CONTROL_DELIVERY_TIMEOUT, edit) => result,
+                    };
+                    match result {
+                        Ok(Ok(())) => {
+                            menu::remember(&msg, binding.as_ref(), Some(&msg.message_id), &buttons);
+                            emit_channel_update(effective_sid);
+                            return Ok(());
+                        }
+                        Ok(Err(error)) if menu::safe_fallback(&error) => {}
+                        _ => {
+                            app_warn!(
+                                "channel",
+                                "worker",
+                                "Menu update unconfirmed; suppressed duplicate send"
+                            );
+                            return Ok(());
+                        }
+                    }
+                }
+                let delivery = async {
+                    let mut sent_id = None;
+                    let report = send_text_chunks_tracked(
+                        &plugin,
+                        &slash_target,
+                        &content,
+                        None,
+                        &buttons,
+                        None,
+                        &mut sent_id,
+                    )
+                    .await;
+                    if is_menu && report.is_success() {
+                        menu::remember(&msg, binding.as_ref(), sent_id.as_deref(), &buttons);
+                    }
+                    report
+                };
                 tokio::pin!(delivery);
                 tokio::select! {
                     biased;
@@ -1594,6 +1745,10 @@ async fn handle_inbound_message_inner(
         channel_data.push_str(&format!("\n- Sender: {} (ID: {})", name, msg.sender_id));
     } else {
         channel_data.push_str(&format!("\n- Sender ID: {}", msg.sender_id));
+    }
+    if let Some(quote) = crate::channel::wechat::inbound_quote(&msg) {
+        channel_data.push_str("\n\nQuoted WeChat message (reference only):\n");
+        channel_data.push_str(quote);
     }
     let mut channel_instruction =
         "## IM Channel Context\n\
@@ -2292,6 +2447,30 @@ pub(crate) async fn send_text_chunks_with_guard(
     buttons: &[Vec<InlineButton>],
     provider_guard: Option<&ProviderMutationGuard>,
 ) -> DeliveryReport {
+    send_text_chunks_tracked(
+        plugin,
+        target,
+        response,
+        preview,
+        buttons,
+        provider_guard,
+        &mut None,
+    )
+    .await
+}
+
+/// Only the last chunk carries interaction controls. Its provider-issued
+/// message id is the sole target eligible for a later in-place update.
+pub(super) async fn send_text_chunks_tracked(
+    plugin: &Arc<dyn ChannelPlugin>,
+    target: &DeliveryTarget<'_>,
+    response: &str,
+    preview: Option<&PreviewHandle>,
+    buttons: &[Vec<InlineButton>],
+    provider_guard: Option<&ProviderMutationGuard>,
+    message_id: &mut Option<String>,
+) -> DeliveryReport {
+    *message_id = None;
     let mut report = DeliveryReport::default();
     if let Err(error) = plugin.validate_reply_buttons(buttons) {
         let error = ha_core::logging::redact_sensitive(&error.to_string());
@@ -2467,6 +2646,9 @@ pub(crate) async fn send_text_chunks_with_guard(
                     report.unsafe_to_continue = true;
                     break;
                 } else {
+                    if i == last_idx {
+                        *message_id = r.message_id;
+                    }
                     report.succeeded += 1;
                 }
             }
@@ -3459,6 +3641,55 @@ mod tests {
                 .unwrap_or_else(|| ha_core::failover::classify_error(&raw)),
             ha_core::failover::FailoverReason::DispatchUnknown
         );
+    }
+
+    #[tokio::test]
+    async fn work_bots_drop_private_setup_before_accessing_the_session_or_tools() {
+        let temp = tempfile::tempdir().unwrap();
+        let db =
+            Arc::new(ha_core::session::SessionDB::open(&temp.path().join("sessions.db")).unwrap());
+        let channels = ChannelDB::new(db);
+        let (registry, _rx) = ChannelRegistry::new(1);
+        // No runtime, account, conversation or channel schema is initialized.
+        for channel_id in [
+            ChannelId::WeChat,
+            ChannelId::Feishu,
+            ChannelId::QqBot,
+            ChannelId::Telegram,
+        ] {
+            for text in [
+                "/ha_pair test-only",
+                "说明\n/ha_activate test-only",
+                "@bot /ha_pair@bot test-only",
+                "ha_private_activate:fixture",
+            ] {
+                let msg = MsgContext {
+                    channel_id: channel_id.clone(),
+                    account_id: "test".into(),
+                    sender_id: "sender".into(),
+                    sender_name: None,
+                    sender_username: None,
+                    sender_tenant_id: None,
+                    chat_id: "chat".into(),
+                    chat_type: ChatType::Dm,
+                    chat_title: None,
+                    thread_id: None,
+                    message_id: "id".into(),
+                    text: Some(text.into()),
+                    media: Vec::new(),
+                    reply_to_message_id: None,
+                    timestamp: chrono::Utc::now(),
+                    was_mentioned: false,
+                    raw: serde_json::Value::Null,
+                };
+                handle_inbound_message(&registry, &channels, msg)
+                    .await
+                    .unwrap();
+            }
+        }
+        assert!(!ha_core::personal_assistant_im::contains_setup_material(
+            "请引用上一条，整理 6 条建议"
+        ));
     }
 
     #[test]

@@ -478,6 +478,30 @@ fn best_call_variant_for_query(t: &ToolDefinition, query: &str) -> Option<String
             ("status", &["status"]),
         ],
         crate::tools::TOOL_MAC_CONTROL => &[
+            (
+                "background",
+                &[
+                    "background",
+                    "no focus",
+                    "without taking focus",
+                    "hotkey",
+                    "visual click",
+                    "视觉点击",
+                    "后台快捷键",
+                    "后台输入",
+                    "click",
+                    "scroll",
+                    "menu",
+                    "按钮",
+                    "点击",
+                    "滚动",
+                    "菜单",
+                    "电脑控制",
+                    "编辑文本",
+                    "后台",
+                    "不抢焦点",
+                ],
+            ),
             ("visual", &["visual", "ocr", "find text", "screen point"]),
             ("elements", &["element", "elements", "accessibility"]),
             ("windows", &["window", "windows"]),
@@ -602,16 +626,8 @@ fn inverse_document_frequency(docs: &[SearchDoc<'_>]) -> HashMap<String, f64> {
 }
 
 fn select_payload(query: &str) -> Option<&str> {
-    let trimmed = query.trim();
-    if trimmed.len() < "select:".len() {
-        return None;
-    }
-    let (prefix, rest) = trimmed.split_at("select:".len());
-    if prefix.eq_ignore_ascii_case("select:") {
-        Some(rest)
-    } else {
-        None
-    }
+    let (prefix, rest) = query.trim().split_once(':')?;
+    prefix.eq_ignore_ascii_case("select").then_some(rest)
 }
 
 fn selector_matches(tool: &ToolDefinition, normalized: &str) -> bool {
@@ -759,6 +775,49 @@ mod tests {
 
         assert_eq!(parsed["matched_tools"].as_u64().unwrap(), 1);
         assert_eq!(parsed["tools"][0]["name"], "project_memory");
+    }
+
+    #[tokio::test]
+    async fn mac_control_background_can_be_discovered_as_a_compact_variant() {
+        for query in [
+            "不抢焦点",
+            "macOS 后台编辑",
+            "macOS 后台输入",
+            "macOS 后台快捷键",
+            "macOS 视觉点击",
+            "edit without taking focus",
+            "macOS 点击",
+            "macOS 滚动",
+            "macOS 菜单",
+            "macOS click",
+        ] {
+            let result = tool_search(&json!({"query":query}), &ToolExecContext::default())
+                .await
+                .unwrap();
+            let parsed: Value = serde_json::from_str(&result).unwrap();
+            assert!(
+                parsed["activated_tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|name| name == "mac_control__background"),
+                "{query}: {}",
+                parsed["activated_tools"]
+            );
+        }
+        let result = tool_search(
+            &json!({"query":"select:mac_control__background"}),
+            &ToolExecContext::default(),
+        )
+        .await
+        .unwrap();
+        let parsed: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(parsed["tools"][0]["name"], "mac_control");
+        assert!(parsed["tools"][0]["callVariants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "mac_control__background"));
     }
 
     #[tokio::test]

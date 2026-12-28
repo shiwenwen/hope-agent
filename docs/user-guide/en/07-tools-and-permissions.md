@@ -174,20 +174,32 @@ The backend preference can be chosen in Settings → Browser: **Extension first 
 
 ## 7.8 Computer control (macOS)
 
-> Truly usable only on the **macOS desktop version**. Web / server mode and other platforms are not supported.
+Hope defaults to working in another open window while you keep typing in the current one. The preview shows the window Hope is using.
 
-The AI reads the screen and accessibility information through the `mac_control` tool, operating apps, windows, menus, the clipboard, and dialogs.
+**Grant access in Settings → System Permissions**
 
-**Grant permissions first** (Settings → Permissions, macOS only):
+- **Accessibility** lets Hope find and operate controls.
+- **Screen Recording** enables window previews, screenshots and visual targeting. Accessible controls can still work without it.
 
-- **Accessibility**—read UI elements, click, type, control windows and menus;
-- **Screen Recording**—screenshots, the right-side mirror panel, visual locating.
+**Try these requests**
 
-The panel shows the current authorization status and missing permissions; clicking "Authorize" pops the system dialog, and clicking "Check" jumps to System Settings.
+- “In my editor’s ‘Weekly draft’ window, replace the Title field with ‘Project sync’.” Hope replaces the whole regular text field and reads it back.
+- “Add a line saying ‘Next week’ at the end of ‘Weekly draft’.” Editors that expose a selection also support replacing selected text, moving the caret and deleting one character. Enter only inserts a newline in a multiline field.
+- “Scroll down in ‘Project checklist’ and check ‘Reviewed’.” This requires an adjustable scroll bar and a named control.
+- “In ‘Weekly draft’, choose File → Save.” You can also ask for ⌘S. Hope checks the command and shortcut against the inactive app’s menu and confirms that the intended document is still selected.
+- “Click Calculate in ‘Report’ and check that Completed appears.” On macOS 14 or later, Hope can look for text in that window if the button has no usable accessible name. A visual click requires a unique match and an unchanged image after confirmation.
 
-**What it can do**: read-only actions (view the foreground app / windows / element tree, screenshot for the model to view, find elements, list apps / windows / menus) are generally allowed directly; operation actions (click, type, paste, keyboard shortcuts, drag, switch app / window / desktop, click menus, read and write the clipboard) require approval; **high-risk actions** (quit an app, close a window, click dangerous buttons like "Delete / Empty / Reset") can't be "Allow Always" and must be confirmed every time.
+Some web fields require replacing the entire plain text to append content. Hope will ask you to confirm this. Avoid it when formatting must be preserved. Some apps ignore background clicks. Hope will not click again automatically.
 
-> The AI does not read the real contents of password fields, does not stuff screenshots into the context, and cannot control Hope Agent's own window in the background. Before the approval dialog it remembers the current foreground app and restores it after approval, to avoid stealing focus.
+Hope does not activate the app, move your pointer, simulate keystrokes or use the clipboard in the background. Each click, text insertion, editing key, shortcut and menu command requires confirmation. Hope stops when window titles are ambiguous, content changes or the target cannot be confirmed.
+
+“Verified” means Hope read back the expected text, selection, toggle, menu mark or another requested UI change. “Submitted, unverified” means Hope sent the request but could not confirm its effect. Check the app’s receipt before repeating a send, purchase or save.
+
+**Watch progress and stop**
+
+The preview shows only the target window. Click the thumbnail to enlarge it, switch to a floating window, or replay a step from the history. When Hope detects that you have switched to the target window, it clears the preview and invalidates earlier action IDs. When you switch away, a valid preview resumes automatically. Pending changes require a fresh inspection and confirmation. Select **Stop task** to stop further work in the current conversation. Commands already sent to an app cannot be recalled. Closing the preview only hides the panel.
+
+Switching to foreground control, sending global keystrokes and clicking at screen coordinates each require separate confirmation. Third-party apps may open dialogs or bring themselves to the foreground.
 
 ---
 

@@ -32,6 +32,16 @@ impl WsConnection {
         Ok(Self { ws })
     }
 
+    /// Use a prevalidated address list while keeping the original TLS name.
+    pub(crate) async fn connect_pinned(
+        url: &str,
+        addresses: &[std::net::SocketAddr],
+    ) -> Result<Self> {
+        let stream = TcpStream::connect(addresses).await?;
+        let (ws, _) = tokio_tungstenite::client_async_tls(url, stream).await?;
+        Ok(Self { ws })
+    }
+
     /// Connect with custom HTTP headers (e.g. Authorization).
     pub async fn connect_with_headers(url: &str, headers: Vec<(&str, &str)>) -> Result<Self> {
         let mut builder = Request::builder().uri(url);

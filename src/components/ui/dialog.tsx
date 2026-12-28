@@ -41,16 +41,17 @@ DialogOverlay.displayName = "DialogOverlay"
 
 interface DialogContentProps extends ComponentPropsWithoutRef<typeof Content> {
   showCloseButton?: boolean
+  overlayClassName?: string
 }
 
 const DialogContent = forwardRef<ComponentRef<typeof Content>, DialogContentProps>(
-  ({ className, children, showCloseButton = true, ...props }, ref) => {
+  ({ className, children, showCloseButton = true, overlayClassName, ...props }, ref) => {
     const { t } = useTranslation()
     const portalScope = usePortalScope()
     if (portalScope && !portalScope.active) return null
     return (
       <DialogPortal container={portalScope?.container ?? undefined}>
-        <DialogOverlay />
+        <DialogOverlay className={overlayClassName} />
         <Content
           ref={ref}
           className={cn(

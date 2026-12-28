@@ -255,15 +255,19 @@ export default function CronCalendarView({
     }
   }, [fetchJobs, isViewVisible, mode])
 
-  // Listen for cron:run_completed events
+  // IM edits update the schedule without manufacturing a completed run.
   useEffect(() => {
     if (!isViewVisible) return
-    return getTransport().listen("cron:run_completed", () => {
-      fetchEvents()
+    const offRun = getTransport().listen("cron:run_completed", () => {
+      refreshAll()
       void fetchPendingWorkspaces()
-      if (jobsLoaded) fetchJobs()
     })
-  }, [fetchEvents, fetchJobs, fetchPendingWorkspaces, isViewVisible, jobsLoaded])
+    const offJobs = getTransport().listen("cron:jobs_changed", refreshAll)
+    return () => {
+      offRun()
+      offJobs()
+    }
+  }, [fetchPendingWorkspaces, isViewVisible, refreshAll])
 
   // Load the agent roster once (job-independent); shared by both the embedded
   // and full-screen CronJobDetail so row switches don't refetch it.
@@ -512,7 +516,7 @@ export default function CronCalendarView({
     >
       {/* Top Bar */}
       <div
-        className="flex h-10 shrink-0 items-center gap-2 border-b border-border-soft/60 px-3"
+        className="workspace-toolbar-start flex h-10 shrink-0 items-center gap-2 bg-surface-sidebar pr-3"
         data-tauri-drag-region
       >
         <CalendarDays className="h-4 w-4 text-primary" />

@@ -125,9 +125,26 @@ export const WEEKDAY_KEYS = [
   "weekSun",
 ] as const
 
-export const WEEKDAY_CRON = [1, 2, 3, 4, 5, 6, 0] // cron weekday values (Mon=1 .. Sun=0)
+// The visual control starts with Monday. The Rust cron scheduler uses
+// number_from_sunday (Sunday=1, Saturday=7), including for numeric ranges.
+export const WEEKDAY_CRON = [2, 3, 4, 5, 6, 7, 1]
+const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 
-/** Parse an existing cron expression into visual-builder state (best effort). */
+function selectedWeekdays(field: string): boolean[] | null {
+  const ordinal = (part: string) =>
+    /^[1-7]$/.test(part) ? Number(part) : DAY_NAMES.indexOf(part.toUpperCase()) + 1
+  const selected = new Set<number>()
+  for (const segment of field.split(",")) {
+    const [a, b = a, extra] = segment.split("-")
+    const start = ordinal(a)
+    const end = ordinal(b)
+    if (extra !== undefined || !start || start > end) return null
+    for (let day = start; day <= end; day++) selected.add(day)
+  }
+  return WEEKDAY_CRON.map((day) => selected.has(day))
+}
+
+/** A schedule must round-trip through the controls without dropping constraints. */
 export function parseCronToVisual(expr: string): {
   freq: CronFrequency
   hour: string
@@ -136,58 +153,39 @@ export function parseCronToVisual(expr: string): {
   monthDay: string
 } {
   const defaults = {
-    freq: "daily" as CronFrequency,
     hour: "09",
     minute: "00",
-    weekdays: Array(7).fill(false) as boolean[],
+    weekdays: WEEKDAY_CRON.map(() => false),
     monthDay: "1",
   }
-  if (!expr) return defaults
-
-  // cron crate uses 7 fields: sec min hour day month weekday [year]
+  if (!expr) return { ...defaults, freq: "daily" }
+  const custom = { ...defaults, freq: "custom" as const }
   const parts = expr.trim().split(/\s+/)
-  if (parts.length < 6) return { ...defaults, freq: "custom" }
+  const [sec, min, hour, day, month, weekday, year = "*"] = parts
+  if (
+    parts.length < 6 ||
+    parts.length > 7 ||
+    !/^0{1,2}$/.test(sec) ||
+    !/^[0-5]?\d$/.test(min) ||
+    month !== "*" ||
+    year !== "*"
+  )
+    return custom
 
-  const [, min, hour, day, , weekday] = parts
-
-  const h = hour === "*" ? "09" : hour.padStart(2, "0")
-  const m = min === "*" ? "00" : min.padStart(2, "0")
-
-  // hourly: hour=* min=fixed
-  if (hour === "*" && day === "*" && weekday === "*") {
-    return { ...defaults, freq: "hourly", hour: h, minute: m }
+  const minute = min.padStart(2, "0")
+  const anyDay = day === "*" || day === "?"
+  const anyWeekday = weekday === "*" || weekday === "?"
+  if (hour === "*" && anyDay && anyWeekday) return { ...defaults, freq: "hourly", minute }
+  if (!/^([01]?\d|2[0-3])$/.test(hour)) return custom
+  const clock = { ...defaults, hour: hour.padStart(2, "0"), minute }
+  if (anyDay && anyWeekday) return { ...clock, freq: "daily" }
+  if (anyDay) {
+    const weekdays = selectedWeekdays(weekday)
+    if (weekdays) return { ...clock, freq: "weekly", weekdays }
   }
-
-  // weekly: weekday != *
-  if (weekday !== "*" && day === "*") {
-    const wds = Array(7).fill(false) as boolean[]
-    // Parse weekday field like "1", "1,3,5", "1-5"
-    for (const seg of weekday.split(",")) {
-      if (seg.includes("-")) {
-        const [a, b] = seg.split("-").map(Number)
-        for (let v = a; v <= b; v++) {
-          const idx = WEEKDAY_CRON.indexOf(v)
-          if (idx >= 0) wds[idx] = true
-        }
-      } else {
-        const idx = WEEKDAY_CRON.indexOf(Number(seg))
-        if (idx >= 0) wds[idx] = true
-      }
-    }
-    return { freq: "weekly", hour: h, minute: m, weekdays: wds, monthDay: "1" }
-  }
-
-  // monthly: day != *
-  if (day !== "*" && weekday === "*") {
-    return { freq: "monthly", hour: h, minute: m, weekdays: defaults.weekdays, monthDay: day }
-  }
-
-  // daily: hour fixed, day=*, weekday=*
-  if (hour !== "*" && day === "*" && weekday === "*") {
-    return { freq: "daily", hour: h, minute: m, weekdays: defaults.weekdays, monthDay: "1" }
-  }
-
-  return { ...defaults, freq: "custom" }
+  if (anyWeekday && /^(0?[1-9]|[12]\d|3[01])$/.test(day))
+    return { ...clock, freq: "monthly", monthDay: String(Number(day)) }
+  return custom
 }
 
 /** Build cron expression from visual state. */
@@ -202,6 +200,25 @@ export function buildCronFromVisual(
   const h = parseInt(hour) || 0
   const m = parseInt(minute) || 0
 
+  // An IM retime, preflight reload or desktop rename must keep the original
+  // weekday spelling, optional year and placeholders. Only replace the clock
+  // when the user actually chose a different time.
+  if (rawExpr && freq !== "custom") {
+    const original = parseCronToVisual(rawExpr)
+    if (
+      original.freq === freq &&
+      (freq !== "weekly" || original.weekdays.every((on, i) => on === weekdays[i])) &&
+      (freq !== "monthly" || original.monthDay === monthDay)
+    ) {
+      if (Number(original.minute) === m && (freq === "hourly" || Number(original.hour) === h))
+        return rawExpr
+      const fields = rawExpr.trim().split(/\s+/)
+      fields[1] = String(m)
+      if (freq !== "hourly") fields[2] = String(h)
+      return fields.join(" ")
+    }
+  }
+
   switch (freq) {
     case "hourly":
       return `0 ${m} * * * *`
@@ -209,7 +226,7 @@ export function buildCronFromVisual(
       return `0 ${m} ${h} * * *`
     case "weekly": {
       const selected = weekdays.map((on, i) => (on ? WEEKDAY_CRON[i] : -1)).filter((v) => v >= 0)
-      if (selected.length === 0) return `0 ${m} ${h} * * *` // fallback daily
+      if (selected.length === 0) return ""
       return `0 ${m} ${h} * * ${selected.join(",")}`
     }
     case "monthly": {
@@ -336,7 +353,23 @@ export function formatSchedule(schedule: CronSchedule, t: (key: string) => strin
         return `${t("cron.scheduleEvery")} ${Math.round(secs / 3600)} ${t("cron.unitHours")}`
       return `${t("cron.scheduleEvery")} ${Math.round(secs / 86400)} ${t("cron.unitDays")}`
     }
-    case "cron":
-      return `Cron: ${schedule.expression}`
+    case "cron": {
+      const raw = schedule.expression ?? ""
+      const zone = schedule.timezone?.trim() || "UTC"
+      const visual = parseCronToVisual(raw)
+      const clock = `${visual.hour}:${visual.minute} ${zone}`
+      if (raw && visual.freq === "daily") return `${t("cron.freq_daily")} · ${clock}`
+      if (visual.freq === "weekly") {
+        const days = visual.weekdays
+          .map((selected, i) => (selected ? t(`cron.${WEEKDAY_KEYS[i]}`) : null))
+          .filter(Boolean)
+        const monToFri = visual.weekdays.every((selected, i) => selected === i < 5)
+        const label = monToFri
+          ? t("cron.mondayToFriday")
+          : `${t("cron.freq_weekly")} ${days.join(", ")}`
+        return `${label} · ${clock}`
+      }
+      return `Cron: ${raw} · ${zone}`
+    }
   }
 }

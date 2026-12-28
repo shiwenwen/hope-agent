@@ -262,6 +262,9 @@ pub use crate::tool_defs::ApprovalOrigin;
 /// Why a [`submit_approval_response`] call failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApprovalSubmitError {
+    /// A strict request only accepts an explicit single decision. Leave it
+    /// pending so the user can still choose Allow Once or Deny.
+    AllowAlwaysForbidden,
     /// No pending approval matched the request id — already resolved, timed
     /// out, evicted, or never existed. HTTP maps this to 410 Gone (MISC-18).
     NotPending,
@@ -275,6 +278,7 @@ pub enum ApprovalSubmitError {
 impl std::fmt::Display for ApprovalSubmitError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::AllowAlwaysForbidden => write!(f, "This approval requires Allow Once or Deny."),
             Self::NotPending => write!(f, "No pending approval request"),
             Self::NoLongerActive => write!(f, "Approval is no longer active"),
         }
@@ -286,6 +290,8 @@ impl std::error::Error for ApprovalSubmitError {}
 /// Broadcast when an approval is resolved by any surface, so all surfaces can
 /// dismiss their dialog and (for non-originating ones) indicate it was handled
 /// elsewhere. Payload: `{ requestId, sessionId?, decision, source }`.
+/// A null decision dismisses a stale dialog only. It never authorizes a tool
+/// or acknowledges a response that failed to reach its waiter.
 pub const EVENT_APPROVAL_RESOLVED: &str = "approval:resolved";
 
 /// Broadcast when an attended approval is REQUESTED (surfaces the dialog).
@@ -310,6 +316,15 @@ pub fn emit_approval_resolved(
     decision: &str,
     source: ApprovalResolutionSource,
 ) {
+    emit_approval_terminal(request_id, session_id, Some(decision), source);
+}
+
+fn emit_approval_terminal(
+    request_id: &str,
+    session_id: Option<&str>,
+    decision: Option<&str>,
+    source: ApprovalResolutionSource,
+) {
     if let Some(bus) = crate::globals::get_event_bus() {
         bus.emit(
             EVENT_APPROVAL_RESOLVED,
@@ -329,6 +344,15 @@ pub fn emit_approval_resolved(
 struct PendingApprovalEntry {
     sender: tokio::sync::oneshot::Sender<ApprovalResponse>,
     request: ApprovalRequest,
+}
+
+impl PendingApprovalEntry {
+    fn is_strict(&self) -> bool {
+        self.request
+            .reason
+            .as_ref()
+            .is_some_and(|reason| reason.kind.is_strict())
+    }
 }
 
 /// Global approval request registry
@@ -591,20 +615,17 @@ pub async fn pending_approval_session_id(request_id: &str) -> Result<Option<Stri
 /// option id from an untrusted client.
 pub async fn pending_approval_allows_always(request_id: &str) -> bool {
     let pending = get_pending_approvals().lock().await;
-    pending.get(request_id).is_some_and(|entry| {
-        !entry.request.incognito
-            && !entry
-                .request
-                .reason
-                .as_ref()
-                .is_some_and(|reason| reason.kind.is_strict())
-    })
+    pending
+        .get(request_id)
+        .is_some_and(|entry| !entry.request.incognito && !entry.is_strict())
 }
 
 /// Submit an approval response from a given surface (GUI / HTTP / IM).
 ///
 /// On success broadcasts [`EVENT_APPROVAL_RESOLVED`] so other surfaces dismiss
 /// their dialog. Returns:
+/// - `Err(AllowAlwaysForbidden)` for an invalid persistent grant on a strict
+///   request. No decision is delivered and the original deadline still applies.
 /// - `Err(NotPending)` when no pending approval matches (already resolved /
 ///   timed out / evicted) — HTTP maps to 410.
 /// - `Err(NoLongerActive)` when the entry existed but its receiver was already
@@ -616,6 +637,15 @@ pub async fn submit_approval_response(
     source: ApprovalResolutionSource,
 ) -> std::result::Result<(), ApprovalSubmitError> {
     let mut pending = get_pending_approvals().lock().await;
+    // Check under the same lock as removal. An outdated client must not turn
+    // an unavailable option into one successful click or menu command.
+    if response == ApprovalResponse::AllowAlways
+        && pending
+            .get(request_id)
+            .is_some_and(|entry| entry.is_strict() && !entry.sender.is_closed())
+    {
+        return Err(ApprovalSubmitError::AllowAlwaysForbidden);
+    }
     let Some(entry) = pending.remove(request_id) else {
         return Err(ApprovalSubmitError::NotPending);
     };
@@ -629,10 +659,12 @@ pub async fn submit_approval_response(
     // (NoLongerActive). Otherwise a dialog mirrored on another surface (IM / a
     // second GUI) lingers until an unrelated event. The submitter still gets the
     // NoLongerActive error below so it knows its click had no effect (PENDING-1).
-    emit_approval_resolved(
+    // A timeout may have dropped the receiver before removing the entry.
+    // Preserve dismissal, but never broadcast the attempted grant as effective.
+    emit_approval_terminal(
         request_id,
         session_id.as_deref(),
-        approval_decision_str(response),
+        delivered.then(|| approval_decision_str(response)),
         source,
     );
     if !delivered {
@@ -666,8 +698,13 @@ pub async fn deny_pending_for_session(session_id: &str, source: ApprovalResoluti
     let mut cleanup_request_ids = Vec::with_capacity(count);
     for (request_id, entry) in drained {
         crate::personal_assistant::attention::signals::close_handoff_later(&request_id);
-        let _ = entry.sender.send(ApprovalResponse::Deny);
-        emit_approval_resolved(&request_id, Some(session_id), "deny", source);
+        let delivered = entry.sender.send(ApprovalResponse::Deny).is_ok();
+        emit_approval_terminal(
+            &request_id,
+            Some(session_id),
+            delivered.then_some("deny"),
+            source,
+        );
         cleanup_request_ids.push(request_id);
     }
     emit_pending_interactions_changed(Some(session_id));
@@ -700,8 +737,13 @@ pub async fn deny_all_pending(source: ApprovalResolutionSource) -> usize {
     for (request_id, entry) in drained {
         crate::personal_assistant::attention::signals::close_handoff_later(&request_id);
         let session_id = entry.request.session_id;
-        let _ = entry.sender.send(ApprovalResponse::Deny);
-        emit_approval_resolved(&request_id, session_id.as_deref(), "deny", source);
+        let delivered = entry.sender.send(ApprovalResponse::Deny).is_ok();
+        emit_approval_terminal(
+            &request_id,
+            session_id.as_deref(),
+            delivered.then_some("deny"),
+            source,
+        );
         emit_pending_interactions_changed(session_id.as_deref());
         cleanup_request_ids.push(request_id);
     }
@@ -1137,15 +1179,7 @@ pub(crate) async fn check_and_request_approval(
     notify_bg_park(&request_id);
     let mut resume_guard = BgResumeGuard::new();
 
-    let wait_result = if timeout_secs == 0 {
-        rx.await.map_err(|_| "cancelled")
-    } else {
-        match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), rx).await {
-            Ok(Ok(response)) => Ok(response),
-            Ok(Err(_)) => Err("cancelled"),
-            Err(_) => Err("timeout"),
-        }
-    };
+    let wait_result = super::interaction_wait::wait(rx, timeout_secs).await;
 
     crate::personal_assistant::attention::signals::close_handoff_later(&request_id);
     match wait_result {
@@ -1182,7 +1216,7 @@ pub(crate) async fn check_and_request_approval(
             }
             Ok(response)
         }
-        Err("cancelled") => {
+        Err(super::interaction_wait::WaitError::Closed) => {
             // Drop any IM-side pending entry — if this approval was being
             // surfaced on a channel without buttons, the user would
             // otherwise see the prompt linger forever.
@@ -1200,7 +1234,7 @@ pub(crate) async fn check_and_request_approval(
             }
             Err(ApprovalCheckError::Cancelled)
         }
-        Err("timeout") => {
+        Err(super::interaction_wait::WaitError::TimedOut) => {
             // Timeout — clean up
             {
                 let mut pending = get_pending_approvals().lock().await;
@@ -1270,7 +1304,6 @@ pub(crate) async fn check_and_request_approval(
                 action: effective_timeout_action,
             })
         }
-        Err(_) => unreachable!(),
     }
 }
 
@@ -1404,6 +1437,77 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mac_control_strict_approval_rejects_always_without_consuming_the_prompt() {
+        for (kind, decision) in [
+            (
+                ApprovalReasonKind::MacControlDangerousAction,
+                ApprovalResponse::AllowOnce,
+            ),
+            (
+                ApprovalReasonKind::MacControlDangerousAction,
+                ApprovalResponse::Deny,
+            ),
+            (ApprovalReasonKind::BrowserRawCdp, ApprovalResponse::Deny),
+            (
+                ApprovalReasonKind::MacControlAction,
+                ApprovalResponse::AllowAlways,
+            ),
+        ] {
+            let request_id = format!("mac-approval-{}", create_session_id());
+            let session_id = format!("mac-session-{}", create_session_id());
+            let (sender, mut receiver) = tokio::sync::oneshot::channel();
+            let request = ApprovalRequest {
+                request_id: request_id.clone(),
+                command: "tool: mac_control".into(),
+                cwd: "/tmp".into(),
+                session_id: Some(session_id.clone()),
+                reason: Some(ApprovalReasonPayload { kind, detail: None }),
+                incognito: false,
+                created_at_ms: 1_000,
+                server_now_ms: 1_000,
+                timeout_at_ms: None,
+                timeout_secs: 0,
+                timeout_action: crate::config::ApprovalTimeoutAction::Deny,
+                assistant_attention: Default::default(),
+            };
+            get_pending_approvals()
+                .lock()
+                .await
+                .insert(request_id.clone(), PendingApprovalEntry { request, sender });
+            if kind.is_strict() {
+                for source in [
+                    ApprovalResolutionSource::Gui,
+                    ApprovalResolutionSource::Http,
+                ] {
+                    let invalid = submit_approval_response(
+                        &request_id,
+                        ApprovalResponse::AllowAlways,
+                        source,
+                    )
+                    .await;
+                    assert_eq!(invalid, Err(ApprovalSubmitError::AllowAlwaysForbidden));
+                    assert_eq!(
+                        receiver.try_recv(),
+                        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+                    );
+                    assert_eq!(
+                        pending_approval_session_id(&request_id)
+                            .await
+                            .unwrap()
+                            .as_deref(),
+                        Some(session_id.as_str())
+                    );
+                }
+            }
+            submit_approval_response(&request_id, decision, ApprovalResolutionSource::Gui)
+                .await
+                .unwrap();
+            assert_eq!(receiver.await, Ok(decision));
+            assert!(pending_approval_session_id(&request_id).await.is_err());
+        }
+    }
+
+    #[tokio::test]
     async fn pending_snapshot_preserves_deadline_and_user_stop_unblocks_waiter() {
         let request_id = format!("approval-test-{}", create_session_id());
         let session_id = format!("session-test-{}", create_session_id());
@@ -1448,6 +1552,102 @@ mod tests {
             .await
             .iter()
             .all(|candidate| candidate.request_id != request_id));
+    }
+
+    #[tokio::test]
+    async fn inactive_approval_dismisses_mirrors_without_publishing_the_attempted_decision() {
+        let _serial = crate::channel_hooks::test_seam::serial_guard().lock().await;
+        let bus = crate::globals::EVENT_BUS
+            .get_or_init(|| std::sync::Arc::new(crate::event_bus::BroadcastEventBus::new(256)));
+        let mut events = bus.subscribe();
+        for (response, delivered) in [
+            (ApprovalResponse::AllowOnce, false),
+            (ApprovalResponse::AllowAlways, false),
+            (ApprovalResponse::Deny, false),
+            (ApprovalResponse::AllowOnce, true),
+            (ApprovalResponse::Deny, true),
+        ] {
+            let request_id = create_session_id();
+            let session_id = create_session_id();
+            let (sender, mut receiver) = tokio::sync::oneshot::channel();
+            let request = serde_json::from_value(serde_json::json!({
+                "request_id": request_id,
+                "session_id": session_id,
+                "command": "test",
+                "cwd": "."
+            }))
+            .unwrap();
+            get_pending_approvals()
+                .lock()
+                .await
+                .insert(request_id.clone(), PendingApprovalEntry { sender, request });
+            if !delivered {
+                // The timeout has dropped the waiter but not removed the entry yet.
+                receiver.close();
+            }
+            let result =
+                submit_approval_response(&request_id, response, ApprovalResolutionSource::Gui)
+                    .await;
+            if delivered {
+                assert_eq!(result, Ok(()));
+                assert_eq!(receiver.await, Ok(response));
+            } else {
+                assert_eq!(result, Err(ApprovalSubmitError::NoLongerActive));
+                assert!(receiver.await.is_err());
+            }
+            assert!(!get_pending_approvals()
+                .lock()
+                .await
+                .contains_key(&request_id));
+            let payload = std::iter::from_fn(|| events.try_recv().ok())
+                .find(|event| {
+                    event.name == EVENT_APPROVAL_RESOLVED
+                        && event.payload["requestId"] == request_id
+                })
+                .expect("dismissal must be broadcast even when the tool waiter is gone")
+                .payload;
+            assert_eq!(payload["sessionId"], session_id);
+            assert_eq!(payload["source"], "gui");
+            assert_eq!(
+                payload.get("decision"),
+                Some(&serde_json::json!(
+                    delivered.then(|| approval_decision_str(response))
+                ))
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn stop_dismisses_an_expired_approval_without_claiming_a_deny() {
+        let _serial = crate::channel_hooks::test_seam::serial_guard().lock().await;
+        let bus = crate::globals::EVENT_BUS
+            .get_or_init(|| std::sync::Arc::new(crate::event_bus::BroadcastEventBus::new(256)));
+        let mut events = bus.subscribe();
+        let request_id = create_session_id();
+        let session_id = create_session_id();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let request = serde_json::from_value(serde_json::json!({
+            "request_id": request_id, "session_id": session_id,
+            "command": "test", "cwd": "."
+        }))
+        .unwrap();
+        get_pending_approvals()
+            .lock()
+            .await
+            .insert(request_id.clone(), PendingApprovalEntry { sender, request });
+        drop(receiver);
+        assert_eq!(
+            deny_pending_for_session(&session_id, ApprovalResolutionSource::UserStop).await,
+            1
+        );
+        let payload = std::iter::from_fn(|| events.try_recv().ok())
+            .find(|event| {
+                event.name == EVENT_APPROVAL_RESOLVED && event.payload["requestId"] == request_id
+            })
+            .unwrap()
+            .payload;
+        assert_eq!(payload["source"], "user_stop");
+        assert_eq!(payload.get("decision"), Some(&serde_json::Value::Null));
     }
 
     /// AGENTS.md IM-channel 「审批一致性 + fail-closed」红线的 kernel 守卫：

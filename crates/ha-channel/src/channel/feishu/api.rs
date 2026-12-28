@@ -102,9 +102,13 @@ struct WsClientConfig {
 impl FeishuApi {
     /// Create a new API client with the given auth manager.
     pub fn new(auth: Arc<FeishuAuth>) -> Self {
+        Self::with_client(auth, reqwest::Client::new())
+    }
+
+    pub(crate) fn with_client(auth: Arc<FeishuAuth>, client: reqwest::Client) -> Self {
         let base_url = auth.base_url().to_string();
         Self {
-            client: reqwest::Client::new(),
+            client,
             auth,
             base_url,
         }
@@ -515,6 +519,53 @@ impl FeishuApi {
         self.parse_send_response(resp).await
     }
 
+    /// Card updates use PATCH with a serialized card (ordinary text uses PUT).
+    pub(super) async fn update_interactive_card(
+        &self,
+        message_id: &str,
+        card: &serde_json::Value,
+    ) -> Result<(), ha_core::channel::types::ReplyStreamError> {
+        use ha_core::channel::types::{ReplyStreamError, ReplyStreamErrorKind as Kind};
+        let failed = |kind| ReplyStreamError::new(kind, "Feishu card update failed");
+        if message_id.is_empty()
+            || !message_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(failed(Kind::InvalidTarget));
+        }
+        let url = format!("{}/open-apis/im/v1/messages/{}", self.base_url, message_id);
+        let response = self
+            .authorized_request(reqwest::Method::PATCH, &url)
+            .await
+            .map_err(|_| failed(Kind::Transient))?
+            .json(&serde_json::json!({"content": card.to_string()}))
+            .send()
+            .await
+            .map_err(|_| failed(Kind::Ambiguous))?;
+        let status = response.status();
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(failed(Kind::RateLimited));
+        }
+        if status == reqwest::StatusCode::REQUEST_TIMEOUT
+            || !(status.is_success() || status.is_client_error())
+        {
+            return Err(failed(Kind::Ambiguous));
+        }
+        let envelope = response
+            .json::<ApiResponse<serde_json::Value>>()
+            .await
+            .map_err(|_| failed(Kind::Ambiguous))?;
+        match envelope.code {
+            0 if status.is_success() => Ok(()),
+            // Either HTTP or the platform code may signal throttling.
+            // Do not turn one throttled card edit into another message.
+            99991400 | 230020 => Err(failed(Kind::RateLimited)),
+            200850 => Err(failed(Kind::Ambiguous)),
+            _ => Err(failed(Kind::Rejected)),
+        }
+    }
+
     /// Update an existing message.
     pub async fn update_message(&self, message_id: &str, text: &str) -> Result<()> {
         let url = format!("{}/open-apis/im/v1/messages/{}", self.base_url, message_id);
@@ -880,6 +931,74 @@ pub(crate) fn card_stream_error_from_code(code: i64, msg: &str) -> CardStreamErr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn interaction_edits_patch_only_the_card_and_classify_uncertain_results() {
+        use crate::channel::feishu::build_button_card_v2;
+        use ha_core::channel::types::ReplyStreamErrorKind;
+        use serde_json::{json, Value};
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        let api = test_support::mock_api(&server).await;
+        let card = build_button_card_v2(Some("Done <at id=all>"), &[]);
+        assert!(api
+            .update_interactive_card("../invalid", &card)
+            .await
+            .is_err());
+        for (id, status, code) in [
+            ("om_first", 200, 0),
+            ("om_gone", 200, 230001),
+            ("om_busy", 400, 99991400),
+            ("om_slow", 200, 230020),
+            ("om_http", 429, 0),
+            ("om_timeout", 200, 200850),
+            ("om_unknown", 503, 500),
+        ] {
+            Mock::given(method("PATCH"))
+                .and(path(format!("/open-apis/im/v1/messages/{id}")))
+                .respond_with(
+                    ResponseTemplate::new(status).set_body_json(json!({"code":code,"msg":"test"})),
+                )
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+        api.update_interactive_card("om_first", &card)
+            .await
+            .unwrap();
+        assert_eq!(
+            api.update_interactive_card("om_gone", &card)
+                .await
+                .unwrap_err()
+                .kind,
+            ReplyStreamErrorKind::Rejected
+        );
+        for id in ["om_busy", "om_slow", "om_http"] {
+            assert_eq!(
+                api.update_interactive_card(id, &card)
+                    .await
+                    .unwrap_err()
+                    .kind,
+                ReplyStreamErrorKind::RateLimited
+            );
+        }
+        for id in ["om_unknown", "om_timeout"] {
+            assert_eq!(
+                api.update_interactive_card(id, &card)
+                    .await
+                    .unwrap_err()
+                    .kind,
+                ReplyStreamErrorKind::Ambiguous
+            );
+        }
+        let sent = server.received_requests().await.unwrap();
+        let patch: Value = sent[1].body_json().unwrap();
+        let body: Value = serde_json::from_str(patch["content"].as_str().unwrap()).unwrap();
+        assert_eq!(body["config"]["update_multi"], true);
+        assert_eq!(body["body"]["elements"][0]["text"]["tag"], "plain_text");
+        assert!(!body.to_string().contains("button"));
+    }
 
     #[test]
     fn streaming_card_body_has_required_shape() {

@@ -266,3 +266,28 @@ describe("personal assistant owner projection", () => {
     })
   })
 })
+
+it("refreshes after a stale check edit without retrying or writing across connections", async () => {
+  const { result } = renderHook(usePersonalAssistant)
+  await waitFor(() => expect(result.current.authorized).toBe(true))
+  const edit = result.current.rescheduleCheck
+  const change = { itemRevision: 2, checkVersion: "old", when: { kind: "now" } } as const
+  fixture.call.mockClear().mockRejectedValueOnce(new Error("stale"))
+  await act(async () => {
+    await expect(edit("item", change)).rejects.toThrow("stale")
+  })
+  expect(fixture.call).toHaveBeenCalledWith("reschedule_personal_assistant_check", {
+    id: "item",
+    change,
+  })
+  expect(fixture.call).toHaveBeenCalledWith("list_personal_assistant_items")
+  expect(
+    fixture.call.mock.calls.filter(
+      ([command]) => command === "reschedule_personal_assistant_check",
+    ),
+  ).toHaveLength(1)
+  fixture.revision += 1
+  fixture.call.mockClear()
+  await expect(edit("item", change)).rejects.toThrow("connection changed")
+  expect(fixture.call).not.toHaveBeenCalled()
+})

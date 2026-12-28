@@ -10,6 +10,7 @@ pub use ha_config_schema::channel::{
     SETTINGS_KEY_DISCORD_FILE_REQUESTS, SETTINGS_KEY_GOOGLE_CHAT_STANDARD_MARKDOWN,
     SETTINGS_KEY_IMSG_PROTOCOL_V1, SETTINGS_KEY_IM_REPLY_MODE, SETTINGS_KEY_KB_ACCESS_CHATS,
     SETTINGS_KEY_KB_ACCESS_OPT_IN, SETTINGS_KEY_NATIVE_REPLY, SETTINGS_KEY_SHOW_THINKING,
+    SETTINGS_KEY_TASK_MANAGER_IDS,
 };
 
 // ── Chat Type ────────────────────────────────────────────────────
@@ -424,6 +425,14 @@ impl std::error::Error for CardStreamError {}
 
 // ── Inbound Message Context ──────────────────────────────────────
 // Normalized inbound message from any channel.
+
+/// Bound the quoted reference identically at ingress, replay and insertion
+/// into an active turn. The current user message is handled independently.
+pub fn bounded_quoted_text(text: &str) -> Option<&str> {
+    let text = text.trim();
+    (!text.is_empty() && !crate::personal_assistant_im::contains_setup_material(text))
+        .then(|| crate::truncate_utf8(text, 2 * 1024))
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

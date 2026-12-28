@@ -1,7 +1,10 @@
+import type { ChatStopControl } from "./SideChatPanel"
 import { RightPanelShell } from "./right-panel/RightPanelShell"
 import { MacControlPanelContent } from "./MacControlPanelContent"
 
 interface MacControlPanelProps {
+  stopControl?: ChatStopControl | null
+  visible?: boolean
   sessionId?: string | null
   collapsed?: boolean
   animateOnMount?: boolean
@@ -14,6 +17,8 @@ interface MacControlPanelProps {
 export default function MacControlPanel({
   sessionId,
   collapsed = false,
+  stopControl,
+  visible = true,
   animateOnMount = false,
   onClose,
   onFloat,
@@ -27,7 +32,8 @@ export default function MacControlPanel({
       <MacControlPanelContent
         variant="docked"
         sessionId={sessionId}
-        active={!collapsed}
+        active={visible && !collapsed}
+        stopControl={stopControl}
         onClose={onClose}
         onFloat={onFloat}
         integrated

@@ -2,7 +2,9 @@ use axum::extract::Path;
 use axum::http::HeaderMap;
 use axum::{Extension, Json};
 use ha_channel::personal_assistant_im as service;
-use ha_core::personal_assistant_im::{AssistantImError, ConnectionView, PairingCode, SessionGrant};
+use ha_core::personal_assistant_im::{
+    AssistantImError, ConnectionView, ImPlatform, PairingCode, SessionGrant,
+};
 use serde::Deserialize;
 
 use crate::error::AppError;
@@ -35,7 +37,18 @@ fn api_error(error: anyhow::Error) -> AppError {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConfigureInput {
-    token: String,
+    #[serde(default)]
+    platform: ImPlatform,
+    token: Option<String>,
+    app_id: Option<String>,
+    login_id: Option<String>,
+    credentials: Option<service::PrivateLogin>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WechatLoginInput {
+    login_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -75,7 +88,26 @@ pub async fn personal_assistant_im_configure(
     Json(input): Json<ConfigureInput>,
 ) -> Result<Json<ConnectionView>, AppError> {
     require_owner(&auth, &headers)?;
-    service::configure(session_db()?.clone(), input.token)
+    service::configure(
+        session_db()?.clone(),
+        input.platform,
+        input.token,
+        input.app_id,
+        input.login_id,
+        input.credentials,
+    )
+    .await
+    .map(Json)
+    .map_err(api_error)
+}
+
+pub async fn personal_assistant_im_wechat_login(
+    Extension(auth): Extension<AuthState>,
+    headers: HeaderMap,
+    Json(input): Json<WechatLoginInput>,
+) -> Result<Json<service::WechatLogin>, AppError> {
+    require_owner(&auth, &headers)?;
+    service::wechat_login(session_db()?.clone(), input.login_id)
         .await
         .map(Json)
         .map_err(api_error)

@@ -1,7 +1,10 @@
 //! Explicit-owner UI operations for the private assistant.
 use axum::extract::Path;
 use axum::{Extension, Json};
-use ha_core::personal_assistant::{AssistantProfile, AssistantRequest, AssistantWatch};
+use ha_core::personal_assistant::{
+    items::AssistantCheckChange, AssistantError, AssistantProfile, AssistantReportStyle,
+    AssistantRequest, AssistantUnread, AssistantWatch,
+};
 use ha_core::session::SessionMeta;
 
 use crate::error::AppError;
@@ -24,6 +27,17 @@ pub struct UpdateProfileInput {
     pub profile: AssistantProfile,
 }
 
+pub async fn get_personal_assistant_unread(
+    Extension(auth): Extension<AuthState>,
+) -> Result<Json<AssistantUnread>, AppError> {
+    require_owner(&auth)?;
+    Ok(Json(
+        session_db()?
+            .run(|db| db.personal_assistant_unread())
+            .await?,
+    ))
+}
+
 pub async fn get_personal_assistant_profile(
     Extension(auth): Extension<AuthState>,
 ) -> Result<Json<AssistantProfile>, AppError> {
@@ -43,6 +57,35 @@ pub async fn update_personal_assistant_profile(
     Ok(Json(
         session_db()?
             .run(move |db| db.update_personal_assistant_profile(input.profile))
+            .await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateReportStyleInput {
+    pub report_style: AssistantReportStyle,
+}
+
+pub async fn get_personal_assistant_report_style(
+    Extension(auth): Extension<AuthState>,
+) -> Result<Json<AssistantReportStyle>, AppError> {
+    require_owner(&auth)?;
+    Ok(Json(
+        session_db()?
+            .run(|db| db.personal_assistant_report_style())
+            .await?,
+    ))
+}
+
+pub async fn update_personal_assistant_report_style(
+    Extension(auth): Extension<AuthState>,
+    Json(input): Json<UpdateReportStyleInput>,
+) -> Result<Json<AssistantReportStyle>, AppError> {
+    require_owner(&auth)?;
+    Ok(Json(
+        session_db()?
+            .run(move |db| db.update_personal_assistant_report_style(input.report_style))
             .await?,
     ))
 }
@@ -157,6 +200,34 @@ pub async fn continue_personal_assistant_item(
     Ok(Json(()))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RescheduleCheckInput {
+    pub change: AssistantCheckChange,
+}
+
+pub async fn reschedule_personal_assistant_check(
+    Extension(auth): Extension<AuthState>,
+    Path(id): Path<String>,
+    Json(input): Json<RescheduleCheckInput>,
+) -> Result<Json<()>, AppError> {
+    require_owner(&auth)?;
+    session_db()?
+        .run(move |db| db.reschedule_assistant_check(&id, input.change))
+        .await
+        .map_err(|error| match error.downcast_ref::<AssistantError>() {
+            Some(AssistantError::InvalidInput) => AppError::bad_request("Invalid check time"),
+            Some(
+                AssistantError::Conflict | AssistantError::Unavailable | AssistantError::Stopped,
+            ) => AppError::conflict_with_code(
+                "assistant_check_changed",
+                "Refresh the check before editing",
+            ),
+            _ => error.into(),
+        })?;
+    Ok(Json(()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +236,28 @@ mod tests {
     #[tokio::test]
     async fn every_assistant_route_rejects_a_no_auth_server_before_database_access() {
         let auth = AuthState::new(None, None, false);
+        let input = serde_json::from_value(serde_json::json!({
+            "change": {"itemRevision": 1, "checkVersion": "test", "when": {"kind": "now"}}
+        }))
+        .unwrap();
+        assert_eq!(
+            reschedule_personal_assistant_check(
+                Extension(auth.clone()),
+                Path("item".into()),
+                Json(input),
+            )
+            .await
+            .unwrap_err()
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            get_personal_assistant_unread(Extension(auth.clone()))
+                .await
+                .unwrap_err()
+                .status,
+            StatusCode::FORBIDDEN
+        );
         assert_eq!(
             get_personal_assistant_profile(Extension(auth.clone()))
                 .await
@@ -177,6 +270,25 @@ mod tests {
                 Extension(auth.clone()),
                 Json(UpdateProfileInput {
                     profile: ha_core::personal_assistant::default_assistant_profile()
+                }),
+            )
+            .await
+            .unwrap_err()
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            get_personal_assistant_report_style(Extension(auth.clone()))
+                .await
+                .unwrap_err()
+                .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            update_personal_assistant_report_style(
+                Extension(auth.clone()),
+                Json(UpdateReportStyleInput {
+                    report_style: AssistantReportStyle::Detailed,
                 }),
             )
             .await

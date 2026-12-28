@@ -74,12 +74,18 @@ export default function ScheduleEntityCard({
 
   useEffect(() => {
     void refresh().catch(() => undefined)
-    return getTransport().listen("cron:run_completed", (payload) => {
+    const onChange = (payload: unknown) => {
       const event = payload as { job_id?: unknown; jobId?: unknown }
       if (event.job_id === metadata.entityId || event.jobId === metadata.entityId) {
         void refresh().catch(() => undefined)
       }
-    })
+    }
+    const offRun = getTransport().listen("cron:run_completed", onChange)
+    const offJobs = getTransport().listen("cron:jobs_changed", onChange)
+    return () => {
+      offRun()
+      offJobs()
+    }
   }, [metadata.entityId, refresh])
 
   const job: CronJob | null = snapshot?.job ?? null

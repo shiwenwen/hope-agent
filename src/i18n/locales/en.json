@@ -353,6 +353,8 @@
     "whatsappHint": "Requires a WhatsApp bridge service running. Point to its HTTP API URL.",
     "autoTranscribeVoice": "Auto-transcribe voice messages",
     "autoTranscribeVoiceHint": "Transcribes inbound voice / audio via the configured Speech-to-Text model. Each message consumes STT API quota.",
+    "taskManagers": "Task managers",
+    "taskManagersHint": "Send /tasks in a direct chat to get the sender ID. Trusted users can view this chat’s tasks and result summaries and change times, pause or resume tasks for all recipients. Leave empty to disable.",
     "kbAccessOptIn": "Knowledge-base access",
     "kbAccessOptInHint": "Allow this channel to read and write attached knowledge spaces. Off by default. In group chats, also run /kb on in the chat to confirm it.",
     "removeWithCronTitle": "Remove account?",
@@ -440,6 +442,18 @@
       "frameAlt": "Browser frame"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "Background · This window only",
+        "stop": "Stop task",
+        "expand": "Enlarge window preview",
+        "unavailable": "Preview unavailable. Check Screen Recording access and the window’s status.",
+        "paused": "Preview paused. Inspect the window again to resume.",
+        "expired": "Preview expired. Inspect the window again to refresh.",
+        "waiting": "Waiting for a window. You can also capture a display manually.",
+        "taken_over": "You’re using this window. The preview will resume when you switch away.",
+        "verified": "Verified",
+        "submitted": "Submitted, unverified"
+      },
       "floatWindow": "Float window",
       "dockPanel": "Dock to panel",
       "resizeWindow": "Resize floating window",
@@ -465,6 +479,7 @@
         "displayN": "Display {{n}}"
       },
       "actions": {
+        "visual_click": "Visual click",
         "click": "Click",
         "dblclick": "Double click",
         "double_click": "Double click",
@@ -704,7 +719,7 @@
     "newChat": "New Chat",
     "newIncognitoChat": "Start incognito chat",
     "noMatchingSessions": "No matching sessions",
-    "noSearchResults": "No matching messages",
+    "noSearchResults": "No matching conversations or messages",
     "openFile": "Click to open file",
     "outputTokens": "Output",
     "pendingDelete": "Delete queued message",
@@ -904,7 +919,13 @@
     "roundLimitResumeButton": "Continue",
     "roundLimitResumeMessage": "Continue",
     "scrollToBottom": "Scroll to bottom",
-    "searchPlaceholder": "Search conversations...",
+    "searchConversations": "Search conversations",
+    "searchQuickActions": "Quick actions",
+    "searchTitles": "Conversation titles",
+    "searchMessages": "Messages",
+    "searchScope": "Search scope",
+    "searchFailed": "Search failed. Please try again.",
+    "searchPlaceholder": "Search conversation titles and messages…",
     "searchTruncatedHint": "Showing first {{count}} matches — refine the query for more.",
     "searching": "Searching...",
     "selectModel": "Select Model",
@@ -1598,6 +1619,7 @@
     "maxFailures": "Auto-disable after failures",
     "message": "Prompt",
     "messagePlaceholder": "The instruction sent to the agent when triggered, e.g. Summarize today's progress",
+    "mondayToFriday": "Mon–Fri",
     "minuteOfHour": "of every hour",
     "missed": "Missed",
     "missingProject": "Missing project",
@@ -1672,6 +1694,7 @@
     "viewCalendar": "Calendar",
     "viewConversations": "History",
     "viewList": "Tasks",
+    "weekdayRequired": "Select at least one day of the week.",
     "weekFri": "Fri",
     "weekMon": "Mon",
     "weekSat": "Sat",
@@ -12960,19 +12983,28 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "Delegated work reports",
+      "hint": "Hope uses this preference when reporting work you delegate from the Hope chat. Select No preference and save to remove it.",
+      "unset": "No preference",
+      "concise": "Concise",
+      "detailed": "Detailed",
+      "save": "Save preference",
+      "loadFailed": "Could not load the report preference. Reopen Assistant settings to try again."
+    },
     "im": {
       "identityInUse": "This bot is already used for work conversations. Create a separate assistant bot; the existing connection has not been changed.",
-      "title": "Connect Telegram",
-      "separateBot": "Create a dedicated Telegram bot for assistant chat, then pair your own private chat. Use your work bot for project conversations.",
+      "title": "Connect a private chat",
+      "separateBot": "Use one dedicated bot at a time. Pair your own private chat and keep your work bot separate.",
       "token": "Dedicated bot token",
       "connect": "Verify and connect bot",
       "botId": "Bot ID",
-      "userId": "Telegram user ID",
+      "userId": "User ID",
       "chatId": "Private chat ID",
       "pair": "Generate pairing code",
       "codeExpires": "Pairing code expires",
       "restartPairing": "Start pairing again",
-      "confirm": "Confirm this Telegram account",
+      "confirm": "Confirm my account",
       "unpair": "Unpair private chat",
       "remove": "Remove assistant bot",
       "paused": "Pause proactive notifications",
@@ -12984,7 +13016,7 @@
       "stop": "Stop delegated work",
       "completionNotice": "Receive completion notices",
       "expires": "Permission expires",
-      "statusOnly": "Telegram replies show work status. Open Hope to review source messages and results.",
+      "statusOnly": "Private replies show work status. Open Hope to review source messages and results.",
       "revoke": "Revoke access",
       "receipts": "Delivery receipts",
       "openBot": "Open bot in Telegram",
@@ -12993,7 +13025,7 @@
       "state": {
         "unpaired": "Connect your private chat to this bot.",
         "awaiting_code": "Send the pairing command to this bot in your own private chat.",
-        "awaiting_confirmation": "A private chat submitted the code. Confirm only after checking that this Telegram identity is yours.",
+        "awaiting_confirmation": "A private chat submitted the code. Check that the account below is yours before confirming.",
         "awaiting_activation": "Return to the bot’s private chat and press Enable. Only new messages after that step can be accepted.",
         "active": "Your private chat is enabled. Choose the work it may access below."
       },
@@ -13006,11 +13038,41 @@
       },
       "notificationPolicy": "Proactive notices: quiet from {{start}} to {{end}}; at most {{limit}} per local day. Replies to your messages are not limited by this policy.",
       "notificationTimezone": "Owner time zone: {{timezone}}",
-      "notificationTimezoneRequired": "Proactive notices are disabled. Set a valid IANA time zone in your owner profile to enable them.",
+      "notificationTimezoneRequired": "Proactive notifications are off. Choose a reminder channel and set a valid IANA time zone in the reminder settings.",
       "deferred": {
         "timezone_required": "Waiting for a valid owner time zone",
         "quiet_hours": "Waiting for quiet hours to end",
         "daily_limit": "Daily notice limit reached"
+      },
+      "activateDirect": "In the same chat, copy and send the entire /ha_activate command from the bot. You can then delegate work.",
+      "feishu": "Feishu",
+      "tenant": "Tenant ID",
+      "replace": "Switch bot",
+      "replaceHint": "Connecting a new bot revokes the current pairing and work permissions. Pair again and grant access to the new bot.",
+      "enableHint": "To get reminders, turn off pause, choose “{{route}}” for notifications and allow completion notices for the work you select.",
+      "qrFailed": "Unable to check WeChat login. Scan a new code.",
+      "verifyFailed": "Verification failed. Check the credentials, bot permissions and network, then try again.",
+      "bridgeToken": "Bridge token",
+      "saslPassword": "SASL password",
+      "webhook": "Forward the public HTTPS webhook to this local address on the device running Hope. Update the destination after replacing the connection.",
+      "setup": {
+        "feishu": "Enable a bot in a custom Feishu app. Subscribe to incoming messages over a persistent connection, allow private messages in both directions and publish the app.",
+        "wechat": "Check the bot identity after scanning.",
+        "qqbot": "Use an official QQ bot with private chat enabled.",
+        "lark": "Enable a bot in a custom Lark app. Subscribe to incoming messages over a persistent connection, enable private messaging in both directions and publish the app.",
+        "wecom": "Use a dedicated WeCom AI bot with persistent connections and proactive sending enabled. Only one connection can use the bot.",
+        "discord": "Use a dedicated Discord bot with DMs enabled. Send the pairing command in a one-to-one DM.",
+        "slack": "Enable Socket Mode and subscribe to message.im. The app token needs connections:write. The bot needs im:history and chat:write.",
+        "whatsapp": "Use a signed-in, dedicated WhatsApp bridge over HTTPS or http://127.0.0.1:port. Platform messaging windows apply to reminders.",
+        "signal": "Run a multi-account signal-cli HTTP daemon locally. Enter the phone number with country code and the port on 127.0.0.1.",
+        "imessage": "Requires a Mac with imsg 0.16.0+ installed and authorized. Hope uses this Mac’s Messages account for iMessage DMs only. Pair from another account.",
+        "line": "Enable the LINE Messaging API and push messages. Add the bot as a friend and configure its HTTPS webhook after connecting.",
+        "googlechat": "Use a Chat app and service account in the same Google Cloud project. Set the authentication audience to the project number and configure the HTTPS endpoint after connecting.",
+        "irc": "Use an IRCv3 server that enforces nickname ownership. Requires TLS on 6697, SASL PLAIN, account tags, server time, message IDs and echo. Both nicks must match the accounts."
+      },
+      "limits": {
+        "wechat": "Reminders use your latest chat context. Send another message if it expires.",
+        "qqbot": "Replies go to that chat. Proactive reminders depend on platform permissions and quotas."
       }
     },
     "stop": "Stop work",
@@ -13024,7 +13086,7 @@
     "opening": "Opening your assistant…",
     "source": "Open source",
     "unavailable": "This item is no longer available.",
-    "attention": "Needs attention ({{count}})",
+    "attention": "Unread and pending ({{count}})",
     "blocked": "New blocker",
     "awaiting_acceptance": "Awaiting your acceptance",
     "status": {
@@ -13054,7 +13116,7 @@
         "heart": "Heart avatar"
       },
       "identityHint": "This identity belongs to your personal assistant. It is separate from other Agents and your own profile.",
-      "botIdentityHint": "Telegram manages the Bot name and avatar separately. Changes here do not update the Bot profile."
+      "botIdentityHint": "Each platform manages its bot name and avatar. Changes to your Hope profile stay in Hope."
     },
     "welcomeTitle": "I’m {{name}}",
     "welcomeBody": "Tell me what you’d like to work on. You can return here to continue the conversation or check delegated work.",
@@ -13063,6 +13125,25 @@
     "completionCriteria": "Completion criteria",
     "waitingFor": "Waiting for",
     "nextCheck": "Next check",
+    "answerHere": "Answer here",
+    "groups": {
+      "attention": "Needs your attention",
+      "scheduled": "Scheduled checks",
+      "active": "In progress",
+      "finished": "Finished"
+    },
+    "check": {
+      "now": "Check now",
+      "change": "Change time",
+      "localTime": "Check time (local)",
+      "window": "Choose a future time before {{time}}. The allowance and deadline stay the same.",
+      "due": "Check due. Waiting for the scheduler.",
+      "expired": "This assignment has expired.",
+      "unscheduled": "No automatic check scheduled.",
+      "requested": "Requested a check as soon as possible.",
+      "updated": "Check time updated.",
+      "failed": "Couldn’t confirm the change. Refresh the item and try again."
+    },
     "openResult": "Open result",
     "executionHistory": "Execution history",
     "emptyItems": "Tell Hope what you need; it will follow the work through.",

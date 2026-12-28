@@ -92,6 +92,22 @@ pub trait ChannelPlugin: Send + Sync + 'static {
         self.capabilities().supports_buttons
     }
 
+    /// Replace an existing interactive message, clearing all actions when
+    /// buttons is empty. An ambiguous provider outcome must never be retried
+    /// as a fresh send. Callers retain and validate the original route.
+    async fn update_interaction(
+        &self,
+        _account_id: &str,
+        _chat_id: &str,
+        _message_id: &str,
+        _text: &str,
+        _buttons: &[Vec<InlineButton>],
+    ) -> std::result::Result<(), ReplyStreamError> {
+        Err(ReplyStreamError::unsupported(
+            "Interaction edits unavailable",
+        ))
+    }
+
     /// Validate terminal inline actions without performing a platform
     /// mutation. The worker invokes this before final text/media delivery so
     /// adapters can reject provider-specific limits atomically, including

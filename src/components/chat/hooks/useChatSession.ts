@@ -122,6 +122,8 @@ interface UseChatSessionOptions {
   onSessionNavigated?: () => void
   onUnreadCountChange?: (count: number) => void
   onSidebarAggregatesChanged?: () => void
+  assistantLatestUnreadId?: number | null
+  onAssistantRead?: () => void
   /** Current chat is selected, focused, visible, and following its latest tail. */
   activeSessionReadable: boolean
   /** Ref form for transport callbacks that must avoid stale render closures. */
@@ -137,6 +139,8 @@ export function useChatSession({
   onSessionNavigated,
   onUnreadCountChange,
   onSidebarAggregatesChanged,
+  assistantLatestUnreadId,
+  onAssistantRead,
   activeSessionReadable,
   activeSessionReadableRef,
 }: UseChatSessionOptions): UseChatSessionReturn {
@@ -592,9 +596,9 @@ export function useChatSession({
     const schedule = (raw: unknown) => {
       const payload =
         raw && typeof raw === "object"
-          ? (raw as { domain?: "regular" | "channel" | "cron" | null })
+          ? (raw as { domain?: "regular" | "channel" | "cron" | "personal_assistant" | null })
           : null
-      if (payload?.domain === "cron") return
+      if (payload?.domain === "cron" || payload?.domain === "personal_assistant") return
       if (payload?.domain !== "channel") needsRegularAggregate = true
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
@@ -738,12 +742,67 @@ export function useChatSession({
     null,
   )
 
+  const readingAssistant = sessions.some(
+    (row) => row.id === currentSessionId && row.kind === "personal_assistant",
+  )
+  const assistantInHistory = readingAssistant && hasMoreAfter
+
+  // A Home reply may arrive on another client while this window stays on
+  // the same session. Reconcile the live tail before the normal paint-bound
+  // receipt advances. Never replace a search window or a streaming bubble.
+  useEffect(() => {
+    const sessionId = currentSessionId
+    if (
+      !readingAssistant ||
+      !sessionId ||
+      !activeSessionReadable ||
+      loading ||
+      historyLoading ||
+      hasMoreAfter ||
+      assistantLatestUnreadId == null ||
+      assistantLatestUnreadId <= (renderedThroughMessageId ?? 0) ||
+      failedSessionLoadsRef.current.has(sessionId) ||
+      loadingSessionsRef.current.has(sessionId)
+    )
+      return
+    let cancelled = false
+    const transport = getTransport()
+    const version = switchVersionRef.current
+    void reloadAndMergeSessionMessages({
+      sessionId,
+      pageSize: PAGE_SIZE,
+      sessionCacheRef,
+      setMessages,
+      shouldApply: () =>
+        !cancelled &&
+        transport === getTransport() &&
+        version === switchVersionRef.current &&
+        currentSessionIdRef.current === sessionId &&
+        activeSessionReadableRef.current &&
+        !loadingSessionsRef.current.has(sessionId),
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    readingAssistant,
+    currentSessionId,
+    activeSessionReadable,
+    activeSessionReadableRef,
+    loading,
+    historyLoading,
+    hasMoreAfter,
+    assistantLatestUnreadId,
+    renderedThroughMessageId,
+  ])
+
   useEffect(() => {
     const sessionId = currentSessionId
     if (
       !activeSessionReadable ||
       !sessionId ||
       renderedThroughMessageId === null ||
+      assistantInHistory ||
       historyLoading ||
       failedSessionLoadsRef.current.has(sessionId)
     ) {
@@ -778,6 +837,7 @@ export function useChatSession({
             throughMessageId: renderedThroughMessageId,
           })
           .then(async () => {
+            if (readingAssistant) onAssistantRead?.()
             if (cancelled || currentSessionIdRef.current !== sessionId) return
             // Re-read the row instead of optimistically forcing it to zero: a
             // newer assistant row may have landed after the rendered watermark
@@ -807,6 +867,9 @@ export function useChatSession({
     currentSessionId,
     historyLoading,
     onSidebarAggregatesChanged,
+    readingAssistant,
+    assistantInHistory,
+    onAssistantRead,
     renderedThroughMessageId,
     reloadSessions,
     reloadUnreadTotal,

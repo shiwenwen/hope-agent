@@ -10,7 +10,7 @@ interface ControlPanelHeaderProps {
   title: string
   badge?: ReactNode
   onFloat?: () => void
-  onRefresh: () => void
+  onRefresh?: () => void
   onClose: () => void
   /** Frame controls live in the workbench tab/header when integrated. */
   showFrameControls?: boolean
@@ -46,18 +46,20 @@ export function ControlPanelHeader({
           </Button>
         </IconTip>
       )}
-      <IconTip label={t("chat.browserPanel.refresh")}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 w-7 p-0"
-          onClick={onRefresh}
-          aria-label={t("chat.browserPanel.refresh")}
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-        </Button>
-      </IconTip>
+      {onRefresh && (
+        <IconTip label={t("chat.browserPanel.refresh")}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0"
+            onClick={onRefresh}
+            aria-label={t("chat.browserPanel.refresh")}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </Button>
+        </IconTip>
+      )}
       {showFrameControls && (
         <IconTip label={t("chat.browserPanel.close")}>
           <Button

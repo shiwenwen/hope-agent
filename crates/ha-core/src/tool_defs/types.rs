@@ -267,6 +267,7 @@ impl ToolDefinition {
                 "dock",
                 "spaces",
                 "windows",
+                "background",
                 "act",
                 "menu",
                 "clipboard",
@@ -305,7 +306,7 @@ impl ToolDefinition {
                 properties.insert((*field).to_string(), schema.clone());
             }
         }
-        let required = augmented
+        let mut required = augmented
             .get("required")
             .and_then(Value::as_array)
             .map(|items| {
@@ -317,6 +318,42 @@ impl ToolDefinition {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        if self.name == crate::tool_defs::TOOL_MAC_CONTROL && action == "background" {
+            properties.insert("op".into(), json!({
+                "type": "string",
+                "enum": ["inspect", "set_value", "click", "scroll", "menu_list", "menu", "type", "press", "hotkey", "visual_find", "visual_click"],
+                "description": "Inspect before set_value(fieldId,value), type(fieldId,text,insertAt?), press(fieldId,key), click(controlId,controlLabel) or scroll(controlId,direction,amount?). Use menu_list(path?) then menu(controlId,path) or hotkey(controlId,path,keys). Only if needed, visual_find(controlLabel) then visual_click(controlId,controlLabel,visualMethod). Use expectLabel for a new visible result. Never replay unverified actions."
+            }));
+            properties.insert("key".into(),json!({
+                "type":"string", "enum":["left","right","home","end","select_all","backspace","delete","enter"],
+                "description":"One edit in a field with supportsSelection. Enter inserts a newline only in multiline text."
+            }));
+            properties.insert("keys".into(),json!({
+                "type":"array", "items":{"type":"string"}, "minItems":2,"maxItems":5,
+                "description":"Exact keys returned by menu_list. Invokes only the bound menu item, never global keys."
+            }));
+            properties.insert("text".into(),json!({
+                "type":"string","description":"Literal text for type. Use insertAt start or end for fields with no selection."
+            }));
+            properties.insert("path".into(), json!({
+                "type": "array", "items": {"type":"string"}, "maxItems": 8,
+                "description": "Exact menu title segments. Omit to list top-level menus. For a leaf include its final title."
+            }));
+            required.extend(["op", "bundleId", "windowTitle"].map(Value::from));
+        } else if self.name == crate::tool_defs::TOOL_MAC_CONTROL
+            && matches!(
+                action,
+                "apps" | "windows" | "spaces" | "dock" | "act" | "menu" | "clipboard" | "dialog"
+            )
+        {
+            properties.insert(
+                "foreground".into(),
+                all_properties.get("foreground")?.clone(),
+            );
+            if action == "spaces" {
+                properties.get_mut("direction")?["enum"] = json!(["left", "right"]);
+            }
+        }
         let parameters = json!({
             "type": "object",
             "properties": properties,
@@ -572,12 +609,45 @@ fn variant_fields(tool: &str, action: &str) -> Option<&'static [&'static str]> {
         (crate::tool_defs::TOOL_MAC_CONTROL, "spaces") => {
             Some(&["op", "spaceId", "spaceIndex", "direction", "windowId"])
         }
-        (crate::tool_defs::TOOL_MAC_CONTROL, "windows") => {
-            Some(&["op", "windowScope", "windowId", "x", "y", "width", "height"])
-        }
+        (crate::tool_defs::TOOL_MAC_CONTROL, "windows") => Some(&[
+            "op",
+            "windowScope",
+            "windowId",
+            "target",
+            "x",
+            "y",
+            "width",
+            "height",
+        ]),
+        (crate::tool_defs::TOOL_MAC_CONTROL, "background") => Some(&[
+            "op",
+            "bundleId",
+            "windowTitle",
+            "fieldId",
+            "value",
+            "controlId",
+            "controlLabel",
+            "direction",
+            "amount",
+            "path",
+            "text",
+            "insertAt",
+            "key",
+            "keys",
+            "expectLabel",
+            "rewritePlainText",
+            "visualMethod",
+        ]),
         (crate::tool_defs::TOOL_MAC_CONTROL, "act") => Some(&[
             "op",
             "target",
+            "bundleId",
+            "windowTitle",
+            "controlId",
+            "controlLabel",
+            "fieldId",
+            "direction",
+            "amount",
             "x",
             "y",
             "fromX",
@@ -607,6 +677,9 @@ fn variant_fields(tool: &str, action: &str) -> Option<&'static [&'static str]> {
         ]),
         (crate::tool_defs::TOOL_MAC_CONTROL, "menu") => Some(&[
             "op",
+            "bundleId",
+            "windowTitle",
+            "controlId",
             "scope",
             "path",
             "menuIndex",

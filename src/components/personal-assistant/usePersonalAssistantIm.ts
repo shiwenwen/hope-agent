@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { TRANSPORT_EVENT_RESYNC_REQUIRED } from "@/lib/transport"
 import { getTransportRevision, useTransport, useTransportRevision } from "@/lib/transport-provider"
 
+import type { AssistantImPlatform } from "./assistantImPlatforms"
+export type { AssistantImPlatform } from "./assistantImPlatforms"
+
 export interface AssistantImConnection {
+  platform?: AssistantImPlatform
+  peer?: { user: string; chat: string; tenant?: string | null } | null
   connectionId: string
   botId: number
   botUsername: string
@@ -161,5 +166,22 @@ export function usePersonalAssistantIm(enabled = true) {
   )
 
   const data = enabled && snapshot?.revision === revision ? snapshot.data : null
-  return { data, loading, pending, feedback, error, revision, checkedAt, refresh, mutate }
+  const clearFeedback = () => {
+    if (!data || mutationInFlight.current) return
+    clearTimeout(feedbackTimer.current)
+    setError(null)
+    setFeedback(null)
+  }
+  return {
+    data,
+    loading,
+    pending,
+    feedback,
+    error,
+    revision,
+    checkedAt,
+    refresh,
+    mutate,
+    clearFeedback,
+  }
 }

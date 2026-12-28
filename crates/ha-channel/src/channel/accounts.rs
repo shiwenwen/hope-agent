@@ -150,6 +150,9 @@ pub async fn add_account(
         notify_session_eviction: parsed_channel_id != ChannelId::WeCom,
         notify_startup: parsed_channel_id != ChannelId::WeCom,
     };
+    let _direct_guard =
+        crate::personal_assistant_im::direct_bot_guard(&parsed_channel_id, &account.credentials)
+            .await?;
     let _telegram_guard = if parsed_channel_id == ChannelId::Telegram {
         Some(crate::personal_assistant_im::configuration_guard().await?)
     } else {
@@ -217,6 +220,15 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
         .find_account(account_id)
         .cloned()
         .ok_or_else(|| anyhow!("Account not found"))?;
+    let _direct_guard = if params.credentials.is_some() || params.enabled == Some(true) {
+        crate::personal_assistant_im::direct_bot_guard(
+            &snapshot.channel_id,
+            params.credentials.as_ref().unwrap_or(&snapshot.credentials),
+        )
+        .await?
+    } else {
+        None
+    };
     let check_identity = snapshot.channel_id == ChannelId::Telegram
         && (params.credentials.is_some()
             || params.settings.is_some()
@@ -238,6 +250,7 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
     } else {
         None
     };
+    let check_direct_identity = _direct_guard.is_some();
     let expected_credentials = snapshot.credentials;
     // All dup-check + patch application run inside `mutate_config_async` so a
     // concurrent write can't win the save race and clobber this update (config
@@ -254,7 +267,9 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
                 .position(|a| a.id == account_id_owned)
                 .ok_or_else(|| anyhow!("Account '{}' not found", account_id_owned))?;
             let channel_id = store.channels.accounts[idx].channel_id.clone();
-            if check_identity && store.channels.accounts[idx].credentials != expected_credentials {
+            if (check_identity || check_direct_identity)
+                && store.channels.accounts[idx].credentials != expected_credentials
+            {
                 return Err(
                     ha_core::personal_assistant_im::AssistantImError::StaleGeneration.into(),
                 );
@@ -305,6 +320,7 @@ pub async fn update_account(account_id: &str, params: UpdateAccountParams) -> Re
                 // confirmations changed in-chat meanwhile. Preserve the current
                 // on-disk value (and drop any stale copy the caller sent).
                 preserve_kb_access_chats(&mut s, &account.settings);
+                apply_task_managers(&mut s, &account.settings)?;
                 account.settings = s;
             }
             if let Some(sec) = params.security {
@@ -457,6 +473,45 @@ pub async fn remove_account(account_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// An unrelated settings save must never reinstate a revoked task manager.
+/// Only the owner editor supplies a changed list and its expected prior value.
+fn apply_task_managers(
+    settings: &mut serde_json::Value,
+    current: &serde_json::Value,
+) -> Result<()> {
+    use ha_core::channel::types::SETTINGS_KEY_TASK_MANAGER_IDS as KEY;
+    let Some(fields) = settings.as_object_mut() else {
+        return Ok(());
+    };
+    let expected = fields.remove("expectedTaskManagerIds");
+    let old = current.get(KEY);
+    if let Some(expected) = expected {
+        let empty = serde_json::json!([]);
+        if &expected != old.unwrap_or(&empty) {
+            return Err(anyhow!("Task managers changed. Reopen the account editor."));
+        }
+        let valid = fields
+            .get(KEY)
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|ids| {
+                ids.iter().all(|id| {
+                    id.as_str().is_some_and(|s| {
+                        !s.is_empty()
+                            && s.trim() == s
+                            && s != "*"
+                            && !s.chars().any(char::is_control)
+                    })
+                })
+            });
+        anyhow::ensure!(valid, "Invalid task manager IDs");
+    } else if let Some(old) = old {
+        fields.insert(KEY.into(), old.clone());
+    } else {
+        fields.remove(KEY);
+    }
+    Ok(())
+}
+
 /// WS8: overwrite `new_settings`' `kbAccessChats` with the on-disk value. The
 /// per-group KB-access confirmation list is owned by the in-chat `/kb` command
 /// (via `mutate_config`), not the account-edit dialog, so a stale dialog snapshot
@@ -481,6 +536,21 @@ fn preserve_kb_access_chats(new_settings: &mut serde_json::Value, on_disk: &serd
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn unrelated_saves_cannot_restore_revoked_task_managers() {
+        let mut stale = json!({"taskManagerIds": ["old"], "imReplyMode":"split"});
+        let current = json!({"taskManagerIds":[]});
+        apply_task_managers(&mut stale, &current).unwrap();
+        assert_eq!(stale, json!({"taskManagerIds":[], "imReplyMode":"split"}));
+        let mut patch = json!({"taskManagerIds":["new"], "expectedTaskManagerIds":["old"]});
+        assert!(apply_task_managers(&mut patch, &current).is_err());
+        let mut patch = json!({"taskManagerIds":["new"], "expectedTaskManagerIds":[]});
+        apply_task_managers(&mut patch, &current).unwrap();
+        assert_eq!(patch, json!({"taskManagerIds":["new"]}));
+        let mut wildcard = json!({"taskManagerIds":["*"], "expectedTaskManagerIds":[]});
+        assert!(apply_task_managers(&mut wildcard, &current).is_err());
+    }
 
     #[test]
     fn only_persisted_absence_rechecks_a_parked_delivery_surface() {

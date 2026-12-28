@@ -55,6 +55,7 @@ pub struct DeliveryReport {
     /// Targets we actually attempted to send to (whitelisted + account present).
     pub attempted: usize,
     pub succeeded: usize,
+    delivered_routes: Vec<String>,
     pub failed: usize,
     /// Skipped: not in the `channel_conversations` whitelist.
     pub skipped_unverified: usize,
@@ -63,6 +64,30 @@ pub struct DeliveryReport {
 }
 
 impl DeliveryReport {
+    /// Commit the aggregate and its individual positive receipts together.
+    /// A storage error cannot turn a failed or unverified target into a reader.
+    pub async fn record_terminal(
+        &self,
+        db: &std::sync::Arc<ha_core::cron::CronDB>,
+        run_log_id: i64,
+    ) {
+        let db = db.clone();
+        let status = self.run_log_status();
+        let routes = self.delivered_routes.clone();
+        let result = ha_core::blocking::run_blocking(move || {
+            db.update_terminal_run_delivery_status(run_log_id, status, &routes)
+        })
+        .await;
+        if result.is_err() {
+            app_warn!(
+                "cron",
+                "delivery",
+                "Unable to record delivery for run {}",
+                run_log_id
+            );
+        }
+    }
+
     fn total(&self) -> usize {
         self.attempted + self.skipped_unverified + self.skipped_missing_account
     }
@@ -294,7 +319,7 @@ pub async fn deliver_results(job: &CronJob, outcome: DeliveryOutcome<'_>) -> Del
                     )
                     .await
                     {
-                        Ok(Ok(_)) => {
+                        Ok(Ok(result)) if result.success => {
                             app_info!(
                                 "cron",
                                 "delivery",
@@ -305,6 +330,10 @@ pub async fn deliver_results(job: &CronJob, outcome: DeliveryOutcome<'_>) -> Del
                                 attempt
                             );
                             return (idx, TargetResult::Delivered { was_stale });
+                        }
+                        Ok(Ok(_)) => {
+                            // A provider can reject a send without a transport error.
+                            return (idx, TargetResult::Failed);
                         }
                         Ok(Err(e)) => format!("{e}"),
                         Err(_) => format!("send timeout after {SEND_TIMEOUT_SECS}s"),
@@ -362,6 +391,11 @@ pub async fn deliver_results(job: &CronJob, outcome: DeliveryOutcome<'_>) -> Del
             TargetResult::Delivered { was_stale } => {
                 report.attempted += 1;
                 report.succeeded += 1;
+                report
+                    .delivered_routes
+                    .push(ha_core::cron::delivery_route_key(
+                        &job.delivery_targets[idx],
+                    ));
                 if was_stale {
                     clear_stale.insert(account_id());
                 }

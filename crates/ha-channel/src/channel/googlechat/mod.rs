@@ -25,25 +25,13 @@ use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex};
 use tokio_util::sync::CancellationToken;
 
-use crate::channel::webhook_server::{WebhookServer, DEFAULT_WEBHOOK_PORT};
+use crate::channel::webhook_server::{get_or_start_webhook_server, WEBHOOK_SERVER};
 use api::GoogleChatApi;
 use auth::GoogleChatAuth;
 use format::MessageSyntax;
 use ha_core::channel::traits::ChannelPlugin;
 use ha_core::channel::types::*;
 use lru::LruCache;
-
-/// Global webhook server instance, shared across all webhook-based channels.
-static WEBHOOK_SERVER: tokio::sync::OnceCell<Arc<WebhookServer>> =
-    tokio::sync::OnceCell::const_new();
-
-/// Get or start the global webhook server.
-async fn get_or_start_webhook_server() -> Result<Arc<WebhookServer>> {
-    let server = WEBHOOK_SERVER
-        .get_or_try_init(|| async { WebhookServer::start(DEFAULT_WEBHOOK_PORT).await })
-        .await?;
-    Ok(server.clone())
-}
 
 /// Running account state for a Google Chat bot.
 struct RunningAccount {
@@ -249,6 +237,7 @@ impl ChannelPlugin for GoogleChatPlugin {
         inbound_tx: mpsc::Sender<InboundEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
+        crate::personal_assistant_im::claim_direct_bot_start(account).await?;
         let cred_json = Self::extract_credentials_json(&account.credentials)?;
         let _webhook_base_url = Self::extract_webhook_base_url(&account.credentials);
         let project_number = Self::extract_project_number(&account.credentials);

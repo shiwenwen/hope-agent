@@ -353,6 +353,8 @@
     "whatsappHint": "需要运行 WhatsApp 桥接服务，填写其 HTTP API 地址",
     "autoTranscribeVoice": "自动转录语音消息",
     "autoTranscribeVoiceHint": "通过 STT 子系统转录入站语音/音频消息；每条消耗 STT API 配额。",
+    "taskManagers": "任务管理者",
+    "taskManagersHint": "在私聊发送 /tasks 查看发送者 ID。只添加可信用户，他们可查看本聊天的任务和成果摘要，并调整时间、暂停或恢复任务，影响所有接收方。留空则关闭。",
     "kbAccessOptIn": "知识空间访问",
     "kbAccessOptInHint": "允许该渠道读写已挂载的知识空间。默认关闭。群聊还需在聊天中执行 /kb on 单独确认。",
     "removeWithCronTitle": "删除账号？",
@@ -440,6 +442,18 @@
       "frameAlt": "浏览器画面"
     },
     "controlPanel": {
+      "background": {
+        "windowOnly": "后台操作 · 仅此窗口",
+        "stop": "停止任务",
+        "expand": "放大窗口预览",
+        "unavailable": "暂时无法预览此窗口。请检查录屏权限和窗口状态。",
+        "paused": "预览已暂停。再次检查目标窗口后可继续。",
+        "expired": "预览已过期。再次检查目标窗口可刷新。",
+        "waiting": "等待窗口画面。也可以手动截取显示器。",
+        "taken_over": "你正在使用此窗口。切换窗口后自动恢复预览。",
+        "verified": "已验证",
+        "submitted": "已提交，结果待确认"
+      },
       "floatWindow": "悬浮小窗",
       "dockPanel": "停靠回面板",
       "resizeWindow": "调整悬浮窗大小",
@@ -465,6 +479,7 @@
         "displayN": "显示器 {{n}}"
       },
       "actions": {
+        "visual_click": "视觉点击",
         "click": "点击",
         "dblclick": "双击",
         "double_click": "双击",
@@ -704,7 +719,7 @@
     "newChat": "新建对话",
     "newIncognitoChat": "开启无痕对话",
     "noMatchingSessions": "没有匹配的会话",
-    "noSearchResults": "没有匹配的消息",
+    "noSearchResults": "没有匹配的会话或消息",
     "openFile": "点击打开文件",
     "outputTokens": "输出",
     "pendingDelete": "删除排队消息",
@@ -904,7 +919,13 @@
     "roundLimitResumeButton": "继续",
     "roundLimitResumeMessage": "继续",
     "scrollToBottom": "回到底部",
-    "searchPlaceholder": "搜索会话…",
+    "searchConversations": "搜索会话",
+    "searchQuickActions": "快捷操作",
+    "searchTitles": "会话标题",
+    "searchMessages": "消息内容",
+    "searchScope": "搜索范围",
+    "searchFailed": "搜索失败，请重试",
+    "searchPlaceholder": "搜索会话标题和消息…",
     "searchTruncatedHint": "已显示前 {{count}} 条匹配，请细化关键词查看更多。",
     "searching": "搜索中…",
     "selectModel": "选择模型",
@@ -1598,6 +1619,7 @@
     "maxFailures": "连续失败自动禁用次数",
     "message": "提示词",
     "messagePlaceholder": "定时触发时发送给 Agent 的指令，例如：总结今天的工作进展",
+    "mondayToFriday": "周一至周五",
     "minuteOfHour": "分钟执行",
     "missed": "已过期",
     "missingProject": "项目不存在",
@@ -1672,6 +1694,7 @@
     "viewCalendar": "日历",
     "viewConversations": "历史",
     "viewList": "任务",
+    "weekdayRequired": "请至少选择一周中的一天。",
     "weekFri": "五",
     "weekMon": "一",
     "weekSat": "六",
@@ -12960,19 +12983,28 @@
     }
   },
   "personalAssistant": {
+    "reportStyle": {
+      "title": "交办汇报偏好",
+      "hint": "Hope 汇报你从主对话交办的工作时会使用此偏好。选择「无偏好」并保存即可删除。",
+      "unset": "无偏好",
+      "concise": "简明",
+      "detailed": "详细",
+      "save": "保存偏好",
+      "loadFailed": "无法读取汇报偏好。请重新打开助手设置再试。"
+    },
     "im": {
       "identityInUse": "这个机器人已用于工作会话。请为个人助手新建一个机器人，现有连接没有改变。",
-      "title": "连接 Telegram",
-      "separateBot": "为个人助手配置专用 Telegram 机器人，并配对本人的私聊。项目工作对话使用工作机器人。",
+      "title": "连接个人私聊",
+      "separateBot": "一次可连接一个专用机器人。请用自己的账号配对，工作会话的机器人需分开使用。",
       "token": "专用机器人令牌",
       "connect": "核对身份并连接",
       "botId": "机器人 ID",
-      "userId": "Telegram 用户 ID",
+      "userId": "用户 ID",
       "chatId": "本人私聊 ID",
       "pair": "生成配对码",
       "codeExpires": "配对码到期时间",
       "restartPairing": "重新开始配对",
-      "confirm": "确认此 Telegram 账号",
+      "confirm": "确认是我的账号",
       "unpair": "解除本人私聊配对",
       "remove": "移除助手机器人",
       "paused": "暂停主动通知",
@@ -12984,7 +13016,7 @@
       "stop": "停止交办工作",
       "completionNotice": "接收完成提醒",
       "expires": "权限到期时间",
-      "statusOnly": "Telegram 回复展示工作状态。来源消息与结果可在 Hope 查看。",
+      "statusOnly": "私聊只显示工作状态，原消息和结果可在 Hope 查看。",
       "revoke": "撤回权限",
       "receipts": "投递回执",
       "openBot": "在 Telegram 打开机器人",
@@ -12993,7 +13025,7 @@
       "state": {
         "unpaired": "请连接此机器人的本人私聊。",
         "awaiting_code": "请在此机器人的本人私聊中发送配对命令。",
-        "awaiting_confirmation": "有个私聊提交了配对码。请核对这个 Telegram 身份确实属于你，再确认。",
+        "awaiting_confirmation": "有人提交了配对码。请先核对下方的账号，确认本人发送后再继续。",
         "awaiting_activation": "请回到此机器人的私聊中点「启用」。此后新发的消息才会受理。",
         "active": "本人私聊已启用，请在下方选择允许操作的工作。"
       },
@@ -13006,11 +13038,41 @@
       },
       "notificationPolicy": "主动通知：{{start}}–{{end}} 勿扰，每个当地日最多 {{limit}} 条。此策略不限制对你消息的即时回复。",
       "notificationTimezone": "主人时区：{{timezone}}",
-      "notificationTimezoneRequired": "主动通知已关闭。请在主人资料中设置有效的 IANA 时区后启用。",
+      "notificationTimezoneRequired": "主动通知已关闭。请在「主动关注」选择提醒渠道并设置有效的 IANA 时区。",
       "deferred": {
         "timezone_required": "等待有效的主人时区",
         "quiet_hours": "等待勿扰时段结束",
         "daily_limit": "已达到每日通知上限"
+      },
+      "activateDirect": "回到同一私聊，复制机器人发来的 /ha_activate 命令并整行发送。启用后即可交办。",
+      "feishu": "飞书",
+      "tenant": "租户 ID",
+      "replace": "切换机器人",
+      "replaceHint": "连接成功后，原私聊和工作授权将失效。新机器人需重新配对和授权。",
+      "enableHint": "要接收主动提醒，请关闭上方的暂停开关，选择「{{route}}」作为提醒渠道，并为目标工作开启完成提醒。",
+      "qrFailed": "无法读取微信登录状态，请重新扫码。",
+      "verifyFailed": "连接未通过验证。请检查凭据、机器人权限和网络后重试。",
+      "bridgeToken": "桥接服务令牌",
+      "saslPassword": "SASL 密码",
+      "webhook": "请将公网 HTTPS 回调转发到 Hope 所在设备的这个本地地址。更换连接后请更新转发地址。",
+      "setup": {
+        "feishu": "用飞书自建应用启用机器人，通过长连接订阅接收消息事件，开通私聊收发权限并发布。",
+        "wechat": "扫码后请确认机器人身份。",
+        "qqbot": "请使用支持单聊的 QQ 官方机器人。",
+        "lark": "在 Lark 自建应用中启用机器人，订阅长连接收消息事件，开通私聊收发权限后发布。",
+        "wecom": "使用支持长连接和主动发送的企业微信智能机器人。每个机器人只供一个连接使用。",
+        "discord": "使用专用 Discord 机器人并允许私信。请从一对一私信发送配对命令。",
+        "slack": "启用 Socket Mode，订阅 message.im。应用令牌需有 connections:write，机器人需有 im:history 和 chat:write。",
+        "whatsapp": "使用已登录的独立 WhatsApp 桥接服务，填写 HTTPS 地址或带端口的本机地址（如 http://127.0.0.1:3000）。提醒受平台发送窗口限制。",
+        "signal": "先在本机运行 signal-cli 的多账号 HTTP 守护进程，填写含国家码的号码和 127.0.0.1 上的端口。",
+        "imessage": "仅限已安装并授权 imsg 0.16.0+ 的 Mac。将使用这台 Mac 的「信息」账号，只收发 iMessage 私聊。请用另一个账号配对。",
+        "line": "启用 LINE Messaging API 和推送，连接后配置 HTTPS 回调。请先添加机器人为好友。",
+        "googlechat": "使用同一 Google Cloud 项目的 Chat 应用和服务账号。将身份验证受众设为项目编号，连接后配置 HTTPS 回调。",
+        "irc": "仅用于强制保留账号昵称的 IRCv3 服务器。需启用 TLS 6697、SASL PLAIN、账号标签、服务器时间、消息 ID 和回显。双方昵称须与账号一致。"
+      },
+      "limits": {
+        "wechat": "提醒使用最近一次私聊的上下文，失效时请再发一条消息。",
+        "qqbot": "交办在私聊中回复，主动提醒受平台权限和额度限制。"
       }
     },
     "stop": "停止工作",
@@ -13024,7 +13086,7 @@
     "opening": "正在打开个人助手…",
     "source": "打开来源",
     "unavailable": "此事项已不可用。",
-    "attention": "待处理（{{count}}）",
+    "attention": "未读消息和待处理事项共 {{count}} 条",
     "blocked": "新的阻塞",
     "awaiting_acceptance": "等待你验收",
     "status": {
@@ -13054,7 +13116,7 @@
         "heart": "爱心头像"
       },
       "identityHint": "这是个人助手的独立资料，与其他 Agent 和你的个人资料分开保存。",
-      "botIdentityHint": "Telegram Bot 的名字和头像由平台单独管理，这里的修改不会同步到 Bot 资料。"
+      "botIdentityHint": "机器人名称和头像由各平台管理，修改 Hope 资料不会同步到机器人。"
     },
     "welcomeTitle": "我是{{name}}",
     "welcomeBody": "告诉我你想做什么。你可以随时回来继续对话，或查看交办工作的进展。",
@@ -13063,6 +13125,25 @@
     "completionCriteria": "完成标准",
     "waitingFor": "当前在等",
     "nextCheck": "下次检查",
+    "answerHere": "在此回答问题",
+    "groups": {
+      "attention": "等你处理",
+      "scheduled": "已安排复查",
+      "active": "进行中",
+      "finished": "已结束"
+    },
+    "check": {
+      "now": "现在复查",
+      "change": "调整时间",
+      "localTime": "复查时间（本地时间）",
+      "window": "请选择现在之后、{{time}} 之前的时间。原有额度和期限不变。",
+      "due": "已到复查时间，正在等待调度。",
+      "expired": "这项交办已到期。",
+      "unscheduled": "尚未安排自动复查。",
+      "requested": "已请求尽快复查。",
+      "updated": "已更新复查时间。",
+      "failed": "无法确认更改，请刷新事项后再试。"
+    },
     "openResult": "打开原结果",
     "executionHistory": "执行历史",
     "emptyItems": "把事情交给 Hope，它会持续跟进。",
