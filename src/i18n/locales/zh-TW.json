@@ -450,7 +450,9 @@
         "paused": "預覽已暫停。再次檢查目標視窗後可繼續。",
         "expired": "預覽已過期。再次檢查目標視窗可重新整理。",
         "waiting": "正在等候視窗畫面。也可以手動擷取顯示器。",
-        "submitted": "已送出"
+        "taken_over": "你正在使用此視窗。切換視窗後自動恢復預覽。",
+        "verified": "已驗證",
+        "submitted": "已送出，結果待確認"
       },
       "floatWindow": "懸浮視窗",
       "dockPanel": "停靠回面板",
@@ -477,6 +479,7 @@
         "displayN": "顯示器 {{n}}"
       },
       "actions": {
+        "visual_click": "視覺點擊",
         "click": "點擊",
         "dblclick": "雙擊",
         "double_click": "雙擊",

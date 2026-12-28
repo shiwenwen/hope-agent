@@ -60,8 +60,12 @@ fn main() {
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
         let source = "src/macos_control/imp/background/capture.m";
         println!("cargo:rerun-if-changed={source}");
+        let window_click = "src/macos_control/imp/background/window_click.m";
+        println!("cargo:rerun-if-changed={window_click}");
+        println!("cargo:rustc-link-lib=framework=AppKit");
         cc::Build::new()
             .file(source)
+            .file(window_click)
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .compile("ha_window_capture");

@@ -197,6 +197,7 @@ fn record_browser_action(
             duration_ms: started.elapsed().as_millis() as u64,
             started_at,
             tool_call_id: ctx.tool_call_id.clone(),
+            verified: None,
             has_frame: emit_frame,
         });
     }

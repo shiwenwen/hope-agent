@@ -62,5 +62,9 @@ pub fn mac_requires_foreground(args: &serde_json::Value) -> bool {
 /// them as strict even if an opaque control ID or a misleading label is used.
 pub fn mac_explicit_approval(args: &serde_json::Value) -> bool {
     (mac_requires_foreground(args) && args["foreground"] == true)
-        || (args["action"] == "background" && matches!(args["op"].as_str(), Some("click" | "menu")))
+        || (args["action"] == "background"
+            && matches!(
+                args["op"].as_str(),
+                Some("click" | "menu" | "hotkey" | "type" | "press" | "visual_click")
+            ))
 }

@@ -1909,6 +1909,11 @@ mod tests {
             json!({"action":"apps","op":"activate","foreground":true}),
             json!({"action":"background","op":"click","controlLabel":"Save"}),
             json!({"action":"background","op":"menu","path":["File","Save"]}),
+            json!({"action":"background","op":"type","text":"draft"}),
+            json!({"action":"background","op":"press","key":"delete"}),
+            json!({"action":"background","op":"hotkey","keys":["cmd","s"]}),
+            json!({"action":"background","op":"visual_click","visualMethod":"window_event"}),
+            json!({"action":"background","op":"visual_click","visualMethod":"ax_press"}),
         ] {
             for mode in [SessionMode::Default, SessionMode::Smart, SessionMode::Yolo] {
                 let c = ctx("mac_control", &args, mode, &empty, &empty);
@@ -1925,6 +1930,17 @@ mod tests {
             resolve(&ctx(
                 "mac_control",
                 &query,
+                SessionMode::Default,
+                &empty,
+                &empty
+            )),
+            Decision::Allow
+        );
+        let lookup = json!({"action":"background","op":"visual_find","controlLabel":"Save"});
+        assert_eq!(
+            resolve(&ctx(
+                "mac_control",
+                &lookup,
                 SessionMode::Default,
                 &empty,
                 &empty

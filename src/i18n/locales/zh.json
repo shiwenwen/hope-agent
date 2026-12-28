@@ -450,7 +450,9 @@
         "paused": "预览已暂停。再次检查目标窗口后可继续。",
         "expired": "预览已过期。再次检查目标窗口可刷新。",
         "waiting": "等待窗口画面。也可以手动截取显示器。",
-        "submitted": "已提交"
+        "taken_over": "你正在使用此窗口。切换窗口后自动恢复预览。",
+        "verified": "已验证",
+        "submitted": "已提交，结果待确认"
       },
       "floatWindow": "悬浮小窗",
       "dockPanel": "停靠回面板",
@@ -477,6 +479,7 @@
         "displayN": "显示器 {{n}}"
       },
       "actions": {
+        "visual_click": "视觉点击",
         "click": "点击",
         "dblclick": "双击",
         "double_click": "双击",

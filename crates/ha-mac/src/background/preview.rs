@@ -14,6 +14,7 @@ pub struct WindowImage {
 #[serde(rename_all = "snake_case")]
 pub enum PreviewState {
     Live,
+    TakenOver,
     Unavailable,
     Paused,
     Expired,
@@ -55,7 +56,19 @@ impl PreviewKey {
     }
 }
 
+const QUIET: Duration = Duration::from_millis(650);
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub(super) enum Handoff {
+    Live,
+    User,
+    Settling(Instant),
+    Closed,
+}
+
 pub(super) struct Preview<N> {
+    pub(super) handoff: Handoff,
+    pub(super) scope: Scope,
     pub(super) key: PreviewKey,
     pub(super) bundle: String,
     pub(super) title: String,
@@ -65,8 +78,36 @@ pub(super) struct Preview<N> {
 }
 
 impl<D: Desktop> Controller<D> {
-    pub(super) fn capture(&mut self, key: &PreviewKey) -> MacControlFramePayload {
+    // Also run while an approval dialog is open. Taking over once invalidates
+    // every outstanding binding, including those with a hidden preview.
+    pub(super) fn watch_focus(&mut self) {
         self.expire();
+        let desktop = &self.desktop;
+        self.inspections
+            .retain(|s| desktop.foreground_excluding(&s.window).is_ok());
+        for p in &mut self.previews {
+            if p.handoff == Handoff::Closed {
+                continue;
+            }
+            if desktop.foreground_excluding(&p.window).is_err() {
+                p.handoff = if desktop.taken_over(&p.window) {
+                    Handoff::User
+                } else {
+                    Handoff::Closed
+                };
+                self.inspections.retain(|s| s.window != p.window);
+            } else {
+                p.handoff = match p.handoff {
+                    Handoff::User => Handoff::Settling(Instant::now()),
+                    Handoff::Settling(since) if since.elapsed() >= QUIET => Handoff::Live,
+                    handoff => handoff,
+                };
+            }
+        }
+    }
+
+    pub(super) fn capture(&mut self, key: &PreviewKey) -> MacControlFramePayload {
+        self.watch_focus();
         let Some(index) = self
             .previews
             .iter()
@@ -75,10 +116,17 @@ impl<D: Desktop> Controller<D> {
             return key.frame(PreviewState::Expired);
         };
         let p = &self.previews[index];
-        let current = || {
+        let same_window = || {
             !(p.cancelled)()
                 && p.created.elapsed() < LIFETIME
                 && self.desktop.window(&p.bundle, &p.title).as_ref() == Ok(&p.window)
+        };
+        if matches!(p.handoff, Handoff::User | Handoff::Settling(_)) && same_window() {
+            return key.frame(PreviewState::TakenOver);
+        }
+        let current = || {
+            p.handoff == Handoff::Live
+                && same_window()
                 && self.desktop.foreground_excluding(&p.window).is_ok()
         };
         if current() {
@@ -98,8 +146,11 @@ impl<D: Desktop> Controller<D> {
                 return key.frame(PreviewState::Unavailable);
             }
         }
-        self.inspections
-            .retain(|s| s.scope.session_id != key.session || s.window != p.window);
+        self.inspections.retain(|s| s.window != p.window);
+        if p.handoff != Handoff::Closed && same_window() && self.desktop.taken_over(&p.window) {
+            self.previews[index].handoff = Handoff::User;
+            return key.frame(PreviewState::TakenOver);
+        }
         self.previews.remove(index);
         key.frame(PreviewState::Paused)
     }

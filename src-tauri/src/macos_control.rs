@@ -7931,19 +7931,50 @@ mod imp {
         }
 
         let url = NSURL::fileURLWithPath(&NSString::from_str(&request.screenshot.path));
+        let options = NSDictionary::<VNImageOption, AnyObject>::new();
+        let handler = unsafe {
+            VNImageRequestHandler::initWithURL_options(
+                VNImageRequestHandler::alloc(),
+                &url,
+                &options,
+            )
+        };
+        recognize_text(
+            &handler,
+            request.recognition_level,
+            &request.languages,
+            request.screenshot.width_px as f64,
+            request.screenshot.height_px as f64,
+            TextRecognition::Document,
+        )
+    }
+
+    enum TextRecognition {
+        Document,
+        LiteralLabel,
+    }
+
+    fn recognize_text(
+        handler: &VNImageRequestHandler,
+        level: MacControlOcrRecognitionLevel,
+        languages: &[String],
+        width_px: f64,
+        height_px: f64,
+        mode: TextRecognition,
+    ) -> Result<Vec<MacControlOcrRawTextBlock>, String> {
         let vision_request = VNRecognizeTextRequest::new();
-        vision_request.setRecognitionLevel(match request.recognition_level {
+        vision_request.setRecognitionLevel(match level {
             MacControlOcrRecognitionLevel::Fast => VNRequestTextRecognitionLevel::Fast,
             MacControlOcrRecognitionLevel::Accurate => VNRequestTextRecognitionLevel::Accurate,
         });
-        vision_request.setUsesLanguageCorrection(true);
+        let document = matches!(mode, TextRecognition::Document);
+        vision_request.setUsesLanguageCorrection(document);
         if vision_request.respondsToSelector(sel!(setAutomaticallyDetectsLanguage:)) {
-            vision_request.setAutomaticallyDetectsLanguage(true);
+            vision_request.setAutomaticallyDetectsLanguage(document || languages.is_empty());
         }
 
-        if !request.languages.is_empty() {
-            let languages = request
-                .languages
+        if !languages.is_empty() {
+            let languages = languages
                 .iter()
                 .map(|language| NSString::from_str(language))
                 .collect::<Vec<_>>();
@@ -7954,14 +7985,6 @@ mod imp {
         let request_for_array: Retained<VNRequest> =
             vision_request.clone().into_super().into_super();
         let requests = NSArray::from_retained_slice(&[request_for_array]);
-        let options = NSDictionary::<VNImageOption, AnyObject>::new();
-        let handler = unsafe {
-            VNImageRequestHandler::initWithURL_options(
-                VNImageRequestHandler::alloc(),
-                &url,
-                &options,
-            )
-        };
         handler
             .performRequests_error(&requests)
             .map_err(|error| format!("Vision OCR failed: {}", error.localizedDescription()))?;
@@ -7969,8 +7992,6 @@ mod imp {
         let Some(observations) = vision_request.results() else {
             return Ok(Vec::new());
         };
-        let width_px = request.screenshot.width_px as f64;
-        let height_px = request.screenshot.height_px as f64;
         let mut blocks = Vec::new();
         for observation in observations.to_vec() {
             let candidates = observation.topCandidates(1);
@@ -8574,15 +8595,22 @@ mod imp {
     }
 
     fn action_names(element: AXUIElementRef) -> Vec<String> {
+        checked_action_names(element).unwrap_or_default()
+    }
+
+    fn checked_action_names(element: AXUIElementRef) -> Option<Vec<String>> {
         let mut names: CFArrayRef = ptr::null();
         let err = unsafe { AXUIElementCopyActionNames(element, &mut names as *mut CFArrayRef) };
         if err != AX_ERROR_SUCCESS {
-            return Vec::new();
+            return None;
         }
-        let Some(names) = CfOwned::new(names as CFTypeRef) else {
-            return Vec::new();
-        };
-        cf_array_strings(names.as_ptr())
+        let names = CfOwned::new(names as CFTypeRef)?;
+        if unsafe { CFGetTypeID(names.as_ptr()) != CFArrayGetTypeID() } {
+            return None;
+        }
+        let values = cf_array_strings(names.as_ptr());
+        (values.len() as isize == unsafe { CFArrayGetCount(names.as_ptr().cast()) })
+            .then_some(values)
     }
 
     fn attribute_string(element: AXUIElementRef, attribute: &str) -> Option<String> {

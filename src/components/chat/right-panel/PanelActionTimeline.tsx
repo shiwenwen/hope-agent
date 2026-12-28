@@ -50,7 +50,10 @@ const TimelineRow = memo(function TimelineRow({
 }: TimelineRowProps) {
   const { t } = useTranslation()
   const op = entry.op ?? entry.action
-  const submitted = entry.action === "background" && entry.ok && (op === "click" || op === "menu")
+  const background = entry.action === "background" && entry.ok
+  const verified = background && entry.verified === true
+  const submitted = background && !verified &&
+    (entry.verified === false || ["click", "menu", "hotkey", "visual_click"].includes(op))
   const label = t(`chat.controlPanel.actions.${op}`, op)
   const description = entry.target || entry.detail || entry.url || entry.app || ""
   return (
@@ -68,6 +71,9 @@ const TimelineRow = memo(function TimelineRow({
       {entryIcon(entry)}
       <span className="min-w-0 flex-1 truncate text-xs">
         <span className="font-medium">{label}</span>
+        {verified && (
+          <span className="text-muted-foreground"> · {t("chat.controlPanel.background.verified")}</span>
+        )}
         {submitted && (
           <span className="text-muted-foreground"> · {t("chat.controlPanel.background.submitted")}</span>
         )}

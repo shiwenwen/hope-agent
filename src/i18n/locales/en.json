@@ -450,7 +450,9 @@
         "paused": "Preview paused. Inspect the window again to resume.",
         "expired": "Preview expired. Inspect the window again to refresh.",
         "waiting": "Waiting for a window. You can also capture a display manually.",
-        "submitted": "Submitted"
+        "taken_over": "You’re using this window. The preview will resume when you switch away.",
+        "verified": "Verified",
+        "submitted": "Submitted, unverified"
       },
       "floatWindow": "Float window",
       "dockPanel": "Dock to panel",
@@ -477,6 +479,7 @@
         "displayN": "Display {{n}}"
       },
       "actions": {
+        "visual_click": "Visual click",
         "click": "Click",
         "dblclick": "Double click",
         "double_click": "Double click",

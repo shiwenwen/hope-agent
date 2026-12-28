@@ -176,7 +176,7 @@ flowchart TD
 | 12 | **Session 模式 preset** | Default / Smart 各自展开（见下） | — |
 | 13 | **兜底** | `Allow` | — |
 
-macOS 控制在常驻授权规则前检查逐次审批动作，在常驻授权后检查普通或隐私动作。前台操作和后台按压在 YOLO 判断前也会拦截。`background.set_value`、`background.scroll` 和 `clipboard.get` 才可按普通审批策略放行。
+macOS 控制在常驻授权规则前检查逐次审批动作，在常驻授权后检查普通或隐私动作。前台操作和后台点击、局部编辑、按键、快捷键及菜单命令在 YOLO 判断前也会拦截。`background.set_value`、`background.scroll` 和 `clipboard.get` 才可按普通审批策略放行。
 
 **Default 模式展开**：软审批层（`cron delete` → 编辑类工具 / exec 编辑命令 → 浏览器控制）命中 → `Ask`；再叠 Agent 自定义审批清单（开启且工具在列 → `AskReason::AgentCustomList`）。
 
@@ -440,7 +440,7 @@ verdict 映射：`allow → Allow`；`ask → Ask{SmartJudge}`；`deny → Deny`
 | **macOS 控制** | `mac_control` | `action/op/path` 纯参数分类 | 普通/隐私/高危动作 | 普通/隐私可；高危置灰 |
 | **外部连接器写** | 内置 `feishu_*` 写工具 + 保守 MCP mutating 工具名 | `tool_name` + 连接器/动作关键词 | 非 YOLO 强制（strict） | ❌ 置灰 |
 
-`mac_control` 的只读动作包括 `background.inspect` 和 `background.menu_list`。`background.scroll`、`background.set_value` 和 `clipboard.get` 走普通审批。后台点击及菜单命令可触发应用副作用，无论标签如何，均须逐次审批。前台操作须先有 `foreground=true`，并在每次执行前通过严格审批。参数归一化早于审批，模型、自定义常驻授权、自动批准、YOLO、Smart 和超时均不能代替确认。
+`mac_control` 的只读动作包括 `background.inspect`、`background.menu_list` 和只在目标窗口查找已知标签的 `background.visual_find`。`background.scroll`、`background.set_value` 和 `clipboard.get` 走普通审批。后台 `click`、`visual_click`、`type`、`press`、`hotkey` 和 `menu` 均须逐次审批。视觉点击须指定本次识别返回的方式，禁止改用其它方法。前台操作须先有 `foreground=true`，并在每次执行前通过严格审批。参数归一化早于审批，模型、自定义常驻授权、自动批准、YOLO、Smart 和超时均不能代替确认。
 
 外部连接器写动作由 `permission::engine::classify_external_connector_action` 识别：内置 Feishu / Lark 写工具走精确匹配；MCP / plugin 工具走保守启发——必须**同时**命中连接器名（Gmail、Calendar、Drive、Sheets、Slack、Notion、Jira、GitHub、Linear、Airtable、Salesforce、HubSpot、Feishu/Lark 等）**和** mutating 动词（send/create/update/delete/share/upload/submit/cancel/merge 等）。读类工具（search/list/get）不命中。
 

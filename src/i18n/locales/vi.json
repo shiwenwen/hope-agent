@@ -450,7 +450,9 @@
         "paused": "Đã tạm dừng xem trước. Kiểm tra lại cửa sổ để tiếp tục.",
         "expired": "Bản xem trước đã hết hạn. Kiểm tra lại cửa sổ để làm mới.",
         "waiting": "Đang đợi hình ảnh cửa sổ. Bạn cũng có thể chụp màn hình thủ công.",
-        "submitted": "Đã gửi"
+        "taken_over": "Bạn đang dùng cửa sổ này. Bản xem trước sẽ tiếp tục khi bạn chuyển sang cửa sổ khác.",
+        "verified": "Đã xác minh",
+        "submitted": "Đã gửi, chưa xác minh"
       },
       "floatWindow": "Cửa sổ nổi",
       "dockPanel": "Gắn lại vào bảng",
@@ -477,6 +479,7 @@
         "displayN": "Màn hình {{n}}"
       },
       "actions": {
+        "visual_click": "Nhấp theo hình ảnh",
         "click": "Nhấp",
         "dblclick": "Nhấp đúp",
         "double_click": "Nhấp đúp",

@@ -378,6 +378,11 @@ impl ToolMetadata {
                     &[
                         "电脑控制",
                         "后台编辑",
+                        "后台输入",
+                        "视觉点击",
+                        "后台快捷键",
+                        "macOS visual click",
+                        "macOS hotkey",
                         "点击",
                         "滚动",
                         "菜单",

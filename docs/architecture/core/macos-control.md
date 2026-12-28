@@ -18,11 +18,11 @@
 
 - **授权主体是 `.app` 进程本身**。macOS 的 TCC 权限绑定在 bundle 身份上，所以所有读屏、读 Accessibility 树、合成输入的调用都必须由已授权的 Hope Agent `.app` 进程发出。这也决定了它是**桌面专属能力**——headless server / ACP 拿不到本机桌面控制权。
 
-- **默认保持当前焦点**。后台通过辅助功能操作已绑定的窗口，面板只显示该窗口。找不到可靠控件就停止。坐标点击和键盘输入等前台动作需要用户明确同意，并单独审批。
+- **默认保持当前焦点**。后台优先通过辅助功能操作已绑定的窗口，面板只显示该窗口。控件没有可用名称时可按窗口内的唯一文字定位。全局输入等前台动作需要用户明确同意，并单独审批。
 
-- **先检查，再执行和核实**。后台先用 `background.inspect` 或 `background.menu_list` 读取目标，单次标识绑定当前对话轮次和原生对象。提交前复核目标和控件状态，提交后区分请求已接受和效果已验证。
+- **先检查，再执行和核实**。后台先用 `background.inspect`、`background.menu_list` 或 `background.visual_find` 读取目标，单次标识绑定当前对话轮次和原生对象。提交前复核目标和控件状态，提交后区分请求已接受和效果已验证。
 
-- **动作按风险审批**。读取状态、查看控件和 OCR 走只读策略。后台滚动和文本替换走普通审批。后台点击、菜单命令和前台操作逐次审批，禁止 `AllowAlways`。
+- **动作按风险审批**。读取状态、查看控件和 OCR 走只读策略。后台滚动和文本替换走普通审批。后台点击、局部输入、编辑按键、菜单命令、快捷键和前台操作逐次审批，禁止 `AllowAlways`。
 
 - **分层：安全判定留 kernel，机器进特征 crate，原生调用进薄壳**。审批分类和 AX 动作规范化这类安全代码留在 `ha-core`；工具分发、cache、坐标映射这类「机器」放在 `ha-mac` 特征 crate；真正调 macOS API 的代码放在 `src-tauri`。三层各司其职，非桌面运行模式因为拿不到 bridge 而自然降级。
 
@@ -214,9 +214,9 @@ graph TD
 
 | 分类 | action / op | 决策 |
 | --- | --- | --- |
-| 只读 | `status`、`permissions`、`diagnostics.summary/export`、`snapshot`、`elements.find`、`wait`、`visual.*`、`apps.list/frontmost/installed/search`、`dock.list`、`spaces.list`、`windows.list`、`background.inspect/menu_list`、`act.dry_run`、`menu.list/popover`、`dialog.inspect/list` | Allow |
+| 只读 | `status`、`permissions`、`diagnostics.summary/export`、`snapshot`、`elements.find`、`wait`、`visual.*`、`apps.list/frontmost/installed/search`、`dock.list`、`spaces.list`、`windows.list`、`background.inspect/menu_list/visual_find`、`act.dry_run`、`menu.list/popover`、`dialog.inspect/list` | Allow |
 | 普通 / 隐私动作 | `background.set_value`、`background.scroll`、`clipboard.get` | Ask，可按策略放行 |
-| 逐次审批 | `background.click/menu` 及显式请求前台的应用、窗口、程序坞、桌面、输入、菜单、对话框、剪贴板写入等动作 | Ask，`forbids_allow_always=true` |
+| 逐次审批 | `background.click/menu/type/press/hotkey/visual_click` 及显式请求前台的应用、窗口、程序坞、桌面、输入、菜单、对话框、剪贴板写入等动作 | Ask，`forbids_allow_always=true` |
 
 危险词匹配仍保留，用于给出具体的高风险审批原因。后台按压和前台操作即使没有命中关键词也要逐次审批。
 
@@ -224,7 +224,7 @@ graph TD
 
 - **Default**：普通 / 隐私动作和高风险突变都弹审批。
 - **Smart**：只读直接放行；普通 / 隐私动作仍可被 smart 策略处理；高风险突变保持严格审批。
-- **YOLO** 仍要求逐次确认后台点击、菜单命令和前台操作。`foreground=true` 只表达请求，不代表同意。
+- **YOLO** 仍要求逐次确认后台点击、局部输入、编辑按键、快捷键、菜单命令和前台操作。`foreground=true` 只表达请求，不代表同意。
 - **Plan Mode**：不在 plan allowlist 的 `mac_control` 调用会被拒绝；即使 YOLO 也绕不过。
 
 审批 payload 有两种，序列化名分别是 `mac_control_action`（普通 / 隐私）和 `mac_control_dangerous_action`（高风险，前端显示 strict 样式并禁用 AllowAlways）。高风险请求只接受本次允许或拒绝。桌面与 HTTP 提交 `allow_always` 会失败，原请求仍待确认，超时强制拒绝。审批弹窗应展示 action/op、目标 App、窗口、元素 label、菜单 path、hotkey 或输入摘要；文本输入需截断脱敏，绝不展示密码字段值。
@@ -285,7 +285,11 @@ graph TD
 | `fieldId` | string | `background.set_value` 使用本次检查返回的单次字段标识 |
 | `foreground` | boolean | 默认关闭。请求前台操作时显式设为 `true`，等待本次批准 |
 | `controlId` | string | 后台按钮、滚动条或菜单命令的单次标识 |
-| `controlLabel` | string | 后台点击要求与检查返回的 `label` 完全一致 |
+| `controlLabel` | string | 普通点击要求与检查返回的 `label` 完全一致。视觉定位和点击须使用相同的窗口内可见文字 |
+| `insertAt` | string | 后台输入默认替换 `selection`，也可显式指定 `start` 或 `end` |
+| `rewritePlainText` | boolean | 网页普通文本框的末尾追加须显式为真，并在审批中说明会整体写回。不可用于富文本 |
+| `visualMethod` | string | 视觉点击必须复用定位返回的 `ax_press` 或 `window_event` |
+| `expectLabel` | string | 可选，精确匹配操作后新出现的公开状态文字 |
 | `amount` | number | 后台滚动占整个行程的比例，范围 `(0, 1]`，默认 `0.2` |
 | `pid` | number | App 进程 id 查询，用于 `apps.*` |
 | `limit` | number | `diagnostics.summary/export` 的 cached snapshot 摘要数量，或 `apps.list/installed/search`、`dock.list`、`elements.find`、`visual.point`、`visual.find_text` 返回条数上限 |
@@ -304,7 +308,7 @@ graph TD
 | `fromX` / `fromY` / `toX` / `toY` | number | `act.drag` / `act.swipe` 的原始起点 / 终点坐标，用于无需 AX target 的端点 |
 | `toTarget` | object | `act.drag` / `act.swipe` 的终点 AX target，字段同 `target` |
 | `width` / `height` | number | `windows.resize` 目标尺寸 |
-| `text` | string | `visual.find_text` OCR 查询、`act.type` / `act.paste` 输入文本、`clipboard.set` 写入文本；目标文本匹配放在 `target.text` |
+| `text` | string | `background.type` 的原样文本、`visual.find_text` OCR 查询、`act.type` / `act.paste` 输入文本、`clipboard.set` 写入文本；目标文本匹配放在 `target.text` |
 | `typingProfile` / `typingDelayMs` | string / number | `act.type` 显式逐字符 CGEvent 输入时的节奏配置；`instant/steady/human` 或每字符延迟 |
 | `dryRunOp` | string | `act.dry_run` 要预演的真实 act op；默认 `click`，结果返回 `preview.executionPlan/fallbackPlan/verificationPlan/warnings` |
 | `explain` | boolean | `act` 执行结果额外返回结构化 `preview` 说明；执行前预演优先用 `op="dry_run"` + `dryRunOp` |
@@ -406,17 +410,24 @@ graph TD
 
 | 操作 | 其它参数 | 行为 |
 | --- | --- | --- |
-| `inspect` | 无 | 返回 `fields[]` 中的标签、长度与 `fieldId`，以及 `controls[]` 中的角色、标签、动作、`controlId` 和可选滚动轴与位置。标签和菜单名按不受信任数据处理 |
+| `inspect` | 无 | 返回 `fields[]` 中的标签、长度、选区支持标记 `supportsSelection` 与 `fieldId`，以及 `controls[]` 中的角色、标签、动作、`controlId` 和可选滚动轴与位置。标签和菜单名按不受信任数据处理 |
 | `set_value` | `fieldId`、`value` | 仅替换可写的普通文本框。拒绝纯空白和超过 200 000 字节的文本，保留首尾空白，写后读回 |
+| `type` | `fieldId`、`text`、可选 `insertAt` | 保留空白。按选区替换或显式插入首尾。无选区的普通单行控件只允许明确的首尾插入 |
+| `press` | `fieldId`、`key` | 只操作控件选区和内容。`left/right/home/end/select_all/backspace/delete` 对应移动、全选与删除。`enter` 只在多行编辑器插入换行 |
 | `click` | `controlId`、`controlLabel` | 仅对具名、启用并支持 `AXPress` 的按钮、复选框、链接等按压一次，不操作窗口系统按钮 |
 | `scroll` | `controlId`、`direction`、可选 `amount` | 仅设置所属滚动区的可调滚动条。上下和左右须匹配滚动轴。按比例限幅并读回，要求方向正确且误差不超过总行程的 1%，到边界时返回 `changed=false` |
 | `menu_list` | 可选 `path` 数组 | 逐级查询目标应用的菜单树。只列出同级名称唯一、启用的菜单项，子菜单不发放执行标识 |
 | `menu` | `controlId`、`path` | 完整路径为 2 至 8 段。应用必须未激活，内部聚焦窗口和可用的主窗口须指向目标。只按压可识别命令的叶子，不展开菜单，不发送快捷键 |
+| `hotkey` | `controlId`、`path`、`keys` | 必须复用 `menu_list` 给出的组合和完整路径，经同一菜单命令执行。排除复制、剪切、粘贴组合 |
+| `visual_find` | `controlLabel` | macOS 14 起在目标窗口内识别唯一文字。只给出单次 `controlId`、`visualMethod` 和有效期 |
+| `visual_click` | `controlId`、`controlLabel`、`visualMethod` | 再次定位相同目标。优先操作可按压的辅助功能对象，无此对象时可在指定进程的指定窗口派发一次点击 |
 
-1. [原生适配器](../../../src-tauri/src/macos_control/imp/background.rs)最多遍历 500 个节点、16 层和 32 个候选。普通文本框须可写且无保护标记，多行 `NSTextView` 还要求 `AXSelectedText` 可写，只探测能力。每级菜单至多检查 128 项，超限停止。
+1. [原生适配器](../../../src-tauri/src/macos_control/imp/background.rs)最多遍历 500 个节点、16 层和 32 个候选。普通文本框须可写且无保护标记，多行 `NSTextView` 还要求 `AXSelectedText` 可写。检查时只探测能力和选区，不改变焦点。每级菜单至多检查 128 项，超限停止。
 2. [控制器](../../../crates/ha-mac/src/background.rs)在同一线程保留原生对象、会话、当前轮次、无痕状态和内容或控件状态的进程内散列。最多保留 16 次检查，每次限 120 秒且只可执行一个动作。再次检查同一目标会替换旧标识。停止当前轮次会同时撤销上一动作的预览和检查标识，已提交到应用的动作无法撤回。执行前检查所属窗口、对象、标签、内容或滚动位置、菜单路径、命令标识与快捷键。即使 AppKit 复用了菜单对象，命令改变也拒绝。
-3. 执行前再次检查焦点、取消信号和有效期。失败时不模拟鼠标、按键或粘贴，不自动重试。按压返回 `accepted=true` 只说明辅助功能接受了请求。能读到开关状态变化才返回 `verified=true`。发出的系统调用无法撤回，应用自行激活、保存或发送等业务结果须另行核实。
-4. [请求归一化](../../../crates/ha-mac/src/background/request.rs)在审批前将完整指定应用、窗口和标识的常用 `act`、`menu` 调用归到后台。冲突字段和缺少标识的请求被拒绝。前台动作必须显式传 `foreground=true` 且不能复用后台标识。
+3. [编辑计划](../../../crates/ha-mac/src/background/editing.rs)将 UTF-16 选区映射到字素簇边界，移动和删除不会拆开代理对、组合字符或表情序列。移动选区后再次核对字段、原文、选区、焦点和取消信号，再写入 `AXSelectedText`。始终读回核对，不借用剪贴板或键盘。部分网页编辑器会接受 `AXSelectedText` 请求但不更新内容。对标为 `requiresPlainTextRewrite` 的网页字段，只可移动选区、显式替换整个值或按 `insertAt=end` 与 `rewritePlainText=true` 追加纯文本。写回前确认非活跃应用的当前窗口、文档归属、内部选区和字段焦点。写入方式在执行前确定。
+4. [视觉定位](../../../src-tauri/src/macos_control/imp/background/visual.rs)只在内存中识别目标窗口的文字。Vision 根据已知标签中的汉字、假名或谚文选择语言提示，关闭拼写纠正，拒绝重复匹配、低于 0.8 的置信度、标题栏、受保护或不可用的目标。标识绑定窗口编号、窗口位置、图像、识别位置、原生对象和执行方式的散列。审批后重新捕获，任一变化均停止。`window_event` 额外要求进程未激活、应用内部的目标窗口仍匹配，且窗口标题和几何信息可重新确认。[窗口点击](../../../src-tauri/src/macos_control/imp/background/window_click.m)预先检查一对事件的窗口号和局部坐标，按进程派发，不移动指针、不投递全局事件。失败时不换方法、不补点。
+5. [结果核验](../../../crates/ha-mac/src/background/verification.rs)只重读状态，不重发动作。`click/menu/hotkey/visual_click` 支持 `expectLabel`。操作前须确认该标签尚未出现，操作后在原窗口中查找。视觉操作只比较单窗口识别结果，其余操作只比较非编辑控件的公开标签。未指定标签时可核对开关或菜单标记变化。约 750 毫秒内按间隔检查，系统调用本身可能更久。`accepted=true` 表示请求已提交，`verified=true` 表示观察到相应界面结果。保存、发送等业务结果另行核实。
+6. [请求归一化](../../../crates/ha-mac/src/background/request.rs)在审批前将完整指定应用、窗口和标识的常用 `act`、`menu` 调用归到后台。冲突字段和缺少标识的请求被拒绝。前台动作必须显式传 `foreground=true` 且不能复用后台标识。
 
 ### act
 
@@ -581,7 +592,7 @@ sanitize 阶段的这些规则是「合法 `0` 不能被当缺省吞掉」和「
 - AX 元素 mutation 会按聚焦、可用、可执行、可见 bounds、精确文本等信号给候选打分；若最高分并列且没有精确 `elementId`，直接拒绝执行，并提示模型用 fresh `snapshot` 后补 `elementId`、`target.windowTitle`、`target.role` 或更具体的 `target.text`。
 - **stale 指纹校验**：mutation 同时收到 `target.snapshotId + target.elementId` 时，执行层从短生命周期 cache 取旧元素的 role/label/value/window/bounds/actions 指纹，在当前 AX 树重新定位唯一匹配；若 target 没显式 `appName/bundleId`，还要求当前前台 App 与旧 snapshot 前台 App 一致，避免跨 App 复用相似按钮；snapshot 过期、旧 id 不存在、前台 App 变化或指纹无法唯一匹配时，拒绝执行并要求 fresh observe。
 - `elements.find` 用同一套 AX snapshot 和匹配规则，只读返回 `snapshotId`、`totalMatches`、候选 `element`、所在 `window`、`score` 和 `reasons`。模型应先用它确认候选，再把选中的 `element.id` 和结果 `snapshotId` 一起传给 `act.*`。
-- **WebView**。观察时不写 `AXFocused`，也不为填充元素树而聚焦 `AXWebArea`。缺少所需控件时结束后台路径。
+- **WebView**。观察时不写 `AXFocused`，也不为填充元素树而聚焦 `AXWebArea`。缺少所需控件时可在同一目标窗口单独进行视觉定位。
 - `act.dry_run` 用和目标 `dryRunOp` 匹配的目标解析、前台 App 校验、歧义拒绝和 stale 检查，但不触发任何 AX action、CGEvent、键盘、剪贴板或窗口变化；结果 `snapshot=null`，返回 `preview` 说明 execution/fallback/verification plan。
 - 部分 mutation 会返回 `verification`：`act.type/paste/set_value` 校验写入后的 AXValue（append 型还要求 AXValue 相比执行前变化），`act.move_cursor/drag/swipe` 校验最终指针位置，`windows.focus/move/resize/close` 校验焦点、bounds 或窗口消失；没有明确可观测期望的动作保持 `unverified` 或不返回 verification。
 - mutation 成功后默认不返回完整后置 snapshot；模型应优先用 `wait`、`elements.find`、`windows.list` 或 `dialog.inspect` 做小结果验证，只有调试或需要完整树时才传 `includeSnapshot=true`。
@@ -719,11 +730,13 @@ graph TD
 | 事件 | payload | 说明 |
 | --- | --- | --- |
 | `mac_control:frame` | `MacControlFramePayload` | 含会话归属、可选 `actionId` 和后台窗口状态。手动显示器捕获仅消费本次调用的返回值 |
-| `mac_control:action` | `ToolActionEvent`（[动作历史](../../../crates/ha-core/src/tool_actions.rs)） | 后台 `click/scroll/menu/set_value` 及其它有副作用的操作。输入正文只记长度 |
+| `mac_control:action` | `ToolActionEvent`（[动作历史](../../../crates/ha-core/src/tool_actions.rs)） | 后台写操作记录可选 `verified`，单独区分已提交与已验证。输入正文只记长度 |
 
 后台检查和操作通过 [preview.rs](../../../crates/ha-mac/src/background/preview.rs) 生成仅桌面面板使用的 `snapshotId`。每会话仅保留最新一次，最多 16 个窗口，120 秒失效。模型结果跳过预览，不持久化图片。WebSocket 不转发后台帧，HTTP 历史及未指定会话的查询不返回后台缩略图。动作图像按 `actionId` 附加到内存时间线。
 
-macOS 14 起，[单窗口捕获](../../../src-tauri/src/macos_control/imp/background/capture.m)使用 `SCContentFilter` 限定窗口，隐藏指针，在支持时排除子窗口。更早的版本使用 xcap 单窗口接口。采集前后核对进程、唯一标题与窗口号，缺少窗口号时还必须精确匹配位置和大小。完整透明帧、窗口身份变化、权限不足和超时均不回退到显示器。`backgroundState` 的 `live` 表示有画面，`paused`、`expired`、`unavailable` 均清除实时图。
+macOS 14 起，[单窗口捕获](../../../src-tauri/src/macos_control/imp/background/capture.m)使用 `SCContentFilter` 限定窗口，隐藏指针，在支持时排除子窗口。更早的版本使用 xcap 单窗口接口。采集前后核对进程、唯一标题与窗口号，缺少窗口号时还必须精确匹配位置和大小。完整透明帧、窗口身份变化、权限不足和超时均不回退到显示器。`backgroundState` 的 `live` 表示有画面。`taken_over` 清除画面、标题和放大预览，继续检查同一个窗口。`paused`、`expired`、`unavailable` 清空实时图并停止轮询。
+
+持有有效预览或操作标识时，工作线程空闲约 200 毫秒即复查焦点。用户接管目标窗口后，旧标识失效。窗口离开前台且持续稳定至少 650 毫秒，才可恢复原预览。已发起的只读检查可短暂等待同一窗口，最长约 12 秒，等待期间释放工作线程。接管不延长 120 秒有效期，停止、超时、会话更换或窗口身份变化均禁止恢复旧请求。写操作不会排队重放。采样之间的瞬时切换和应用自行激活无法完全排除。
 
 **action → 帧关联**：其它 mutating 成功（及 `act` 失败）后 fire-and-forget `capture_frame_for_action`——capture → stamp `actionId` → emit `mac_control:frame` → 内存降采样缩略图回填 ring buffer。这条路径刻意**不走 `store_screenshot_jpeg`**，零落盘、incognito 安全。历史经 `tool_recent_actions` 拉取，会话删除 / 焚毁即清。
 
@@ -758,7 +771,7 @@ macOS 14 起，[单窗口捕获](../../../src-tauri/src/macos_control/imp/backgr
 内置技能 [ha-mac-control](../../../skills/ha-mac-control/SKILL.md) 默认先查已打开的窗口。典型流程如下。
 
 ```text
-apps.list → windows.list → background.inspect / menu_list → 单次后台动作 → 检查结果
+apps.list → windows.list → background.inspect / menu_list / visual_find → 单次后台动作 → 检查结果
 ```
 
 关键规则：
