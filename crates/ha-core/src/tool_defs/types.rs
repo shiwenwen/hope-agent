@@ -322,7 +322,7 @@ impl ToolDefinition {
             properties.insert("op".into(), json!({
                 "type": "string",
                 "enum": ["inspect", "set_value", "click", "scroll", "menu_list", "menu", "type", "press", "hotkey", "visual_find", "visual_click"],
-                "description": "Inspect before set_value(fieldId,value), type(fieldId,text,insertAt?), press(fieldId,key), click(controlId,controlLabel) or scroll(controlId,direction,amount?). Use menu_list(path?) then menu(controlId,path) or hotkey(controlId,path,keys). Only if needed, visual_find(controlLabel) then visual_click(controlId,controlLabel,visualMethod). Use expectLabel for a new visible result. Never replay unverified actions."
+                "description": "Inspect before set_value(fieldId,value), type(fieldId,text,insertAt?), press(fieldId,key), click(controlId,controlLabel) or scroll(controlId,direction,amount?). Use menu_list(path?) then menu(controlId,path) or hotkey(controlId,path,keys). Only if needed, visual_find(controlLabel) then visual_click(controlId,controlLabel,visualMethod). Use expectLabel for a new visible result. It is required when visualMethod is window_event. Never replay unverified actions."
             }));
             properties.insert("key".into(),json!({
                 "type":"string", "enum":["left","right","home","end","select_all","backspace","delete","enter"],

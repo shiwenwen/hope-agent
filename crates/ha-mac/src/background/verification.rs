@@ -43,6 +43,7 @@ impl<D: Desktop> Controller<D> {
         s: &Inspection<D::Node>,
         focus: D::Focus,
         stopped: &dyn Fn() -> bool,
+        window_event: bool,
         dispatch: impl FnOnce() -> Result<(), String>,
         observe: impl Fn() -> Option<bool>,
     ) -> Result<bool, String> {
@@ -57,7 +58,15 @@ impl<D: Desktop> Controller<D> {
         }
         dispatch().map_err(|_| UNVERIFIED)?;
         let start = Instant::now();
-        for delay in [0, 40, 100, 200, 320, 500, 750] {
+        // Web views can handle a click asynchronously. A window event has
+        // a required status label, so allow extra time for read-only proof.
+        let delays: &[u64] = if window_event {
+            &[0, 100, 250, 500, 750, 1100, 1500, 2000]
+        } else {
+            &[0, 40, 100, 200, 320, 500, 750]
+        };
+        let deadline = Duration::from_millis(*delays.last().unwrap_or(&0));
+        for &delay in delays {
             let due = Duration::from_millis(delay);
             while let Some(remaining) = due.checked_sub(start.elapsed()) {
                 if stopped() {
@@ -72,8 +81,8 @@ impl<D: Desktop> Controller<D> {
             // Even without a verifiable state, give the app time to process
             // the event before declaring that foreground focus was preserved.
             if observed == Some(true)
-                || (observed.is_none() && delay >= 100)
-                || start.elapsed() >= Duration::from_millis(750)
+                || (!window_event && observed.is_none() && delay >= 100)
+                || start.elapsed() >= deadline
             {
                 if !current() {
                     return Err(UNVERIFIED.into());

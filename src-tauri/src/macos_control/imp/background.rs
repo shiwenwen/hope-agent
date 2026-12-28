@@ -202,10 +202,11 @@ impl Desktop for Ax {
         &self,
         window: &Node,
         title: &str,
-        label: &str,
+        control_label: &str,
+        expected: &str,
         stopped: &dyn Fn() -> bool,
     ) -> Option<bool> {
-        visual::has_label(window, title, label, stopped)
+        visual::has_label(window, title, control_label, expected, stopped)
     }
 
     fn press_visual(

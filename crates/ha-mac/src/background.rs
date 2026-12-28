@@ -140,6 +140,8 @@ pub enum Outcome {
     VisualClick {
         accepted: bool,
         verified: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        warning: Option<&'static str>,
     },
     Type {
         changed: bool,
@@ -282,7 +284,8 @@ pub trait Desktop {
         &self,
         _window: &Self::Node,
         _title: &str,
-        _label: &str,
+        _control_label: &str,
+        _expected: &str,
         _stopped: &dyn Fn() -> bool,
     ) -> Option<bool> {
         None
