@@ -1,6 +1,7 @@
 use crate::commands::CmdError;
 use ha_core::personal_assistant::{
-    AssistantProfile, AssistantReportStyle, AssistantRequest, AssistantUnread, AssistantWatch,
+    AssistantItemReportStyleChange, AssistantProfile, AssistantReportStyle, AssistantRequest,
+    AssistantUnread, AssistantWatch,
 };
 use ha_core::session::SessionMeta;
 
@@ -142,6 +143,18 @@ pub async fn list_personal_assistant_items(
     state
         .session_db
         .run(|db| db.list_assistant_items())
+        .await
+        .map_err(Into::into)
+}
+#[tauri::command]
+pub async fn update_personal_assistant_item_report_style(
+    id: String,
+    change: AssistantItemReportStyleChange,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<(), CmdError> {
+    state
+        .session_db
+        .run(move |db| db.update_assistant_item_report_style(&id, change))
         .await
         .map_err(Into::into)
 }

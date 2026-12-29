@@ -340,6 +340,8 @@ Click the avatar in the conversation header or **Assistant settings**, then use 
 
 Under **Profile → Delegated work reports**, choose **Concise** or **Detailed**, then click **Save preference**. Hope uses your selection when reporting work you delegate from its chat. You can still ask for a different format on a particular task. Return here to check or change the selection. Choose **No preference** and save to remove it. Future runs read your latest selection. Earlier reports keep their original text.
 
+In **Items**, find work you delegated from the Hope chat to see the report style for future work on that item. Choosing **Concise** or **Detailed** saves the choice for that item immediately. Choose **Use assistant preference** to clear the item’s choice and see the current default. Future runs use the current selection. A run already in progress can keep the format it started with.
+
 Assistant history cannot be edited and resent, so delegation instructions remain linked to their receipts. Send a new message to correct an instruction, or stop the relevant delegation in the work panel.
 
 For paused work, explicitly ask the personal assistant to continue the named conversation. It resumes only the goals, workflows, and other work captured by the Stop receipt available to this turn. A later Stop requires a new instruction. Interrupted ordinary tasks are not automatically rerun; inspect existing progress before delegating a follow-up.

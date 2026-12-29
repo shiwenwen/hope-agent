@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 在个人助手的「事项」中查看汇报格式，为单项交办选择简明、详细或沿用助手偏好。 (#1007)
+
 ## [0.84.0] - 2026-12-29
 
 ### Added

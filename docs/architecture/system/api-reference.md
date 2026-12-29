@@ -1927,6 +1927,7 @@ Team 生命周期 HTTP 响应保持原有 `status` 字段并追加可观测结�
 | `view_personal_assistant_update` | `POST /api/personal-assistant/updates/{id}/view` | 主动查看确切更新并幂等记已读 |
 | `stop_personal_assistant_item` | `POST /api/personal-assistant/items/{id}/stop` | 封存事项代际并取消确切关联工作，不取消整会话 |
 | `reschedule_personal_assistant_check` | `POST /api/personal-assistant/items/{id}/reschedule` | 仅主人。`change` 包含 `itemRevision`、`nextCheck.checkVersion` 对应的 `checkVersion` 和 `when`。`{"kind":"now"}` 提前复查，`{"kind":"at","dueAt":...}` 指定到期前的未来 Unix 秒。只调整原复查。版本过期或计划失效返回 409，时间越界返回 400 |
+| `update_personal_assistant_item_report_style` | `PUT /api/personal-assistant/items/{id}/report-style` | 仅主人。合格事项在列表中提供 `reportStyle.defaultStyle` 和 `reportStyle.overrideStyle`。提交 `{change:{itemRevision,expectedOverride,overrideStyle}}`，选项为 `default`、`concise` 或 `detailed`。`default` 删除覆盖并沿用助手偏好。事项或原覆盖变更时返回 409。 |
 | `continue_personal_assistant_item` | `POST /api/personal-assistant/items/{id}/continue` | 主人显式追加 8 轮/64 工具/1800 活跃秒；有内部后续拥有者时不另派工 |
 | `list_personal_assistant_requests` | `GET /api/personal-assistant/requests` | 读取交办与实际目标轮次状态 |
 | `cancel_personal_assistant_request` | `POST /api/personal-assistant/requests/{id}/cancel` | 撤销排队项或取消实际绑定的轮次 |

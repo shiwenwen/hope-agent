@@ -2,8 +2,8 @@
 use axum::extract::Path;
 use axum::{Extension, Json};
 use ha_core::personal_assistant::{
-    items::AssistantCheckChange, AssistantError, AssistantProfile, AssistantReportStyle,
-    AssistantRequest, AssistantUnread, AssistantWatch,
+    items::AssistantCheckChange, AssistantError, AssistantItemReportStyleChange, AssistantProfile,
+    AssistantReportStyle, AssistantRequest, AssistantUnread, AssistantWatch,
 };
 use ha_core::session::SessionMeta;
 
@@ -197,6 +197,33 @@ pub async fn continue_personal_assistant_item(
     session_db()?
         .run(move |db| db.continue_assistant_item(&id))
         .await?;
+    Ok(Json(()))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemReportStyleInput {
+    pub change: AssistantItemReportStyleChange,
+}
+
+pub async fn update_personal_assistant_item_report_style(
+    Extension(auth): Extension<AuthState>,
+    Path(id): Path<String>,
+    Json(input): Json<ItemReportStyleInput>,
+) -> Result<Json<()>, AppError> {
+    require_owner(&auth)?;
+    session_db()?
+        .run(move |db| db.update_assistant_item_report_style(&id, input.change))
+        .await
+        .map_err(|error| match error.downcast_ref::<AssistantError>() {
+            Some(
+                AssistantError::Conflict | AssistantError::Unavailable | AssistantError::Stopped,
+            ) => AppError::conflict_with_code(
+                "assistant_item_report_style_changed",
+                "Refresh the item before editing its report style",
+            ),
+            _ => error.into(),
+        })?;
     Ok(Json(()))
 }
 
