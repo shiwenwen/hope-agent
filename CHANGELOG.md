@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- 命令行首次设置不再提供 Google Custom Search，新用户可直接选择仍可用的搜索服务。 (#1005)
+
 ## [0.84.0] - 2026-12-29
 
 ### Added

@@ -7,8 +7,7 @@ use ha_core::onboarding::apply::apply_web_search;
 use ha_core::tools::web_search::{WebSearchConfig, WebSearchProvider, WebSearchProviderEntry};
 
 use crate::cli_onboarding::prompt::{
-    print_saved, print_skipped, println_step, prompt_input, prompt_optional, prompt_password,
-    prompt_select,
+    print_saved, print_skipped, println_step, prompt_input, prompt_password, prompt_select,
 };
 
 struct SearchTemplate {
@@ -47,10 +46,6 @@ fn templates() -> Vec<SearchTemplate> {
             label: "Perplexity",
         },
         SearchTemplate {
-            provider: WebSearchProvider::Google,
-            label: "Google Custom Search",
-        },
-        SearchTemplate {
             provider: WebSearchProvider::Grok,
             label: "Grok (X.AI)",
         },
@@ -71,6 +66,16 @@ pub fn run(step: u32, total: u32) -> Result<bool> {
 
     let mut config = load_config()?.web_search;
     ha_core::tools::web_search::backfill_providers(&mut config);
+    if config
+        .providers
+        .iter()
+        .any(|entry| entry.id == WebSearchProvider::Google && entry.enabled)
+    {
+        println!(
+            "  Google Custom Search retires on January 1, 2027. Choose another search provider."
+        );
+        println!();
+    }
 
     let templates = templates();
     let mut labels: Vec<&str> = templates.iter().map(|t| t.label).collect();
@@ -105,10 +110,15 @@ fn first_enabled_template_idx(
     config: &WebSearchConfig,
     templates: &[SearchTemplate],
 ) -> Option<usize> {
-    let first = config.providers.iter().find(|entry| entry.enabled)?;
-    templates
+    config
+        .providers
         .iter()
-        .position(|template| template.provider == first.id)
+        .filter(|entry| entry.enabled)
+        .find_map(|entry| {
+            templates
+                .iter()
+                .position(|template| template.provider == entry.id)
+        })
 }
 
 fn take_provider(
@@ -138,18 +148,7 @@ fn configure_entry(entry: &mut WebSearchProviderEntry) -> Result<bool> {
             entry.base_url = Some(url);
             Ok(true)
         }
-        WebSearchProvider::Google => {
-            if !prompt_api_key(entry, "Google API Key")? {
-                return Ok(false);
-            }
-            let cx = prompt_optional("Google Search Engine ID (CX)", entry.api_key2.as_deref())?;
-            match cx {
-                Some(value) if !value.trim().is_empty() => entry.api_key2 = Some(value),
-                _ if entry.api_key2.as_deref().unwrap_or("").trim().is_empty() => return Ok(false),
-                _ => {}
-            }
-            Ok(true)
-        }
+        WebSearchProvider::Google => Ok(false),
         WebSearchProvider::Bocha
         | WebSearchProvider::Brave
         | WebSearchProvider::Perplexity
@@ -201,6 +200,25 @@ mod tests {
             .retain(|entry| entry.id != WebSearchProvider::Keyless);
         ha_core::tools::web_search::backfill_providers(&mut config);
         let templates = templates();
+        let index = first_enabled_template_idx(&config, &templates).unwrap();
+        assert_eq!(templates[index].provider, WebSearchProvider::DuckDuckGo);
+    }
+
+    #[test]
+    fn existing_google_config_defaults_to_the_next_available_provider() {
+        let mut config = WebSearchConfig::default();
+        ha_core::tools::web_search::backfill_providers(&mut config);
+        let mut google = take_provider(&mut config, &WebSearchProvider::Google).unwrap();
+        google.enabled = true;
+        config.providers.insert(0, google);
+        config
+            .providers
+            .retain(|entry| entry.id != WebSearchProvider::Keyless);
+
+        let templates = templates();
+        assert!(templates
+            .iter()
+            .all(|t| t.provider != WebSearchProvider::Google));
         let index = first_enabled_template_idx(&config, &templates).unwrap();
         assert_eq!(templates[index].provider, WebSearchProvider::DuckDuckGo);
     }
