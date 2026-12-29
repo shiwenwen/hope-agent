@@ -12961,6 +12961,8 @@
   },
   "personalAssistant": {
     "reportStyle": {
+      "item": "Formato dos próximos relatórios desta tarefa",
+      "inherit": "Usar a preferência do assistente ({{style}})",
       "title": "Relatórios de tarefas delegadas",
       "hint": "Hope usa esta preferência ao relatar tarefas que você delega no chat do Hope. Selecione «Sem preferência» e salve para removê-la.",
       "unset": "Sem preferência",

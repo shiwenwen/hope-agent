@@ -4,6 +4,13 @@ import { CalendarClock, CircleCheck, CircleDot, MessageCircleQuestion } from "lu
 import { toast } from "sonner"
 import AskUserQuestionBlock from "@/components/chat/ask-user/AskUserQuestionBlock"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import type { AssistantQuestionOutlet } from "./useAssistantQuestionPortal"
 import { AssistantCheckControls } from "./AssistantCheckControls"
 import { itemNeedsResponse, requestNeedsResponse } from "./usePersonalAssistant"
@@ -100,6 +107,8 @@ export function AssistantItemList({
         {group.map((item) => {
           const request = requests.get(item.requestId)
           const checkVersion = item.nextCheck?.checkVersion
+          const reportStyle = item.reportStyle
+          const defaultReportStyle = reportStyle?.defaultStyle ?? "default"
           const continueButton = item.state === "waiting" && item.reason !== "needs_input" && (
             <Button
               size="sm"
@@ -209,6 +218,56 @@ export function AssistantItemList({
                     }
                   />
                 )}
+              {reportStyle && (
+                <div className="mt-2 space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {t("personalAssistant.reportStyle.item")}
+                  </p>
+                  <Select
+                    value={reportStyle.overrideStyle}
+                    disabled={disabled}
+                    onValueChange={(overrideStyle) => {
+                      if (
+                        overrideStyle !== "default" &&
+                        overrideStyle !== "concise" &&
+                        overrideStyle !== "detailed"
+                      )
+                        return
+                      void act(item.id, async () => {
+                        try {
+                          await state.saveItemReportStyle(item.id, {
+                            itemRevision: item.revision,
+                            expectedOverride: reportStyle.overrideStyle,
+                            overrideStyle,
+                          })
+                          toast.success(t("common.saved"))
+                        } catch {
+                          toast.error(t("common.saveFailed"))
+                        }
+                      })
+                    }}
+                  >
+                    <SelectTrigger aria-label={t("personalAssistant.reportStyle.item")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="default">
+                        {t("personalAssistant.reportStyle.inherit", {
+                          style: t(
+                            `personalAssistant.reportStyle.${defaultReportStyle === "default" ? "unset" : defaultReportStyle}`,
+                          ),
+                        })}
+                      </SelectItem>
+                      <SelectItem value="concise">
+                        {t("personalAssistant.reportStyle.concise")}
+                      </SelectItem>
+                      <SelectItem value="detailed">
+                        {t("personalAssistant.reportStyle.detailed")}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <details className="mt-2 text-xs text-muted-foreground">
                 <summary className="cursor-pointer">
                   {t("personalAssistant.executionDetails")}
