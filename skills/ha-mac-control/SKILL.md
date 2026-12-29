@@ -23,11 +23,17 @@ Use the background family first, even when the user does not mention focus. Leav
 | Op | Fields and result |
 | --- | --- |
 | `set_value` | Use `fields[].fieldId` and the complete nonblank `value`. Check `verified`. This replaces the whole field. |
+| `type` | Use `fieldId` and literal `text`. By default, replace the selection. Use `insertAt="start"` or `"end"` for an explicit boundary. Without `supportsSelection` only explicit prefix/suffix edits to regular single-line fields can work. If `requiresPlainTextRewrite`, only append with `insertAt="end"` and `rewritePlainText=true` after the user approves replacing the plain value. Never rewrite a rich editor. Web field keys only move the selection. |
+| `press` | With `supportsSelection`, use `fieldId` and one `key` from `left`, `right`, `home`, `end`, `select_all`, `backspace`, `delete` or `enter`. Enter inserts a newline in a multiline editor. It cannot submit a form. |
 | `click` | Use `controls[].controlId` with `controlLabel` exactly equal to its `label`. This presses a named accessible control once. |
 | `scroll` | Use the scroll bar’s `controlId`, `direction` matching its axis and optional `amount` as a fraction of the full range, greater than zero and at most one. Default 0.2. Check `position` and `verified`. |
 | `menu_list` → `menu` | Start with `menu_list` and no path. Repeat with `path` as an array of exact parent titles. For a unique enabled leaf use `menu` with its `controlId` and full `path`, including the leaf. The app must be inactive, with the intended window selected internally. |
+| `hotkey` | Copy `keys`, `controlId` and the full `path` from the selected `menu_list` leaf. This runs the matching command without sending keys. Never guess a shortcut. |
+| `visual_find` → `visual_click` | On macOS 14+ with Screen Recording, if no usable control is named, look for a known exact `controlLabel` in the target window. For a single match repeat that label, `controlId` and `visualMethod`. `ax_press` uses Accessibility. `window_event` needs an exact `expectLabel` that will newly appear in the same window and posts one local click to the inactive target. If the expected result is unknown, stop before clicking. Never supply coordinates or switch methods after failure. |
 
-Clicks and menu commands require per-call approval. An `accepted` press without `verified` only confirms delivery to Accessibility. Check the effect with a fresh read when possible. Do not report that a form was sent or saved based on delivery alone. Do not automatically repeat uncertain operations. A verified `changed=false` means no change was needed or the scroll bar was at its limit.
+Clicks, menu commands, typing, field keys and shortcuts require per-call approval. For a known expected result, give `click`, `menu`, `hotkey` or `visual_click` an `expectLabel` that should newly appear in the same window. Use only a non-sensitive status, never a text field’s contents. A result with `accepted=true` alone confirms submission. Check the effect with a fresh read when possible. If a window event returns a warning, ask the user to check the result in the target window before continuing. Do not report that a form was sent or saved based on delivery alone. Do not automatically repeat uncertain operations. A verified `changed=false` means no change was needed or the scroll bar was at its limit.
+
+When the user takes over the window, old IDs become invalid. The same preview can resume after they switch away. Reinspect before any further action and obtain fresh approval. Never replay pending writes.
 
 The user’s panel can show just the target window with Screen Recording access. The model does not receive the preview. Missing previews do not justify a desktop screenshot. When a control is unavailable, tell the user what prevented the action. Respect instructions to stay in the background.
 
@@ -196,7 +202,7 @@ Rules:
 
 Be explicit about the target, especially for the following actions.
 
-- `background.click` and `background.menu`, even for apparently harmless labels
+- `background.click`, `background.menu`, `background.type`, `background.press`, `background.hotkey` and `background.visual_click`, even for apparently harmless labels
 - `windows.close`
 - `apps.quit`
 - `dock.hide` / `dock.show`

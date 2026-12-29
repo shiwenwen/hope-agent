@@ -1161,10 +1161,19 @@ mod tests {
             "path",
             "direction",
             "amount",
+            "text",
+            "key",
+            "keys",
+            "insertAt",
+            "expectLabel",
+            "rewritePlainText",
+            "visualMethod",
         ] {
             assert!(background["parameters"]["properties"].get(key).is_some());
         }
-        assert!(background["parameters"]["properties"].get("keys").is_none());
+        for key in ["x", "y", "target", "typingProfile"] {
+            assert!(background["parameters"]["properties"].get(key).is_none());
+        }
         assert!(background["parameters"]["properties"]
             .get("foreground")
             .is_none());
@@ -1203,7 +1212,12 @@ mod tests {
                 "click",
                 "scroll",
                 "menu_list",
-                "menu"
+                "menu",
+                "type",
+                "press",
+                "hotkey",
+                "visual_find",
+                "visual_click"
             ])
         );
         assert_eq!(

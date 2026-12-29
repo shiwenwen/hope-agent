@@ -101,7 +101,7 @@ pub(crate) async fn tool_mac_control(
             let mut response = crate::background::execute(&args, ctx).await.map_err(anyhow::Error::msg)?;
             preview = response.preview.take();
             let json = serde_json::to_string_pretty(&response)?;
-            if matches!(args["op"].as_str(), Some("inspect" | "menu_list")) {
+            if matches!(args["op"].as_str(), Some("inspect" | "menu_list" | "visual_find")) {
                 Ok(background_inspection_envelope(&json))
             } else {
                 Ok(json)
@@ -181,7 +181,19 @@ fn mac_effective_op<'a>(args: &'a Value, action: &str) -> Option<&'a str> {
 /// snapshot / elements / lists / clipboard.get / act.dry_run) are skipped.
 fn is_recordable_mac_action(action: &str, op: Option<&str>) -> bool {
     match action {
-        "background" => matches!(op, Some("set_value" | "click" | "scroll" | "menu")),
+        "background" => matches!(
+            op,
+            Some(
+                "set_value"
+                    | "click"
+                    | "scroll"
+                    | "menu"
+                    | "type"
+                    | "press"
+                    | "hotkey"
+                    | "visual_click"
+            )
+        ),
         "act" => !matches!(op, Some("dry_run")),
         "windows" => matches!(op, Some("focus" | "move" | "resize" | "minimize" | "close")),
         "menu" => matches!(op, Some("click" | "popover")),
@@ -206,6 +218,7 @@ fn mac_action_summary(
             args["bundleId"].as_str().map(str::to_string),
             args["value"]
                 .as_str()
+                .or_else(|| args["text"].as_str())
                 .map(ha_core::tool_actions::redacted_text_summary),
         );
     }
@@ -313,6 +326,14 @@ async fn record_mac_control_action(
         detail,
         url: None,
         app,
+        verified: if action == "background" && ok {
+            parsed
+                .as_ref()
+                .and_then(|v| v.pointer("/result/verified"))
+                .and_then(Value::as_bool)
+        } else {
+            None
+        },
         ok,
         error,
         duration_ms: started.elapsed().as_millis() as u64,
@@ -420,29 +441,38 @@ mod tests {
             session_id: Some(session.clone()),
             ..Default::default()
         };
-        let args = serde_json::json!({"op":"set_value","windowTitle":"private draft","bundleId":"test.editor","value":"secret text"});
-        assert!(!is_recordable_mac_action("background", Some("inspect")));
-        record_mac_control_action(
-            &args,
-            &ctx,
-            "background",
-            &Ok("{}".into()),
-            std::time::Instant::now(),
-            0,
-            None,
-        )
-        .await;
-        let records = ha_core::tool_actions::recent(None, Some(&session), 10);
-        let record = records
-            .iter()
-            .find(|r| r.event.session_id.as_ref() == Some(&session))
-            .unwrap();
-        assert!(record.event.ok);
-        assert!(!record.event.has_frame);
-        assert_eq!(record.event.target.as_deref(), Some("test.editor"));
-        let serialized = serde_json::to_string(record).unwrap();
-        assert!(!serialized.contains("secret text") && !serialized.contains("private draft"));
-        ha_core::tool_actions::purge_for_session(&session);
+        for (op, key, verified) in [
+            ("set_value", "value", true),
+            ("type", "text", true),
+            ("visual_click", "controlLabel", false),
+        ] {
+            let mut args =
+                serde_json::json!({"op":op,"windowTitle":"private draft","bundleId":"test.editor"});
+            args[key] = serde_json::json!("secret text");
+            assert!(!is_recordable_mac_action("background", Some("inspect")));
+            record_mac_control_action(
+                &args,
+                &ctx,
+                "background",
+                &Ok(serde_json::json!({"result":{"verified":verified}}).to_string()),
+                std::time::Instant::now(),
+                0,
+                None,
+            )
+            .await;
+            let records = ha_core::tool_actions::recent(None, Some(&session), 10);
+            let record = records
+                .iter()
+                .find(|r| r.event.session_id.as_ref() == Some(&session))
+                .unwrap();
+            assert!(record.event.ok);
+            assert_eq!(record.event.verified, Some(verified));
+            assert!(!record.event.has_frame);
+            assert_eq!(record.event.target.as_deref(), Some("test.editor"));
+            let serialized = serde_json::to_string(record).unwrap();
+            assert!(!serialized.contains("secret text") && !serialized.contains("private draft"));
+            ha_core::tool_actions::purge_for_session(&session);
+        }
     }
 
     #[test]

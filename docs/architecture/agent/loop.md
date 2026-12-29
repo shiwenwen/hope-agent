@@ -176,22 +176,22 @@ Cron 侧对应的 payload 是 `CronPayload::SessionLoop { loop_id, session_id, p
 sequenceDiagram
     participant User
     participant Slash as /loop
-    participant Loop as Loop store
+    participant LoopStore as Loop store
     participant Cron as Cron 调度器
     participant Inject as Parent Injection
     participant Chat as Chat Engine
     participant WF as Workflow Runtime
 
     User->>Slash: /loop every 10m: prompt
-    Slash->>Loop: create_loop_schedule
-    Loop->>Cron: 创建 CronJob(SessionLoop)
-    Cron-->>Loop: cron_job_id
-    Slash->>Loop: spawn_loop_schedule_run_now（立即跑第一轮）
-    Loop-->>User: loop id / status
+    Slash->>LoopStore: create_loop_schedule
+    LoopStore->>Cron: 创建 CronJob(SessionLoop)
+    Cron-->>LoopStore: cron_job_id
+    Slash->>LoopStore: spawn_loop_schedule_run_now（立即跑第一轮）
+    LoopStore-->>User: loop id / status
 
-    Note over Cron,Loop: 之后每次 tick / run-now / 事件
-    Cron->>Loop: prepare_loop_cron_run（admission）
-    Loop-->>Cron: admit / reject（预算 / Goal / criterion 检查）
+    Note over Cron,LoopStore: 之后每次 tick / run-now / 事件
+    Cron->>LoopStore: prepare_loop_cron_run（admission）
+    LoopStore-->>Cron: admit / reject（预算 / Goal / criterion 检查）
     alt execution_strategy = continue
         Cron->>Inject: inject_and_run_parent
         Inject->>Chat: 空闲门后跑一轮 parent turn
@@ -200,8 +200,8 @@ sequenceDiagram
         Cron->>WF: preview_domain_workflow + 创建 WorkflowRun(origin=loop:id)
         WF-->>Cron: run id / Primary 启动
     end
-    Cron->>Loop: finish_loop_cron_run（progress guard + 下次调度）
-    Loop-->>User: loop:changed 事件 / Workspace 刷新
+    Cron->>LoopStore: finish_loop_cron_run（progress guard + 下次调度）
+    LoopStore-->>User: loop:changed 事件 / Workspace 刷新
 ```
 
 几个关键机制：

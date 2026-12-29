@@ -15,6 +15,7 @@ export interface PanelActionEntry {
   url?: string | null
   app?: string | null
   ok: boolean
+  verified?: boolean | null
   error?: string | null
   durationMs: number
   startedAt: number

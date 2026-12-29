@@ -179,21 +179,29 @@ Hope defaults to working in another open window while you keep typing in the cur
 **Grant access in Settings → System Permissions**
 
 - **Accessibility** lets Hope find and operate controls.
-- **Screen Recording** enables window previews and screenshots. Accessible controls can still work without it.
+- **Screen Recording** enables window previews, screenshots and visual targeting. Accessible controls can still work without it.
 
 **Try these requests**
 
 - “In my editor’s ‘Weekly draft’ window, replace the Title field with ‘Project sync’.” Hope replaces the whole regular text field and reads it back.
+- “Add a line saying ‘Next week’ at the end of ‘Weekly draft’.” Editors that expose a selection also support replacing selected text, moving the caret and deleting one character. Enter only inserts a newline in a multiline field.
 - “Scroll down in ‘Project checklist’ and check ‘Reviewed’.” This requires an adjustable scroll bar and a named control.
-- “In ‘Weekly draft’, choose File → Save.” The inactive app must expose an identifiable menu command and still have the intended document selected.
+- “In ‘Weekly draft’, choose File → Save.” You can also ask for ⌘S. Hope checks the command and shortcut against the inactive app’s menu and confirms that the intended document is still selected.
+- “Click Calculate in ‘Report’ and check that Completed appears.” On macOS 14 or later, Hope can look for text in that window if the button has no usable accessible name. A visual click requires a unique match and an unchanged image after confirmation.
 
-Background actions leave focus, the pointer, keyboard and clipboard alone. Hope stops if the target is already active, multiple windows have the same title, the relevant content has changed, or the control is unsupported. Each background click and menu command requires confirmation. “Submitted” means the action request was delivered. Check the actual outcome, especially for sends and saves.
+Some web fields require replacing the entire plain text to append content. Hope will ask you to confirm this. Avoid it when formatting must be preserved.
+
+When asking Hope to click a web canvas or another target with no accessible action, say what text should appear afterward. Hope stops before clicking if it has no result to check for. Some apps ignore background clicks. If Hope cannot confirm the result after waiting, it asks you to check the target window.
+
+Hope does not activate the app, move your pointer, simulate keystrokes or use the clipboard in the background. Each click, text insertion, editing key, shortcut and menu command requires confirmation. Hope stops when window titles are ambiguous, content changes or the target cannot be confirmed.
+
+“Verified” means Hope read back the expected text, selection, toggle, menu mark or another requested UI change. “Submitted, unverified” means Hope sent the request but could not confirm its effect. Check the app’s receipt before repeating a send, purchase or save.
 
 **Watch progress and stop**
 
-The preview shows only the target window. Click the thumbnail to enlarge it, switch to a floating window, or replay a step from the history. A live preview pauses when you switch to the target window. Select **Stop task** to stop further work in the current conversation. Commands already sent to an app cannot be recalled. Closing the preview only hides the panel.
+The preview shows only the target window. Click the thumbnail to enlarge it, switch to a floating window, or replay a step from the history. When Hope detects that you have switched to the target window, it clears the preview and invalidates earlier action IDs. When you switch away, a valid preview resumes automatically. Pending changes require a fresh inspection and confirmation. Select **Stop task** to stop further work in the current conversation. Commands already sent to an app cannot be recalled. Closing the preview only hides the panel.
 
-Switching to foreground control, sending hotkeys and clicking at coordinates each require separate confirmation. Third-party apps may open dialogs or bring themselves to the foreground.
+Switching to foreground control, sending global keystrokes and clicking at screen coordinates each require separate confirmation. Third-party apps may open dialogs or bring themselves to the foreground.
 
 ---
 

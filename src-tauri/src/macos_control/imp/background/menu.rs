@@ -8,25 +8,6 @@ use std::collections::HashSet;
 const UNAVAILABLE: &str = "Cannot confirm a unique, enabled application menu for this window.";
 const LIMIT: usize = 128;
 
-pub(super) fn owner(window: &Node) -> Result<CfOwned, String> {
-    let pid = ax_pid(window.0.as_ptr()).ok_or(UNAVAILABLE)?;
-    let app = app_element_for_pid(pid).ok_or(UNAVAILABLE)?;
-    let focused = copy_attribute(app.as_ptr(), "AXFocusedWindow").ok_or(UNAVAILABLE)?;
-    if !ax_elements_equal(focused.as_ptr(), window.0.as_ptr()) {
-        return Err("This application would send its menu command to another window.".into());
-    }
-    if let Some(main) = optional_attribute(app.as_ptr(), "AXMainWindow")? {
-        if !ax_elements_equal(main.as_ptr(), window.0.as_ptr()) {
-            return Err(UNAVAILABLE.into());
-        }
-    }
-    // App-wide menus are never background actions within the active app.
-    if !matches!(Ax.foreground_excluding(window)?, (_, None)) {
-        return Err("Application menus require an inactive target application.".into());
-    }
-    Ok(app)
-}
-
 fn children(parent: &Node, pid: i32) -> Result<Vec<Node>, String> {
     let Some(items) = optional_attribute(parent.0.as_ptr(), "AXChildren")? else {
         return Ok(Vec::new());
@@ -128,7 +109,7 @@ pub(super) fn items(
     prefix: &[String],
     stopped: &dyn Fn() -> bool,
 ) -> Result<MenuEntries<Node>, String> {
-    let app = owner(window)?;
+    let app = inactive_owner(window)?;
     let pid = ax_pid(app.as_ptr()).ok_or(UNAVAILABLE)?;
     let mut menu = copy_attribute(app.as_ptr(), "AXMenuBar")
         .and_then(|bar| Node::retain(bar.as_ptr()))

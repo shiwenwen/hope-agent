@@ -53,7 +53,7 @@ static NSData *copyPixels(CGImageRef image, uint32_t width, uint32_t height) {
 // out parameters or borrowed title. All waits share a single time budget.
 CFDataRef HACopyWindowPixels(pid_t pid, CFStringRef title, CGWindowID number,
                              double x, double y, double w, double h,
-                             uint32_t *outWidth, uint32_t *outHeight) {
+                             uint32_t *outWidth, uint32_t *outHeight, CGWindowID *outID) {
     if (@available(macOS 14.0, *)) {
         @autoreleasepool {
             if ([NSThread isMainThread] || !CGPreflightScreenCaptureAccess()) return NULL;
@@ -89,7 +89,8 @@ CFDataRef HACopyWindowPixels(pid_t pid, CFStringRef title, CGWindowID number,
             }];
             if (dispatch_semaphore_wait(ready, deadline) || !pixels) return NULL;
             SCWindow *current = matchingWindow(pid, name, number, bounds, deadline);
-            if (current.windowID != target.windowID) return NULL;
+            if (current.windowID != target.windowID || !CGRectEqualToRect(target.frame, current.frame)) return NULL;
+            *outID = target.windowID;
             *outWidth = width;
             *outHeight = height;
             return (__bridge_retained CFDataRef)pixels;

@@ -20,7 +20,7 @@ export interface MacControlBounds {
 export interface MacControlFramePayload {
   sessionId?: string | null
   snapshotId: string
-  backgroundState?: "live" | "unavailable" | "paused" | "expired" | null
+  backgroundState?: "live" | "taken_over" | "unavailable" | "paused" | "expired" | null
   mediaId?: string | null
   path?: string | null
   jpegBase64: string
@@ -71,10 +71,14 @@ export function isMacControlToolFrameForSession(
   )
 }
 
+function canResume(frame: MacControlFramePayload): boolean {
+  return frame.backgroundState === "live" || frame.backgroundState === "taken_over"
+}
+
 function isWindowPreview(frame: MacControlFramePayload): boolean {
   return !!frame.backgroundState && frame.target === "window" && !!frame.snapshotId &&
     !frame.path && !frame.mediaId && frame.displayId == null && !frame.frontmostApp &&
-    (frame.backgroundState === "live" ? !!frame.jpegBase64 : !frame.jpegBase64)
+    (frame.backgroundState === "live" ? !!frame.jpegBase64 : !frame.jpegBase64 && !frame.windowTitle)
 }
 
 function emptyPreview(
@@ -103,8 +107,9 @@ const store = createFrameStore<MacControlFramePayload>({
     if (!sessionId || frame.sessionId !== sessionId) return false
     if (frame.backgroundState) {
       // A delayed second listener must not revive a stopped or expired preview.
-      if (current?.backgroundState && current.backgroundState !== "live" &&
-        current.snapshotId === frame.snapshotId && frame.backgroundState === "live") return false
+      if (current?.backgroundState && current.snapshotId === frame.snapshotId && canResume(frame)) {
+        if (!canResume(current) || frame.capturedAt < current.capturedAt) return false
+      }
       return isWindowPreview(frame)
     }
     return !current?.backgroundState
@@ -112,10 +117,10 @@ const store = createFrameStore<MacControlFramePayload>({
   supersedesCapture: () => true,
   // A tool snapshot (including one taken before a background inspect) never
   // authorizes polling the whole desktop. Display mirroring is opt-in.
-  canPoll: (frame) => !!frame && (frame.backgroundState === "live" || !frame.sessionId),
+  canPoll: (frame) => !!frame && (canResume(frame) || !frame.sessionId),
   capture: async ({ displayId, sessionId }, current) => {
     if (current?.backgroundState) {
-      if (current.backgroundState !== "live" || !sessionId || current.sessionId !== sessionId) {
+      if (!canResume(current) || !sessionId || current.sessionId !== sessionId) {
         return { frame: current, error: null }
       }
       try {
@@ -149,7 +154,7 @@ export function primeMacControlFrame(frame: MacControlFramePayload, sessionId: s
 
 export function pauseMacControlPreview(sessionId: string) {
   const { frame } = store.getSnapshot()
-  if (frame?.sessionId === sessionId && frame.backgroundState === "live") {
+  if (frame?.sessionId === sessionId && canResume(frame)) {
     store.receive(emptyPreview(frame, "paused"))
   }
 }

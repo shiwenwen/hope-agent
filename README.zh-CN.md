@@ -142,7 +142,7 @@ https://github.com/user-attachments/assets/d7e2ada6-6621-4d00-9fb9-ed6d0ea53623
 ### 🛠 工具与连接
 
 <table>
-<tr><td width="220"><b>🖱️ 电脑与浏览器控制</b></td><td>在 macOS 授权后观察并操作桌面、窗口、菜单、键盘与鼠标；可控浏览器提供实时镜像，让你看到 Agent 正在访问和操作的页面。副作用动作统一经过审批。</td></tr>
+<tr><td width="220"><b>🖱️ 电脑与浏览器控制</b></td><td>在 macOS 授权后，Hope 可以在已打开的窗口里操作受支持的控件和编辑文字，你可以继续在别的应用里工作。窗口预览会显示 Hope 正在操作的内容。点击、编辑或执行菜单命令前，Hope 会请你确认。可控浏览器有独立的实时画面。</td></tr>
 <tr><td><b>👥 多 Agent 与自然语言定时</b></td><td>通过预设团队或动态子 Agent 并行协作，结果自动汇总回主对话；也可以用自然语言创建定时任务，并把结果投递到指定 IM 渠道。</td></tr>
 <tr><td><b>📁 Project 项目容器</b></td><td>把相关会话、项目指令、记忆与共享文件组织在一起。上传文件自动提取文本，并按内容规模选择目录、内联或按需读取，控制上下文占用。</td></tr>
 <tr><td><b>🔌 MCP 与 Hooks</b></td><td>内置 MCP 客户端，覆盖主流 transport 与 OAuth 2.1；Hooks 可在 20+ 生命周期事件上接入 command / HTTP / MCP / prompt / agent 处理器，并支持分层配置与热重载。</td></tr>

@@ -60,11 +60,38 @@ fn main() {
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
         let source = "src/macos_control/imp/background/capture.m";
         println!("cargo:rerun-if-changed={source}");
-        cc::Build::new()
+        let window_click = "src/macos_control/imp/background/window_click.m";
+        println!("cargo:rerun-if-changed={window_click}");
+        println!("cargo:rustc-link-lib=framework=AppKit");
+        let mut bridge = cc::Build::new();
+        bridge
             .file(source)
+            .file(window_click)
             .flag("-fobjc-arc")
-            .flag("-fblocks")
-            .compile("ha_window_capture");
+            .flag("-fblocks");
+        // Clang lowers Objective-C `@available` to a compiler-rt call.
+        // Link the runtime from the compiler that built the bridge, since
+        // Rust's final link can omit the C driver's default libraries.
+        let runtime = bridge
+            .get_compiler()
+            .to_command()
+            .arg("-print-libgcc-file-name")
+            .output()
+            .expect("failed to query the macOS Clang runtime");
+        assert!(runtime.status.success(), "Clang runtime query failed");
+        let archive = std::str::from_utf8(&runtime.stdout).expect("invalid Clang runtime path");
+        let archive = std::path::Path::new(archive.trim());
+        assert!(
+            archive.is_file() && archive.ends_with("libclang_rt.osx.a"),
+            "macOS Clang runtime archive missing: {}",
+            archive.display()
+        );
+        bridge.compile("ha_window_capture");
+        println!(
+            "cargo:rustc-link-search=native={}",
+            archive.parent().expect("Clang runtime directory").display()
+        );
+        println!("cargo:rustc-link-lib=static:-bundle=clang_rt.osx");
     }
 
     tauri_build::build()

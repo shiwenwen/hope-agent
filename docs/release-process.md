@@ -421,6 +421,8 @@ git cherry-pick --abort          # 整段放弃
 
 桌面壳或其依赖变化时，发版前必须在待发精确提交上完成四平台 `dry_run=true` 构建（命令见 §4.1），两条 Linux lane 均须成功后才打正式 tag。普通 Rust 门禁不编译 Tauri 桌面壳；macOS 上的 `cargo check --workspace --locked` 与插件版本配对预检也不能覆盖 Linux 条件编译路径。
 
+macOS 窗口控制的 Objective-C 桥接需要用编译它的 Clang 提供的运行库解析 `@available` 生成的符号。遇到 `___isPlatformVersionAtLeast` 链接错误时，核对桌面构建脚本的运行库路径，并用实际 Tauri 构建验证最终链接。保留 ScreenCaptureKit 的弱链接与系统版本检查。
+
 `tauri-plugin-deep-link 2.6.2` 与锁定的 `rust-ini 0.21.3` 存在 Linux `ParseOption` 缺字段编译错误。当前通过 Cargo workspace 的 `[patch.crates-io]` 固定到[官方最小修复提交](https://github.com/tauri-apps/plugins-workspace/commit/463977675da7bbb257dee59669b5e122c8d681db)，不降级 INI 库或深链插件。替换该补丁时核对精确来源和锁文件，并重新完成桌面矩阵；不能只看业务 crate 的 CI。已有失败 tag 保持不变。
 
 ### 4.1 修改 release.yml 时的验证流程

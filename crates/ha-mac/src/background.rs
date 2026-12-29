@@ -15,17 +15,24 @@ pub const MAX_FIELDS: usize = 32;
 const LIFETIME: Duration = Duration::from_secs(120);
 const STALE: &str =
     "Background target changed or expired. Inspect the window again before editing.";
+const HANDOFF: &str = concat!(
+    "User took over this window. No action sent. Preview resumes when the window is inactive. ",
+    "Inspect again and get fresh approval before writing."
+);
 const CANCELLED: &str = "Background operation stopped before writing.";
 const UNVERIFIED: &str = "Background action attempted but not verified. Do not repeat it automatically. No foreground fallback was used.";
 
 mod controls;
+mod editing;
 mod preview;
 mod request;
+mod verification;
 
 use crate::MacControlFramePayload;
 pub use controls::{Control, Item, Kind, MenuCommand, MenuEntries};
-use preview::Preview;
+pub use editing::Selection;
 pub use preview::{preview_window, PreviewKey, PreviewState, WindowImage};
+use preview::{Handoff, Preview};
 use request::Operation;
 pub(crate) use request::{route, Request};
 
@@ -41,12 +48,33 @@ type Cancelled = Arc<dyn Fn() -> bool + Send + Sync>;
 /// Only the tool handler supplies session identity and cancellation, never model arguments.
 pub struct Call {
     request: Request,
+    waiting: bool,
     scope: Scope,
     preview_key: PreviewKey,
     cancelled: Cancelled,
 }
 
 impl Call {
+    fn pending_read(&self) -> Option<Self> {
+        let operation = match &self.request.operation {
+            Operation::Apply { .. } => return None,
+            Operation::Inspect => Operation::Inspect,
+            Operation::VisualFind(s) => Operation::VisualFind(s.clone()),
+            Operation::MenuList(path) => Operation::MenuList(path.clone()),
+        };
+        Some(Self {
+            request: Request {
+                bundle_id: self.request.bundle_id.clone(),
+                window_title: self.request.window_title.clone(),
+                operation,
+            },
+            waiting: true,
+            scope: self.scope.clone(),
+            preview_key: self.preview_key.clone(),
+            cancelled: Arc::clone(&self.cancelled),
+        })
+    }
+
     fn new(request: Request, ctx: &ToolExecContext) -> Result<Self, String> {
         let session_id = ctx
             .session_id
@@ -66,6 +94,7 @@ impl Call {
         };
         Ok(Self {
             request,
+            waiting: false,
             preview_key: PreviewKey::new(&scope),
             scope,
             cancelled: Arc::new(move || {
@@ -85,6 +114,8 @@ pub struct Field {
     role: String,
     label: Option<String>,
     characters: usize,
+    supports_selection: bool,
+    requires_plain_text_rewrite: bool,
 }
 
 #[derive(Serialize)]
@@ -100,6 +131,29 @@ pub enum Outcome {
         items: Vec<Item>,
         truncated: bool,
         expires_in_seconds: u64,
+    },
+    VisualFind {
+        control_id: String,
+        visual_method: VisualMethod,
+        expires_in_seconds: u64,
+    },
+    VisualClick {
+        accepted: bool,
+        verified: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        warning: Option<&'static str>,
+    },
+    Type {
+        changed: bool,
+        verified: bool,
+    },
+    Press {
+        changed: bool,
+        verified: bool,
+    },
+    Hotkey {
+        accepted: bool,
+        verified: bool,
     },
     Click {
         accepted: bool,
@@ -155,18 +209,23 @@ pub(crate) async fn execute(args: &Value, ctx: &ToolExecContext) -> Result<Respo
             }
         }
         Err(error) => {
+            let state = if error == HANDOFF {
+                PreviewState::TakenOver
+            } else {
+                PreviewState::Paused
+            };
             super::record_error("background", &error);
             Response {
                 supported,
                 result: None,
                 error: Some(error),
-                preview: supported.then(|| key.frame(PreviewState::Paused)),
+                preview: supported.then(|| key.frame(state)),
             }
         }
     })
 }
 
-/// No activation, pointer, keyboard or clipboard primitive is available to this adapter.
+/// No activation, global input or clipboard primitive is available to this adapter.
 pub trait Desktop {
     type Node: PartialEq + Clone;
     type Focus: PartialEq;
@@ -183,6 +242,65 @@ pub trait Desktop {
     /// Return only live, writable, non-secure text inputs belonging to this window.
     fn read(&self, window: &Self::Node, field: &Self::Node) -> Option<TextField>;
     fn set_value(&self, field: &Self::Node, text: &str) -> Result<(), String>;
+    fn set_selection(&self, _field: &Self::Node, _selection: Selection) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    /// WebKit may route AXValue to its internal editor. Require the intended
+    /// inactive application's window and the selected field before writing.
+    fn web_editor_ready(&self, _window: &Self::Node, _field: &Self::Node) -> bool {
+        false
+    }
+    fn replace_selection(&self, _field: &Self::Node, _text: &str) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    /// True only when the user has taken this specific window. Other errors
+    /// (including an unknown focus owner) must never enable automatic resume.
+    fn taken_over(&self, _window: &Self::Node) -> bool {
+        false
+    }
+    /// Compare a caller-supplied status to visible, non-editable labels. No
+    /// other text leaves the adapter. Unknown differs from definitely absent.
+    fn has_label(
+        &self,
+        _window: &Self::Node,
+        _label: &str,
+        _stopped: &dyn Fn() -> bool,
+    ) -> Option<bool> {
+        None
+    }
+    /// A visual locator must still resolve to a specific safe, pressable
+    /// target. The opaque comparison data never goes to the model.
+    fn visual_target(
+        &self,
+        _window: &Self::Node,
+        _title: &str,
+        _label: &str,
+        _expected: Option<&str>,
+        _stopped: &dyn Fn() -> bool,
+    ) -> Result<(Self::Node, VisualTarget), String> {
+        Err("Window-specific visual matching is unavailable.".into())
+    }
+    fn visual_label(
+        &self,
+        _window: &Self::Node,
+        _title: &str,
+        _control_label: &str,
+        _expected: &str,
+        _stopped: &dyn Fn() -> bool,
+    ) -> Option<bool> {
+        None
+    }
+    fn press_visual(
+        &self,
+        node: &Self::Node,
+        target: &VisualTarget,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
+        if stopped() || target.method != VisualMethod::AxPress {
+            return Err(STALE.into());
+        }
+        self.press(node)
+    }
     fn control(&self, _window: &Self::Node, _element: &Self::Node) -> Option<Control> {
         None
     }
@@ -203,7 +321,7 @@ pub trait Desktop {
     fn scroll(&self, _node: &Self::Node, _position: f64) -> Result<(), String> {
         Err(STALE.into())
     }
-    fn check_menu_window(&self, _window: &Self::Node) -> Result<(), String> {
+    fn check_application_window(&self, _window: &Self::Node) -> Result<(), String> {
         Err(STALE.into())
     }
     fn menu_items(
@@ -220,12 +338,35 @@ pub trait Desktop {
 }
 
 /// Short-lived comparison data. Never serialized or held across requests.
-#[derive(Hash)]
+#[derive(Hash, PartialEq, Eq)]
 pub struct TextField {
     pub role: String,
     pub label: Option<String>,
     pub identifier: Option<String>,
     pub value: String,
+    pub selection: Option<Selection>,
+    pub web_field: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Hash, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum VisualMethod {
+    AxPress,
+    WindowEvent,
+}
+
+/// Only its keyed fingerprint is kept between visual_find and visual_click.
+/// Positions are measured by the adapter, never supplied by a caller.
+#[derive(Hash)]
+pub struct VisualTarget {
+    pub method: VisualMethod,
+    pub window_id: u32,
+    pub frame: [i64; 4],
+    pub position: [i64; 2],
+    pub role: String,
+    pub identifier: Option<String>,
+    pub geometry: [i64; 4],
+    pub region: Vec<u8>,
 }
 
 struct Binding<N> {
@@ -269,9 +410,10 @@ impl<D: Desktop> Controller<D> {
     }
 
     fn run(&mut self, call: Call, disconnected: &dyn Fn() -> bool) -> Result<Outcome, String> {
-        self.expire();
+        self.watch_focus();
         let Call {
             scope,
+            waiting,
             request,
             cancelled,
             preview_key,
@@ -280,19 +422,49 @@ impl<D: Desktop> Controller<D> {
         if stopped() {
             return Err(CANCELLED.into());
         }
-        self.previews.retain(|p| p.key.session != scope.session_id);
         let Request {
             bundle_id,
             window_title: title,
             operation,
         } = request;
+        let existing = self
+            .previews
+            .iter_mut()
+            .find(|p| p.scope == scope && p.bundle == bundle_id && p.title == title);
+        if waiting && existing.as_ref().is_none_or(|p| p.key.id != preview_key.id) {
+            return Err(STALE.into());
+        }
+        // A brand new inspection may replace a dead binding. A waiting
+        // read or a write must never follow a replacement with the same title.
+        let mut retained = None;
+        if let Some(p) = existing {
+            match p.handoff {
+                Handoff::Live if waiting => retained = Some(p.window.clone()),
+                Handoff::Live => {}
+                Handoff::Closed if waiting || matches!(operation, Operation::Apply { .. }) => {
+                    return Err(STALE.into());
+                }
+                Handoff::Closed => {}
+                Handoff::User | Handoff::Settling(_) => {
+                    if self.desktop.window(&bundle_id, &title)? != p.window
+                        || (p.cancelled)()
+                        || stopped()
+                    {
+                        return Err(STALE.into());
+                    }
+                    p.key = preview_key;
+                    return Err(HANDOFF.into());
+                }
+            }
+        }
+        self.previews.retain(|p| p.key.session != scope.session_id);
         let index = self
             .inspections
             .iter()
             .position(|s| s.scope == scope && s.bundle_id == bundle_id && s.title == title);
         // Never rebind a token to a replacement window, even under the same title.
         let (result, window) = match operation {
-            Operation::Apply { id, change } => {
+            Operation::Apply { id, change, expect } => {
                 let index = index.ok_or(STALE)?;
                 if !self.inspections[index]
                     .fields
@@ -306,19 +478,22 @@ impl<D: Desktop> Controller<D> {
                     return Err(STALE.into());
                 }
                 self.desktop.foreground_excluding(&snapshot.window)?;
-                let outcome = self.apply(&snapshot, &id, change, &|| {
+                let outcome = self.apply(&snapshot, &id, change, expect.as_deref(), &|| {
                     stopped() || (snapshot.cancelled)()
                 })?;
                 (outcome, snapshot.window)
             }
-            Operation::Inspect | Operation::MenuList(_) => {
+            Operation::Inspect | Operation::MenuList(_) | Operation::VisualFind(_) => {
                 if let Some(index) = index {
                     self.inspections.remove(index);
                 }
                 let window = self.desktop.window(&bundle_id, &title)?;
+                if retained.is_some_and(|previous| previous != window) {
+                    return Err(STALE.into());
+                }
                 self.desktop.foreground_excluding(&window)?;
                 let mut snapshot = Inspection {
-                    scope,
+                    scope: scope.clone(),
                     bundle_id: bundle_id.clone(),
                     title: title.clone(),
                     window: window.clone(),
@@ -326,11 +501,15 @@ impl<D: Desktop> Controller<D> {
                     cancelled: Arc::clone(&cancelled),
                     created: Instant::now(),
                 };
-                let menu = match &operation {
-                    Operation::MenuList(prefix) => Some(prefix.as_slice()),
-                    _ => None,
+                let result = match &operation {
+                    Operation::MenuList(prefix) => {
+                        self.inspect(&mut snapshot, Some(prefix), &stopped)?
+                    }
+                    Operation::VisualFind(label) => {
+                        self.find_visual(&mut snapshot, label, &stopped)?
+                    }
+                    _ => self.inspect(&mut snapshot, None, &stopped)?,
                 };
-                let result = self.inspect(&mut snapshot, menu, &stopped)?;
                 self.desktop.foreground_excluding(&window)?;
                 if stopped() {
                     return Err(CANCELLED.into());
@@ -349,6 +528,8 @@ impl<D: Desktop> Controller<D> {
                 self.previews.pop_front();
             }
             self.previews.push_back(Preview {
+                scope,
+                handoff: Handoff::Live,
                 key: preview_key,
                 bundle: bundle_id,
                 title,
@@ -382,15 +563,12 @@ impl Worker {
                 use std::sync::mpsc::RecvTimeoutError;
                 let mut controller = Controller::new(make());
                 loop {
-                    let timeout = controller
-                        .inspections
-                        .front()
-                        .map(|s| s.created)
-                        .into_iter()
-                        .chain(controller.previews.front().map(|p| p.created))
-                        .min()
-                        .map(|start| LIFETIME.saturating_sub(start.elapsed()))
-                        .unwrap_or(LIFETIME);
+                    let timeout =
+                        if controller.inspections.is_empty() && controller.previews.is_empty() {
+                            LIFETIME
+                        } else {
+                            Duration::from_millis(200)
+                        };
                     match rx.recv_timeout(timeout) {
                         Ok(Job::Execute(call, reply)) => {
                             let result = controller.run(call, &|| reply.is_closed());
@@ -401,7 +579,7 @@ impl Worker {
                                 let _ = reply.send(controller.capture(&key));
                             }
                         }
-                        Err(RecvTimeoutError::Timeout) => controller.expire(),
+                        Err(RecvTimeoutError::Timeout) => controller.watch_focus(),
                         Err(RecvTimeoutError::Disconnected) => break,
                     }
                 }
@@ -418,14 +596,37 @@ impl Worker {
         response.await.map_err(|_| "Preview worker stopped.".into())
     }
 
-    pub async fn execute(&self, call: Call) -> Result<Outcome, String> {
-        let (reply, response) = tokio::sync::oneshot::channel();
-        self.0
-            .try_send(Job::Execute(call, reply))
-            .map_err(|_| "Background control is busy or unavailable.")?;
-        response
-            .await
-            .map_err(|_| "Background control worker stopped. Check the result before retrying.")?
+    pub async fn execute(&self, mut call: Call) -> Result<Outcome, String> {
+        // A read may wait briefly for the same window without occupying the
+        // AX worker. Never queue a write (or an approval) for replay.
+        let start = Instant::now();
+        loop {
+            let initial = !call.waiting;
+            let next = call.pending_read();
+            let (reply, response) = tokio::sync::oneshot::channel();
+            self.0
+                .try_send(Job::Execute(call, reply))
+                .map_err(|_| "Background control is busy or unavailable.")?;
+            let result = response.await.map_err(|_| {
+                "Background control worker stopped. Check the result before retrying."
+            })?;
+            let Some(read) = next else {
+                return result;
+            };
+            if !matches!(&result, Err(e) if e == HANDOFF)
+                || start.elapsed() >= Duration::from_secs(12)
+            {
+                return result;
+            }
+            if (read.cancelled)() {
+                return Err(CANCELLED.into());
+            }
+            if initial {
+                crate::emit_frame(&read.preview_key.frame(PreviewState::TakenOver));
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            call = read;
+        }
     }
 }
 

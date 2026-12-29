@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-29
+
 ### Added
 
+- macOS 后台控制支持编辑选中文字、执行菜单快捷键和按窗口内的文字点击，切回目标窗口时暂停，离开后恢复预览，操作记录显示结果是否已验证。 (#997)
 - 个人助手可从企业微信、Discord、Slack、WhatsApp、Signal、iMessage、LINE、Google Chat、IRC 和国际版 Lark 私聊交办工作，并在平台允许时接收主动提醒。 (#993)
 - macOS 电脑控制默认在后台点击、滚动和执行应用菜单命令，可在缩略图或悬浮窗里查看目标窗口并随时停止任务。 (#995)
 - macOS 上可以让 Hope 在后台替换指定窗口中可写文本框的内容并核对结果，无需切换窗口或占用鼠标、键盘和剪贴板。 (#992)
@@ -17,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 个人助手优先显示待处理事项，你可以直接回答问题，也可以让 Hope 现在复查或改到指定时间。 (#985)
 - 在助手资料中保存、修改或清除交办汇报偏好，后续工作可沿用简明或详细格式。 (#983)
 - 在服务商模板中添加 TrustedRouter；「发现模型」的单页响应上限提高到 4 MiB，以容纳其模型列表。发往 TrustedRouter 的对话请求附带固定应用名 `X-Title: Hope Agent`。 (#982)
+- 在个人助手的「事项」中查看汇报格式，为单项交办选择简明、详细或沿用助手偏好。 (#1007)
 - 微信、飞书和 Telegram 里可查看问答和审批结果、翻页选模型、管理已授权的定时任务并回看成果，手机改期后桌面同步显示时间和时区。 (#994)
 
 ### Changed
@@ -25,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- macOS 后台画布点击需要指定预期结果，Hope 会等候异步状态更新，未确认时提示用户检查目标窗口。 (#998)
 - 用“不抢焦点”等中文短语搜索工具时，不会再因截断汉字而中断。 (#992)
 - 微信忙时追问能保留引用，Telegram 群聊可在附件附言里 @机器人，飞书和 Telegram 的问答与审批完成后会就地显示结果，空闲会话不再多发排队提醒。 (#990)
 - 微信引用回复会按你这次写的要求继续处理，飞书卡片选项在手机窄屏上按顺序排列，Telegram 工作机器人会同时读取附件和附言，并保留带新版格式的消息正文。 (#988)

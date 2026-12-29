@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { AppWindow, Monitor, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -40,7 +41,12 @@ export function MacControlPanelContent({
   })
   const state = frame?.backgroundState
   const { entries, stats } = usePanelActionHistory("mac-control", sessionId, !!state)
+  const takenOver = state === "taken_over"
   const { replay, replayActionId, onSelect } = useReplaySelection(entries)
+  const exitReplay = replay?.onExit
+  useEffect(() => {
+    if (takenOver) exitReplay?.()
+  }, [takenOver, exitReplay])
 
   const title = frame?.windowTitle || frame?.frontmostApp?.name || t("settings.macControl.title")
   const live = state === "live"
@@ -88,7 +94,7 @@ export function MacControlPanelContent({
           : null
       }
       variant={variant}
-      replay={replay}
+      replay={takenOver ? null : replay}
     />
   )
 
@@ -120,7 +126,11 @@ export function MacControlPanelContent({
         />
       )}
       <PanelSessionStats {...stats} />
-      <PanelActionTimeline entries={entries} replayActionId={replayActionId} onSelect={onSelect} />
+      <PanelActionTimeline
+        entries={takenOver ? entries.map((entry) => ({ ...entry, thumbJpegBase64: null })) : entries}
+        replayActionId={takenOver ? null : replayActionId}
+        onSelect={onSelect}
+      />
     </>
   )
 }

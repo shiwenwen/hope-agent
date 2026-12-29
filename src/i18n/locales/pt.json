@@ -450,7 +450,9 @@
         "paused": "Prévia pausada. Inspecione a janela de novo para continuar.",
         "expired": "A prévia expirou. Inspecione a janela de novo para atualizá-la.",
         "waiting": "Aguardando uma janela. Você também pode capturar a tela manualmente.",
-        "submitted": "Enviado"
+        "taken_over": "Você está usando esta janela. A prévia será retomada quando você mudar de janela.",
+        "verified": "Verificado",
+        "submitted": "Enviado sem verificação"
       },
       "floatWindow": "Janela flutuante",
       "dockPanel": "Encaixar no painel",
@@ -477,6 +479,7 @@
         "displayN": "Tela {{n}}"
       },
       "actions": {
+        "visual_click": "Clique visual",
         "click": "Clique",
         "dblclick": "Clique duplo",
         "double_click": "Clique duplo",
@@ -12962,6 +12965,8 @@
   },
   "personalAssistant": {
     "reportStyle": {
+      "item": "Formato dos próximos relatórios desta tarefa",
+      "inherit": "Usar a preferência do assistente ({{style}})",
       "title": "Relatórios de tarefas delegadas",
       "hint": "Hope usa esta preferência ao relatar tarefas que você delega no chat do Hope. Selecione «Sem preferência» e salve para removê-la.",
       "unset": "Sem preferência",

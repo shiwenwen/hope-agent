@@ -1,8 +1,11 @@
-//! Direct AX operations and scoped window previews. No synthetic input, app
+//! Scoped AX, previews, and opt-in OCR targeting. No global event posting,
 //! activation, display capture, or foreground snapshot fallbacks.
 mod controls;
+mod editing;
 mod menu;
+mod observation;
 mod preview;
+mod visual;
 use super::{
     app_element_for_pid, attribute_string, ax_elements_equal, ax_pid, cf_array_values, cf_bool,
     cf_string, cf_string_to_rust, copy_attribute, set_ax_string, AXUIElementCopyAttributeValue,
@@ -50,6 +53,28 @@ impl Node {
         }
         CfOwned::new(unsafe { CFRetain(raw) }).map(Self)
     }
+}
+
+// App-wide menu commands, web editor changes and window-local mouse
+// packets are only safe for the inactive app's own current window.
+fn inactive_owner(window: &Node) -> Result<CfOwned, String> {
+    const UNAVAILABLE: &str =
+        "Cannot confirm this window as the inactive application's current window.";
+    let pid = ax_pid(window.0.as_ptr()).ok_or(UNAVAILABLE)?;
+    let app = app_element_for_pid(pid).ok_or(UNAVAILABLE)?;
+    let focused = copy_attribute(app.as_ptr(), "AXFocusedWindow").ok_or(UNAVAILABLE)?;
+    if !ax_elements_equal(focused.as_ptr(), window.0.as_ptr()) {
+        return Err("Another window owns this application's focus.".into());
+    }
+    if let Some(main) = optional_attribute(app.as_ptr(), "AXMainWindow")? {
+        if !ax_elements_equal(main.as_ptr(), window.0.as_ptr()) {
+            return Err(UNAVAILABLE.into());
+        }
+    }
+    if !matches!(Ax.foreground_excluding(window)?, (_, None)) {
+        return Err("This action requires an inactive target application.".into());
+    }
+    Ok(app)
 }
 
 impl Desktop for Ax {
@@ -141,6 +166,58 @@ impl Desktop for Ax {
         Ok((fields, truncated))
     }
 
+    fn taken_over(&self, window: &Node) -> bool {
+        let Some(pid) = ax_pid(window.0.as_ptr()).filter(|p| *p > 0) else {
+            return false;
+        };
+        let active = objc2::rc::autoreleasepool(|_| {
+            NSWorkspace::sharedWorkspace()
+                .frontmostApplication()
+                .is_some_and(|app| {
+                    app.processIdentifier() == pid && app.isActive() && !app.isTerminated()
+                })
+        });
+        active
+            && app_element_for_pid(pid)
+                .and_then(|app| copy_attribute(app.as_ptr(), "AXFocusedWindow"))
+                .is_some_and(|current| ax_elements_equal(current.as_ptr(), window.0.as_ptr()))
+    }
+
+    fn has_label(&self, window: &Node, label: &str, stopped: &dyn Fn() -> bool) -> Option<bool> {
+        observation::has_label(window, label, stopped)
+    }
+
+    fn visual_target(
+        &self,
+        window: &Node,
+        title: &str,
+        label: &str,
+        expected: Option<&str>,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<(Node, ha_mac::background::VisualTarget), String> {
+        visual::locate(window, title, label, expected, stopped)
+    }
+
+    fn visual_label(
+        &self,
+        window: &Node,
+        title: &str,
+        control_label: &str,
+        expected: &str,
+        stopped: &dyn Fn() -> bool,
+    ) -> Option<bool> {
+        visual::has_label(window, title, control_label, expected, stopped)
+    }
+
+    fn press_visual(
+        &self,
+        node: &Node,
+        target: &ha_mac::background::VisualTarget,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
+        visual::press(node, target, stopped)
+    }
+
     fn read(&self, window: &Node, field: &Node) -> Option<TextField> {
         let raw = field.0.as_ptr();
         let owner = copy_attribute(raw, "AXWindow")?;
@@ -171,7 +248,7 @@ impl Desktop for Ax {
         }
         // NSTextView omits AXEnabled and can advertise AXValue as writable
         // even when read-only. Its AXSelectedText setter tracks editability.
-        // Check the capability only, never change the selection.
+        // Inspecting a field must never change its selection.
         match optional_attribute(raw, "AXEnabled").ok()? {
             Some(flag) if cf_bool(flag.as_ptr())? => {}
             None if role == "AXTextArea" => {}
@@ -182,14 +259,44 @@ impl Desktop for Ax {
         {
             return None;
         }
+        let dom = optional_attribute(raw, "AXDOMIdentifier").ok()?;
+        // A page can omit both an ID and classes. Do not confuse such
+        // an editor (or an unreadable parent chain) with a native field.
+        let web_field = dom.is_some()
+            || optional_attribute(raw, "AXDOMClassList").ok()?.is_some()
+            || editing::web_area(window, field)?;
         Some(TextField {
+            web_field,
             role,
             label: attribute_string(raw, "AXTitle")
                 .or_else(|| attribute_string(raw, "AXDescription"))
                 .or_else(|| attribute_string(raw, "AXPlaceholderValue")),
-            identifier: attribute_string(raw, "AXIdentifier"),
+            identifier: dom
+                .as_ref()
+                .and_then(string_value)
+                .filter(|id| !id.is_empty())
+                .or_else(|| attribute_string(raw, "AXIdentifier")),
             value: string_value(&copy_attribute(raw, "AXValue")?)?,
+            selection: editing::selection(raw),
         })
+    }
+
+    fn set_selection(
+        &self,
+        field: &Node,
+        selection: ha_mac::background::Selection,
+    ) -> Result<(), String> {
+        editing::select(field, selection)
+    }
+
+    fn web_editor_ready(&self, window: &Node, field: &Node) -> bool {
+        inactive_owner(window).is_ok()
+            && super::attribute_bool(field.0.as_ptr(), "AXFocused") == Some(true)
+            && editing::web_area(window, field) == Some(true)
+    }
+
+    fn replace_selection(&self, field: &Node, text: &str) -> Result<(), String> {
+        set_ax_string(field.0.as_ptr(), "AXSelectedText", text)
     }
 
     fn control(&self, window: &Node, element: &Node) -> Option<Control> {
@@ -213,8 +320,8 @@ impl Desktop for Ax {
         menu::items(window, prefix, stopped)
     }
 
-    fn check_menu_window(&self, window: &Node) -> Result<(), String> {
-        menu::owner(window).map(|_| ())
+    fn check_application_window(&self, window: &Node) -> Result<(), String> {
+        inactive_owner(window).map(|_| ())
     }
 
     fn capture_window(&self, window: &Node, title: &str) -> Option<WindowImage> {
