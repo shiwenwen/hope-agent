@@ -58,6 +58,7 @@ function fixture() {
     watchGoal: vi.fn(),
     saveProfile: vi.fn(),
     itemAction: vi.fn(),
+    saveItemReportStyle: vi.fn(),
     rescheduleCheck: vi.fn(),
     getResultLocation: vi.fn(),
   }

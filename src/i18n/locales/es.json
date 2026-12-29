@@ -12961,6 +12961,8 @@
   },
   "personalAssistant": {
     "reportStyle": {
+      "item": "Formato de los próximos informes de esta tarea",
+      "inherit": "Usar la preferencia del asistente ({{style}})",
       "title": "Informes de tareas delegadas",
       "hint": "Hope usa esta preferencia al informar sobre tareas que delegas desde su chat. Selecciona «Sin preferencia» y guarda para eliminarla.",
       "unset": "Sin preferencia",
