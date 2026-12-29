@@ -12961,6 +12961,8 @@
   },
   "personalAssistant": {
     "reportStyle": {
+      "item": "Format laporan seterusnya bagi tugasan ini",
+      "inherit": "Gunakan keutamaan pembantu ({{style}})",
       "title": "Laporan tugas yang diserahkan",
       "hint": "Hope menggunakan pilihan ini apabila melaporkan tugas yang anda serahkan daripada sembang Hope. Pilih Tiada pilihan dan simpan untuk membuangnya.",
       "unset": "Tiada pilihan",

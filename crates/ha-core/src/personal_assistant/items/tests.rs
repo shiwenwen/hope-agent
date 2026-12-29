@@ -141,6 +141,118 @@ fn private_report_style_is_reused_and_removable_across_work_items() {
     });
 }
 
+#[test]
+fn report_style_override_is_private_to_one_item_and_removable() {
+    use crate::personal_assistant::{AssistantItemReportStyleChange, AssistantReportStyle::*};
+
+    isolated_test(|db, path| {
+        let item = seed_execution(&db);
+        seed_target(&db, "another-work");
+        let other = db
+            .enqueue_personal_assistant_request(input("another-work"))
+            .unwrap()
+            .id;
+        db.update_personal_assistant_report_style(Concise).unwrap();
+
+        let projected = |db: &SessionDB, id: &str| {
+            db.list_assistant_items()
+                .unwrap()
+                .into_iter()
+                .find(|item| item.id == id)
+                .and_then(|item| item.report_style)
+        };
+        let owner_data = |db: &SessionDB| -> serde_json::Value {
+            serde_json::from_str(
+                &db.assistant_execution_owner_events("worker-stream")
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        let change = |db: &SessionDB, expected_override, override_style| {
+            db.update_assistant_item_report_style(
+                &item,
+                AssistantItemReportStyleChange {
+                    item_revision: 1,
+                    expected_override,
+                    override_style,
+                },
+            )
+        };
+        assert_eq!(projected(&db, &item).unwrap().default_style, Concise);
+        assert_eq!(projected(&db, &item).unwrap().override_style, Default);
+        change(&db, Default, Detailed).unwrap();
+        change(&db, Default, Detailed).unwrap();
+        assert_eq!(
+            change(&db, Default, Concise)
+                .unwrap_err()
+                .downcast_ref::<AssistantError>(),
+            Some(&AssistantError::Conflict)
+        );
+        assert_eq!(projected(&db, &other).unwrap().override_style, Default);
+        assert_eq!(owner_data(&db)["reportStyle"], "detailed");
+
+        drop(db);
+        let db = SessionDB::open(&path.to_path_buf()).unwrap();
+        db.update_personal_assistant_report_style(Default).unwrap();
+        assert_eq!(projected(&db, &item).unwrap().override_style, Detailed);
+        assert_eq!(projected(&db, &other).unwrap().default_style, Default);
+        assert_eq!(owner_data(&db)["reportStyle"], "detailed");
+        change(&db, Detailed, Default).unwrap();
+        assert!(owner_data(&db).get("reportStyle").is_none());
+
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE chat_turns SET source='assistant_im' WHERE id='owner-turn'",
+                [],
+            )
+            .unwrap();
+        assert!(projected(&db, &item).is_none());
+        assert!(change(&db, Default, Detailed).is_err());
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE chat_turns SET source='desktop' WHERE id='owner-turn'",
+                [],
+            )
+            .unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE sessions SET incognito=1 WHERE id='another-work'",
+                [],
+            )
+            .unwrap();
+        assert!(projected(&db, &other).is_none());
+        assert!(db
+            .update_assistant_item_report_style(
+                &other,
+                AssistantItemReportStyleChange {
+                    item_revision: 1,
+                    expected_override: Default,
+                    override_style: Detailed,
+                }
+            )
+            .is_err());
+        change(&db, Default, Detailed).unwrap();
+        db.stop_assistant_item(&item).unwrap();
+        assert!(projected(&db, &item).is_none());
+        assert!(change(&db, Detailed, Default).is_err());
+        let conn = db.read_conn().unwrap();
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM assistant_item_report_styles",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+    });
+}
+
 fn terminal(db: &SessionDB, status: &str) {
     db.conn
         .lock()
