@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -24,6 +26,27 @@ jobs:
         with:
           node-version: "24.24.0"
           cache: "pnpm"
+
+      - name: Changelog contribution and release contract
+        env:
+          HA_CHANGELOG_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        shell: bash
+        run: |
+          if [[ ! "$HA_CHANGELOG_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Missing changelog validation base"
+            exit 1
+          fi
+          if [[ "$HA_CHANGELOG_BASE" != "0000000000000000000000000000000000000000" ]]; then
+            git cat-file -e "${HA_CHANGELOG_BASE}^{commit}"
+          fi
+          if git cat-file -e "${HA_CHANGELOG_BASE}:scripts/changelog.mjs" 2>/dev/null; then
+            trusted_script="$(mktemp --suffix=.mjs)"
+            trap 'rm -f "$trusted_script"' EXIT
+            git show "${HA_CHANGELOG_BASE}:scripts/changelog.mjs" > "$trusted_script"
+            node "$trusted_script" check-event --strict
+          fi
+          node scripts/changelog.mjs check
+          node --test scripts/__tests__/changelog.test.mjs
 
       - name: Install deps
         run: pnpm install --frozen-lockfile
