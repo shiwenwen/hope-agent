@@ -98,7 +98,7 @@ The PR template will guide you. Key fields:
 - Summary of changes
 - Testing approach (manual / unit tests)
 - Whether subsystem [`docs/architecture/<name>.md`](docs/architecture/) needs updating
-- CHANGELOG `Unreleased` updated (see below)
+- Changelog fragment or reason for skipping (see below)
 
 ### 7. CI passes + Review
 
@@ -143,29 +143,21 @@ New providers integrate with [`crates/ha-core/src/provider/`](crates/ha-core/src
 
 [`crates/ha-channel/src/channel/`](crates/ha-channel/src/channel/) already contains 12 channels (Telegram, Slack, Feishu, WeCom, ...) as references. Each implements the `ChannelPlugin` trait + event callbacks. Easiest starting point: a webhook-based channel (see LINE / Discord).
 
+<a id="changelog"></a>
+
 ## CHANGELOG maintenance
 
-Every user-visible change (feat / fix / breaking) must add a line under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md). At release time we cut to `## vX.Y.Z`.
+Add a [changelog fragment](docs/changelog.d/README.md) in the same PR as any user-facing feature, fix or breaking change. Open the PR to obtain its number and commit `docs/changelog.d/<PR number>.json` to its branch. A fragment can contain multiple entries. Each entry describes a change the user can observe in one line.
 
-Format:
+Documentation-only changes can omit a fragment. For other changes that affect only internal implementation, add the reason to skip in the same path for maintainer review. Apply the same rule to automated dependency updates based on their actual impact.
 
-```markdown
-## Unreleased
-
-### Added
-- chat: new XXX feature (#PR_NUMBER)
-
-### Fixed
-- channel: fix telegram bot Y issue (#PR_NUMBER)
-```
-
-Pure chore / refactor / internal docs changes don't need a CHANGELOG entry.
+If an open PR directly edits `CHANGELOG.md`, extract its entries from the PR's own diff, move them into its fragment and check the remaining conflicts. Run `node scripts/changelog.mjs preview` to view merged and unreleased changes on the target branch. The release PR assembles the fragments into the root changelog.
 
 ## Documentation maintenance redlines
 
 If your PR matches any of these, you **must update the corresponding doc in the same PR** (see [AGENTS.md "文档维护"](AGENTS.md#文档维护)):
 
-- Add / remove features, commands, modules → `CHANGELOG.md`
+- Add / remove user-facing features, commands or modules → changelog fragment
 - Subsystem architecture change → `docs/architecture/<name>.md`
 - New architectural capability → new file in `docs/architecture/` + `docs/README.md` index
 - Modify Tauri command / HTTP route → [`docs/architecture/system/api-reference.md`](docs/architecture/system/api-reference.md)

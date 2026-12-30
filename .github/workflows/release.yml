@@ -190,6 +190,11 @@ jobs:
         if: github.event.inputs.dry_run != 'true'
         run: pnpm release:verify -- --tag "${{ env.RELEASE_TAG }}"
 
+      - name: Verify release changelog and bilingual notes
+        if: github.event.inputs.dry_run != 'true'
+        run: node scripts/changelog.mjs check-tag --tag "$RELEASE_TAG"
+        shell: bash
+
       # Refuse to ship if the desktop bundle (`tauri-plugin-updater`) and
       # the headless self-update (`ha_updater`) point at different
       # Minisign pubkeys — one of the two would silently break.

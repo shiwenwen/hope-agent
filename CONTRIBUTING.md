@@ -100,7 +100,7 @@ PR 模板会引导你填写。重点：
 - 改动概要
 - 测试方式（手动验证 / 单测覆盖）
 - 涉及的子系统是否需要更新 [`docs/architecture/<name>.md`](docs/architecture/)
-- CHANGELOG `Unreleased` 段是否更新（详见下方）
+- 变更片段或内部改动说明是否已提交（详见下方）
 
 ### 7. CI 通过 + Review
 
@@ -145,29 +145,21 @@ node scripts/sync-i18n.mjs --apply   # 从模板补齐
 
 [`crates/ha-channel/src/channel/`](crates/ha-channel/src/channel/) 下已有 12 个 channel（Telegram、Slack、飞书、企业微信...）作为参考。每个 channel 实现 `ChannelPlugin` trait + 一组事件回调。最简单的是 webhook-based channel（参考 LINE / Discord）。
 
+<a id="changelog"></a>
+
 ## CHANGELOG 维护
 
-每个用户可见的改动（feat / fix / breaking）必须在 [`CHANGELOG.md`](CHANGELOG.md) 的 `## Unreleased` 段加一行。发版时一次性切到 `## vX.Y.Z`。
+用户可见的功能、修复和破坏性变化随 PR 提交独立的[变更片段](docs/changelog.d/README.md)。先创建 PR 取得编号，再把 `docs/changelog.d/<PR号>.json` 提交到该分支。一份片段可以包含多条记录，每条用一句话说明用户会看到什么变化。
 
-格式：
+纯文档改动可以省略片段。仅影响内部实现的其他改动，在同一路径填写免记理由，供维护者审阅。自动更新依赖也按实际影响处理。
 
-```markdown
-## Unreleased
-
-### Added
-- chat: 新增 XXX 功能（#PR_NUMBER）
-
-### Fixed
-- channel: 修复 telegram bot Y 问题（#PR_NUMBER）
-```
-
-纯 chore / refactor / 内部 docs 改动可以不进 CHANGELOG。
+已有 PR 若直接修改了 `CHANGELOG.md`，从该 PR 自己的差异提取新增条目并移入片段，随后复查其他冲突。使用 `node scripts/changelog.mjs preview` 查看目标分支已合入的未发布变化。发版 PR 汇总片段并更新根日志。
 
 ## 文档维护红线
 
 如果你的 PR 涉及以下情况，**同一个 PR 内必须同步改对应文档**（详见 [AGENTS.md「文档维护」](AGENTS.md#文档维护)）：
 
-- 新增 / 删除功能、命令、模块 → `CHANGELOG.md`
+- 新增 / 删除用户可见的功能、命令、模块 → 变更片段
 - 子系统架构变化 → `docs/architecture/<name>.md`
 - 新增架构级能力 → `docs/architecture/` 新建 + `docs/README.md` 索引
 - 改 Tauri 命令 / HTTP 路由 → [`docs/architecture/system/api-reference.md`](docs/architecture/system/api-reference.md)
