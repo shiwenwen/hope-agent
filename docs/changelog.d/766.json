@@ -1,0 +1,1 @@
+{"entries": [{"id": "item-1", "type": "Fixed", "text": "**IM 自动批准不再吞掉 strict 审批**：开启 `auto_approve_tools` 的 IM 账号 / 技能斜杠命令，遇到危险命令、保护路径写入、raw CDP 等 strict 级调用时，不再「仅记审计日志后照常执行」，而是强制走正常逐次审批；普通工具调用的免确认便利保持不变。"}]}
