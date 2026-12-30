@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- 更新 Linux 桌面的 D-Bus 依赖，修复可能导致通知、单实例通信和屏幕捕获中断的问题。 (#1008)
+
 ## [0.84.0] - 2026-12-29
 
 ### Added
