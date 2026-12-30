@@ -203,6 +203,64 @@ mod tests {
         }})
     }
 
+    #[tokio::test]
+    async fn dedicated_bot_keeps_the_private_reply_and_still_ignores_other_sources() {
+        use wiremock::matchers::{body_partial_json, method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let mut reply = private_update();
+        reply["message"]["entities"] = json!([{"type":"future_format", "offset":0, "length":5}]);
+        reply["message"]["reply_to_message"] = json!({
+            "message_id": 7, "date": 1699999999, "text": "What should I check?",
+            "chat": {"id": 42, "type": "private", "first_name": "Owner"},
+            "from": {"id": 99, "is_bot": true, "first_name": "Bot"}
+        });
+        let mut group = reply.clone();
+        group["update_id"] = json!(21);
+        group["message"]["chat"] = json!({"id": -7, "type": "group", "title": "Team"});
+        let mut forwarded = reply.clone();
+        forwarded["update_id"] = json!(22);
+        forwarded["message"]["forward_origin"] =
+            json!({"type": "hidden_user", "date": 1700000000, "sender_user_name": "Owner"});
+        Mock::given(method("POST"))
+            .and(path_regex("(?i)/getUpdates$"))
+            .and(body_partial_json(
+                json!({"offset": 20, "allowed_updates": ["message", "callback_query"]}),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "ok": true, "result": [reply, {"message": "invalid"}, group, forwarded]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let client = TelegramClient {
+            api: TelegramBotApi::isolated(&server),
+            bot_id: 99,
+            username: "private_bot".into(),
+        };
+        let updates = client.updates(20).await.unwrap();
+        let [reply, group, forwarded] = updates.as_slice() else {
+            panic!("expected all three numbered updates");
+        };
+        let input = decode(reply, client.bot_id);
+        assert_eq!(
+            (input.update_id, input.user_id, input.chat_id),
+            (20, 42, 42)
+        );
+        assert!(matches!(
+            input.kind,
+            TelegramInputKind::Reply { message_id: 8, reply_to_message_id: 7, text }
+                if text == "check progress"
+        ));
+        for update in [group, forwarded] {
+            assert!(matches!(
+                decode(update, client.bot_id).kind,
+                TelegramInputKind::Ignore
+            ));
+        }
+    }
+
     #[test]
     fn raw_boundary_rejects_groups_edits_bots_and_forwards() {
         let direct = wire_update(private_update());

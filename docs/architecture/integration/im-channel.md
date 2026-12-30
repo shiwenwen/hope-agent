@@ -904,7 +904,7 @@ show_thinking 与 reply mode 正交，都在 round 文本层面工作，三态�
 
 Bot API 的 token 天然在 URL path，所有 Telegram request error 进 watchdog/UI/日志前须按当前 token 精确脱敏。
 
-工作机器人和个人助手专属入口共用 `getUpdates`，轮询仍经 teloxide 的请求层。响应预处理保留原文、媒体、身份、话题以及其它实体，只移除当前 SDK 无法识别的三种格式标记（`date_time`、`ton_address`、`bank_card_number`）。同一规则也适用于引用和回调所带的消息。无法识别的事件保留更新 ID，按既有规则跳过。日志只记录未识别事件数，JSON 解码失败也只返回固定提示。
+工作机器人和个人助手专属入口共用 [`getUpdates`](https://core.telegram.org/bots/api#getupdates)，轮询仍经 teloxide 的请求层。正文、附言、引用及回调原消息中的格式标记按当前 SDK 逐个解码，保留它能识别的标记和原始文本、媒体、身份与话题。未知事件若有有效更新 ID，仍按各入口的规则跳过。单批中没有合法更新 ID 的条目单独丢弃，正常条目按原顺序处理。整批都无法解码时沿原有重试退避，游标不前进。诊断只记录条目数量和固定错误提示。
 
 普通工作机器人把媒体附言同附件一起纳入当前回合，复用队列的正文与展示文本。群聊或话题中的附言仅依据 `caption_entities` 里的有效 `mention` 判断是否提及本机器人，按 UTF-16 代码单元校验位置并精确匹配用户名。附言不参与审批、问答、停止及斜杠命令路由。误发给工作机器人的私人配对指令在此之前丢弃。
 
