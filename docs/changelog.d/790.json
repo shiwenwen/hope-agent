@@ -1,0 +1,1 @@
+{"entries": [{"id": "item-1", "type": "Fixed", "text": "**飞书按钮卡片**：多行按钮（如 ask_user、审批、`/model` 选择器）按行垂直排列，不再被挤成一行。"}, {"id": "item-2", "type": "Fixed", "text": "**IM `/model` 选择器**：可选模型上限从 20 提升到 50，超出时提示用 `/model <名称>` 切换，尾部模型不再不可见。"}]}
