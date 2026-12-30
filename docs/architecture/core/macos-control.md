@@ -420,13 +420,13 @@ graph TD
 | `menu` | `controlId`、`path` | 完整路径为 2 至 8 段。应用必须未激活，内部聚焦窗口和可用的主窗口须指向目标。只按压可识别命令的叶子，不展开菜单，不发送快捷键 |
 | `hotkey` | `controlId`、`path`、`keys` | 必须复用 `menu_list` 给出的组合和完整路径，经同一菜单命令执行。排除复制、剪切、粘贴组合 |
 | `visual_find` | `controlLabel` | macOS 14 起在目标窗口内识别唯一文字。只给出单次 `controlId`、`visualMethod` 和有效期 |
-| `visual_click` | `controlId`、`controlLabel`、`visualMethod` | 再次定位相同目标。优先操作可按压的辅助功能对象，无此对象时可在指定进程的指定窗口派发一次点击 |
+| `visual_click` | `controlId`、`controlLabel`、`visualMethod`，`window_event` 另需 `expectLabel` | 再次定位相同目标。优先操作可按压的辅助功能对象，无此对象时可在指定进程的指定窗口派发一次点击 |
 
 1. [原生适配器](../../../src-tauri/src/macos_control/imp/background.rs)最多遍历 500 个节点、16 层和 32 个候选。普通文本框须可写且无保护标记，多行 `NSTextView` 还要求 `AXSelectedText` 可写。检查时只探测能力和选区，不改变焦点。每级菜单至多检查 128 项，超限停止。
 2. [控制器](../../../crates/ha-mac/src/background.rs)在同一线程保留原生对象、会话、当前轮次、无痕状态和内容或控件状态的进程内散列。最多保留 16 次检查，每次限 120 秒且只可执行一个动作。再次检查同一目标会替换旧标识。停止当前轮次会同时撤销上一动作的预览和检查标识，已提交到应用的动作无法撤回。执行前检查所属窗口、对象、标签、内容或滚动位置、菜单路径、命令标识与快捷键。即使 AppKit 复用了菜单对象，命令改变也拒绝。
 3. [编辑计划](../../../crates/ha-mac/src/background/editing.rs)将 UTF-16 选区映射到字素簇边界，移动和删除不会拆开代理对、组合字符或表情序列。移动选区后再次核对字段、原文、选区、焦点和取消信号，再写入 `AXSelectedText`。始终读回核对，不借用剪贴板或键盘。部分网页编辑器会接受 `AXSelectedText` 请求但不更新内容。对标为 `requiresPlainTextRewrite` 的网页字段，只可移动选区、显式替换整个值或按 `insertAt=end` 与 `rewritePlainText=true` 追加纯文本。写回前确认非活跃应用的当前窗口、文档归属、内部选区和字段焦点。写入方式在执行前确定。
 4. [视觉定位](../../../src-tauri/src/macos_control/imp/background/visual.rs)只在内存中识别目标窗口的文字。Vision 根据已知标签中的汉字、假名或谚文选择语言提示，关闭拼写纠正，拒绝重复匹配、低于 0.8 的置信度、标题栏、受保护或不可用的目标。标识绑定窗口编号、窗口位置、图像、识别位置、原生对象和执行方式的散列。审批后重新捕获，任一变化均停止。`window_event` 额外要求进程未激活、应用内部的目标窗口仍匹配，且窗口标题和几何信息可重新确认。[窗口点击](../../../src-tauri/src/macos_control/imp/background/window_click.m)预先检查一对事件的窗口号和局部坐标，按进程派发，不移动指针、不投递全局事件。失败时不换方法、不补点。
-5. [结果核验](../../../crates/ha-mac/src/background/verification.rs)只重读状态，不重发动作。`click/menu/hotkey/visual_click` 支持 `expectLabel`。操作前须确认该标签尚未出现，操作后在原窗口中查找。视觉操作只比较单窗口识别结果，其余操作只比较非编辑控件的公开标签。未指定标签时可核对开关或菜单标记变化。约 750 毫秒内按间隔检查，系统调用本身可能更久。`accepted=true` 表示请求已提交，`verified=true` 表示观察到相应界面结果。保存、发送等业务结果另行核实。
+5. [结果核验](../../../crates/ha-mac/src/background/verification.rs)只重读状态，不重发动作。`click/menu/hotkey/visual_click` 支持 `expectLabel`。操作前须确认该标签尚未出现，操作后在原窗口中查找。视觉操作只比较单窗口识别结果，其余操作只比较非编辑控件的公开标签。未指定标签时可核对开关或菜单标记变化。通常在 750 毫秒内按间隔检查。窗口事件必须提供新出现的状态标签，最多安排 2 秒的只读检查，Vision 和系统调用本身可能更久。操作前后采用同一组识别语言。没有确认结果时提示用户检查目标窗口。`accepted=true` 表示请求已提交，`verified=true` 表示观察到相应界面结果。保存、发送等业务结果另行核实。
 6. [请求归一化](../../../crates/ha-mac/src/background/request.rs)在审批前将完整指定应用、窗口和标识的常用 `act`、`menu` 调用归到后台。冲突字段和缺少标识的请求被拒绝。前台动作必须显式传 `foreground=true` 且不能复用后台标识。
 
 ### act

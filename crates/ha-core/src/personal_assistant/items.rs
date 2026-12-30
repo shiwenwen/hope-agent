@@ -3,7 +3,11 @@ use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
-use super::{check_stop, emit_inbox_changed, stop_epoch, validate_target, AssistantError};
+use super::preferences::{self, saved_style, STYLE_ELIGIBLE, STYLE_JOINS};
+use super::{
+    check_stop, emit_inbox_changed, stop_epoch, validate_target, AssistantError,
+    AssistantItemReportStyle,
+};
 use crate::session::SessionDB;
 mod budget;
 mod checks;
@@ -63,6 +67,8 @@ pub struct AssistantItem {
     pub next_check: Option<AssistantNextCheck>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending_question: Option<crate::ask_user::AskUserQuestionGroup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_style: Option<AssistantItemReportStyle>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -235,6 +241,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
             [],
         )?;
     }
+    preferences::migrate(conn)?;
     checks::migrate(conn)?;
     receipts::migrate(conn)
 }
@@ -508,6 +515,14 @@ fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AssistantItem> {
         waiting_for: r.get(16)?,
         next_check,
         pending_question: None,
+        report_style: if r.get(20)? {
+            Some(AssistantItemReportStyle {
+                default_style: saved_style(r.get(21)?),
+                override_style: saved_style(r.get(22)?),
+            })
+        } else {
+            None
+        },
     })
 }
 
@@ -847,9 +862,11 @@ impl SessionDB {
                  AND u.source_revision=i.revision AND u.kind='waiting'
                  ORDER BY u.rowid DESC LIMIT 1
              ) END,
-             f.due_at,f.instruction,f.check_version
+             f.due_at,f.instruction,f.check_version,
+             COALESCE(({STYLE_ELIGIBLE}),0),default_style.detailed,item_style.detailed
              FROM assistant_items i
              JOIN personal_assistant_requests r ON r.id=i.request_id
+             {STYLE_JOINS}
              {}
              ORDER BY i.updated_at DESC,i.id LIMIT 200",
             checks::NEXT_CHECK_JOIN
@@ -863,9 +880,10 @@ impl SessionDB {
                 continue;
             }
             let question = item.reason.as_deref() == Some("needs_input");
-            if question || item.next_check.is_some() {
+            if question || item.next_check.is_some() || item.report_style.is_some() {
                 if validate_item(&conn, &item.id).is_err() {
                     item.next_check = None;
+                    item.report_style = None;
                 } else if question {
                     item.pending_question =
                         questions::pending_for_owner(&conn, &item.id, item.revision)?;

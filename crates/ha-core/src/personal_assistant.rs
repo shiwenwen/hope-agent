@@ -16,6 +16,7 @@ mod preferences;
 mod profile;
 pub mod research;
 pub use ha_config_schema::personal_assistant::{AssistantProfile, AssistantReportStyle};
+pub use preferences::{AssistantItemReportStyle, AssistantItemReportStyleChange};
 pub use profile::default_assistant_profile;
 
 pub const INBOX_CHANGED_EVENT: &str = "personal_assistant:changed";
@@ -626,6 +627,7 @@ impl SessionDB {
             "SELECT EXISTS(SELECT 1 FROM sessions WHERE kind IN ('personal_assistant','personal_assistant_im','personal_assistant_research'))
                 OR EXISTS(SELECT 1 FROM personal_assistant_profile)
                 OR EXISTS(SELECT 1 FROM personal_assistant_report_preference)
+                OR EXISTS(SELECT 1 FROM assistant_item_report_styles)
                 OR EXISTS(SELECT 1 FROM assistant_im_connection)
                 OR EXISTS(SELECT 1 FROM assistant_im_activations)
                 OR EXISTS(SELECT 1 FROM assistant_im_commands)

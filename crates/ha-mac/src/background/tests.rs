@@ -134,10 +134,12 @@ impl Desktop for DesktopFixture {
         &self,
         window: &u8,
         _: &str,
-        label: &str,
+        control_label: &str,
+        expected: &str,
         stopped: &dyn Fn() -> bool,
     ) -> Option<bool> {
-        self.has_label(window, label, stopped)
+        assert_eq!(control_label, "Count");
+        self.has_label(window, expected, stopped)
     }
     fn set_selection(&self, field: &u8, selection: Selection) -> Result<(), String> {
         assert_eq!(*field, FIELD);

@@ -12984,6 +12984,8 @@
   },
   "personalAssistant": {
     "reportStyle": {
+      "item": "Định dạng báo cáo tiếp theo cho việc này",
+      "inherit": "Dùng tùy chọn của trợ lý ({{style}})",
       "title": "Báo cáo công việc được giao",
       "hint": "Hope dùng tùy chọn này khi báo cáo công việc bạn giao trong cuộc trò chuyện với Hope. Chọn Không có tùy chọn rồi lưu để xóa.",
       "unset": "Không có tùy chọn",

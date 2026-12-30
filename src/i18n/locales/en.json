@@ -12984,6 +12984,8 @@
   },
   "personalAssistant": {
     "reportStyle": {
+      "item": "Report style for future work on this item",
+      "inherit": "Use assistant preference ({{style}})",
       "title": "Delegated work reports",
       "hint": "Hope uses this preference when reporting work you delegate from the Hope chat. Select No preference and save to remove it.",
       "unset": "No preference",

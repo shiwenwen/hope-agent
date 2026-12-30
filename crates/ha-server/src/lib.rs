@@ -2459,6 +2459,12 @@ fn build_router_with_cors(
             post(routes::personal_assistant::stop_personal_assistant_item),
         )
         .route(
+            "/personal-assistant/items/{id}/report-style",
+            axum::routing::put(
+                routes::personal_assistant::update_personal_assistant_item_report_style,
+            ),
+        )
+        .route(
             "/personal-assistant/items/{id}/reschedule",
             post(routes::personal_assistant::reschedule_personal_assistant_check),
         )

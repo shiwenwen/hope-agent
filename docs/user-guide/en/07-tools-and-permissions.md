@@ -189,7 +189,9 @@ Hope defaults to working in another open window while you keep typing in the cur
 - “In ‘Weekly draft’, choose File → Save.” You can also ask for ⌘S. Hope checks the command and shortcut against the inactive app’s menu and confirms that the intended document is still selected.
 - “Click Calculate in ‘Report’ and check that Completed appears.” On macOS 14 or later, Hope can look for text in that window if the button has no usable accessible name. A visual click requires a unique match and an unchanged image after confirmation.
 
-Some web fields require replacing the entire plain text to append content. Hope will ask you to confirm this. Avoid it when formatting must be preserved. Some apps ignore background clicks. Hope will not click again automatically.
+Some web fields require replacing the entire plain text to append content. Hope will ask you to confirm this. Avoid it when formatting must be preserved.
+
+When asking Hope to click a web canvas or another target with no accessible action, say what text should appear afterward. Hope stops before clicking if it has no result to check for. Some apps ignore background clicks. If Hope cannot confirm the result after waiting, it asks you to check the target window.
 
 Hope does not activate the app, move your pointer, simulate keystrokes or use the clipboard in the background. Each click, text insertion, editing key, shortcut and menu command requires confirmation. Hope stops when window titles are ambiguous, content changes or the target cannot be confirmed.
 

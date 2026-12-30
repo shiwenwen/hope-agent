@@ -12984,6 +12984,8 @@
   },
   "personalAssistant": {
     "reportStyle": {
+      "item": "此事項後續回報格式",
+      "inherit": "沿用助理偏好（{{style}}）",
       "title": "交辦回報偏好",
       "hint": "Hope 回報你從主對話交辦的工作時會使用此偏好。選擇「無偏好」並儲存即可刪除。",
       "unset": "無偏好",

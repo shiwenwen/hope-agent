@@ -1073,6 +1073,10 @@ const COMMAND_MAP: Record<string, EndpointDef> = {
     path: "/api/personal-assistant/research-activity",
   },
   list_personal_assistant_items: { method: "GET", path: "/api/personal-assistant/items" },
+  update_personal_assistant_item_report_style: {
+    method: "PUT",
+    path: "/api/personal-assistant/items/{id}/report-style",
+  },
   list_personal_assistant_updates: { method: "GET", path: "/api/personal-assistant/updates" },
   view_personal_assistant_update: {
     method: "POST",

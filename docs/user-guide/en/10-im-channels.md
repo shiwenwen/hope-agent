@@ -153,6 +153,8 @@ For example, choose **Change time** and replace `HH:mm` in the suggested command
 
 After you confirm on your phone, the task list, calendar, task details and chat card refresh on desktop. Renaming the task there preserves its schedule and time zone.
 
+To delegate work to the personal assistant and receive proactive reminders in a dedicated direct chat, pair it separately in Assistant Settings → IM Connection. See [dedicated direct chats for the personal assistant](03-chat-and-sessions.md#delegate-work-and-receive-reminders-in-a-private-chat).
+
 ---
 
 ## 10.6 Knowledge Space access

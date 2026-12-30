@@ -120,7 +120,8 @@ fn exact<'a>(blocks: &'a [MacControlOcrRawTextBlock], label: &str) -> Option<&'a
 pub(super) fn has_label(
     window: &Node,
     title: &str,
-    label: &str,
+    control_label: &str,
+    expected: &str,
     stopped: &dyn Fn() -> bool,
 ) -> Option<bool> {
     if stopped() || Ax.foreground_excluding(window).is_err() {
@@ -130,8 +131,14 @@ pub(super) fn has_label(
     if stopped() {
         return None;
     }
-    let (_, blocks) = observe(window, image, label_languages(label, None), stopped)?;
-    Some(exact(&blocks, label).is_some())
+    // Use the same recognition languages as the pre-click absence check.
+    let (_, blocks) = observe(
+        window,
+        image,
+        label_languages(control_label, Some(expected)),
+        stopped,
+    )?;
+    Some(exact(&blocks, expected).is_some())
 }
 
 fn geometry(b: &MacControlBounds) -> Option<[i64; 4]> {

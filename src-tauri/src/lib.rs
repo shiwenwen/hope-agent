@@ -1247,6 +1247,7 @@ pub fn run() {
             commands::personal_assistant::update_personal_assistant_report_style,
             commands::personal_assistant::list_personal_assistant_requests,
             commands::personal_assistant::list_personal_assistant_items,
+            commands::personal_assistant::update_personal_assistant_item_report_style,
             commands::personal_assistant::list_personal_assistant_updates,
             commands::personal_assistant::view_personal_assistant_update,
             commands::personal_assistant::stop_personal_assistant_item,
