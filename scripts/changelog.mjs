@@ -40,7 +40,9 @@ function treeFiles(ref, ...paths) {
     .split("\0")
     .filter(Boolean)
     .map((line) => {
-      const [header, path] = line.split("\t", 2)
+      const separator = line.indexOf("\t")
+      const header = line.slice(0, separator)
+      const path = line.slice(separator + 1)
       const [mode, type, oid] = header.split(" ")
       return { mode, type, oid, path }
     })
@@ -484,9 +486,13 @@ function checkTransition(base, head, branch, { pr, landed = false } = {}) {
       "Unexpected path in docs/changelog.d",
     )
   }
-  if (!fileBytesEqual(base, head, changelog)) {
+  const consumesOnlyInternalFragments =
+    fragments.length === 0 &&
+    baseFragments.length > 0 &&
+    baseFragments.every(({ entries }) => entries.length === 0)
+  if (!fileBytesEqual(base, head, changelog) || consumesOnlyInternalFragments) {
     checkReleaseTransition(base, branch, paths, read, fragments, landed)
-    return
+    return true
   }
   requireValue(
     !paths.some((path) => path.startsWith("docs/release-notes/")),
@@ -515,6 +521,7 @@ function checkTransition(base, head, branch, { pr, landed = false } = {}) {
       "Add a changelog fragment or explain why this change is internal",
     )
   }
+  return false
 }
 
 function eventSha(value) {
@@ -542,8 +549,11 @@ function checkEvent(strict) {
     requireValue(Number.isSafeInteger(event.number) && event.number > 0, "Missing PR number")
     // Check the source delta too so the merge result cannot hide a change to
     // attribution or an attempted overwrite of another PR's fragment.
-    const ancestor = git("merge-base", base, source).toString().trim()
-    if (fileBytesEqual(base, head, changelog)) {
+    const release = checkTransition(base, head, "refs/heads/" + event.pull_request.base.ref, {
+      pr: event.number,
+    })
+    if (!release) {
+      const ancestor = git("merge-base", base, source).toString().trim()
       requireValue(
         fileBytesEqual(ancestor, source, changelog),
         "Restore the PR's changelog edits to their merge-base contents",
@@ -554,7 +564,6 @@ function checkEvent(strict) {
         "Fragment file must match this PR number",
       )
     }
-    checkTransition(base, head, "refs/heads/" + event.pull_request.base.ref, { pr: event.number })
     return
   }
   if (eventName === "merge_group") {

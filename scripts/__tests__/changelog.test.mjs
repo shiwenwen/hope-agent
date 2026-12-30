@@ -216,7 +216,22 @@ test("build, release CI and tag validation use the same generated result", (t) =
   const completed = f.commit("Complete release before tag")
   succeeds(f.pr(1013, late, completed))
   succeeds(f.command(["check-tag", "--tag", "v0.85.0"]))
-  f.git("tag", "v0.85.0", completed)
+  f.write(pathFor(1014), encode({ skip: "internal", reason: "内部维护" }))
+  const lateInternal = f.commit("Late internal change")
+  rejects(f.command(["check-tag", "--tag", "v0.85.0"]), /Unconsumed/)
+  succeeds(f.command(["build", "--base", lateInternal, "--date", date]))
+  const internalCompletion = f.commit("Consume internal declaration before tagging")
+  assert.equal(f.git("diff", "--name-only", lateInternal, internalCompletion), pathFor(1014))
+  succeeds(f.pr(1015, lateInternal, internalCompletion))
+  f.git("tag", "v0.85.0", internalCompletion)
+  succeeds(f.command(["check-tag", "--tag", "v0.85.0"]))
+  succeeds(
+    f.event("push", internalCompletion, {
+      before: lateInternal,
+      after: internalCompletion,
+      ref: "refs/heads/main",
+    }),
+  )
   rejects(f.command(["build", "--base", late, "--date", date]), /tagged release/)
 })
 

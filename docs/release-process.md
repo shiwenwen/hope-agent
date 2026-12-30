@@ -130,15 +130,13 @@ pnpm version 0.1.2 --no-git-tag-version
 
 `--no-git-tag-version` 不能漏：不带它会直接产生 commit + tag，而 branch protection 不让把它们推上去，发版当场卡死。
 
-提交：
+版本同步脚本暂存版本文件。复查完整暂存内容后提交：
 
 ```bash
-git add -A CHANGELOG.md docs/changelog.d \
-        docs/release-notes/v0.1.2.md docs/release-notes/v0.1.2.en.md \
-        package.json Cargo.lock src-tauri/Cargo.toml src-tauri/tauri.conf.json \
-        crates/ha-core/Cargo.toml crates/ha-server/Cargo.toml \
-        crates/ha-browser-host/Cargo.toml crates/ha-eval/Cargo.toml
-git commit -m "release: v0.1.2"
+git add -A -- CHANGELOG.md docs/changelog.d \
+  docs/release-notes/v0.1.2.md docs/release-notes/v0.1.2.en.md
+git diff --cached --stat
+git commit -s -m "release: v0.1.2"
 git push -u origin chore/release-v0.1.2
 gh pr create --base release/v0.1 --title "release: v0.1.2" \
   --body "release notes 见 docs/release-notes/v0.1.2.md"
