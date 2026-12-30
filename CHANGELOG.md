@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Telegram 消息含机器人暂不支持的格式时仍能保留正文和附件说明。同批里格式损坏的单条更新不会堵住其他消息。 (#1010)
+
 ### Security
 
 - 更新 Linux 桌面的 D-Bus 依赖，修复可能导致通知、单实例通信和屏幕捕获中断的问题。 (#1008)

@@ -13,8 +13,8 @@ use teloxide::prelude::*;
 use teloxide::requests::{JsonRequest, Payload, RequesterExt};
 use teloxide::types::{
     BotCommand, CallbackQueryId, ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup,
-    InputFile, Me, MessageId, ParseMode as TgParseMode, ReplyParameters, ThreadId, Update,
-    UpdateKind,
+    InputFile, Me, MessageEntity, MessageId, ParseMode as TgParseMode, ReplyParameters, ThreadId,
+    Update, UpdateKind,
 };
 
 type ThrottledBot = Throttle<Bot>;
@@ -587,10 +587,24 @@ impl TelegramBotApi {
                 }
                 other => self.request_error("getUpdates", other),
             })?;
-        let updates = wire_updates
+        let batch_len = wire_updates.len();
+        let updates: Vec<_> = wire_updates
             .into_iter()
-            .map(decode_poll_update)
-            .collect::<Result<Vec<_>>>()?;
+            .filter_map(|update| decode_poll_update(update).ok())
+            .collect();
+        let malformed = batch_len - updates.len();
+        if malformed > 0 {
+            if updates.is_empty() {
+                // An empty successful result would immediately poll the same
+                // invalid batch again. Let the existing retry backoff run.
+                anyhow::bail!("getUpdates returned no valid update envelopes");
+            }
+            app_debug!(
+                "channel",
+                "telegram::api",
+                "getUpdates skipped {malformed} malformed update envelopes"
+            );
+        }
         let unhandled = updates
             .iter()
             .filter(|update| matches!(update.kind, UpdateKind::Error(_)))
@@ -606,7 +620,7 @@ impl TelegramBotApi {
     }
 
     #[cfg(test)]
-    pub(super) fn isolated(server: &wiremock::MockServer) -> Self {
+    pub(crate) fn isolated(server: &wiremock::MockServer) -> Self {
         Self {
             bot: Bot::new("100:isolated-test-token")
                 .set_api_url(server.uri().parse().unwrap())
@@ -881,6 +895,14 @@ impl TelegramBotApi {
 }
 
 fn decode_poll_update(mut update: Value) -> Result<Update> {
+    // Both consumers must be able to put this ID plus one in the SDK's
+    // signed offset field. Never manufacture a checkpoint for a bad ID.
+    if !update["update_id"]
+        .as_i64()
+        .is_some_and(|id| (1..i64::from(i32::MAX)).contains(&id))
+    {
+        anyhow::bail!("getUpdates contained an invalid update ID");
+    }
     // Work and private assistant bots share this reader. Keep the envelope,
     // identity, topic, callback and reply fields for their usual checks.
     for key in [
@@ -921,14 +943,10 @@ fn normalize_message_entities(message: &mut Value) {
 
 fn remove_unhandled_entities(object: &mut Value, field: &str) {
     if let Some(entities) = object.get_mut(field).and_then(Value::as_array_mut) {
-        // teloxide 0.17 can decode the enclosing message as empty when any
-        // of these Bot API entity variants appear. The plain text is intact.
-        entities.retain(|entity| {
-            !matches!(
-                entity.get("type").and_then(Value::as_str),
-                Some("date_time" | "bank_card_number" | "ton_address")
-            )
-        });
+        // The SDK can lose the entire text/media variant when a single
+        // entity fails to decode. Keep each annotation the installed SDK
+        // understands, including the mentions used by the existing guards.
+        entities.retain(|entity| MessageEntity::deserialize(entity).is_ok());
     }
 }
 
@@ -1386,7 +1404,8 @@ mod tests {
             "entities": [
                 {"type": "date_time", "offset": 0, "length": 5, "unix_time": 1700000000},
                 {"type": "bold", "offset": 6, "length": 7},
-                {"type": "ton_address", "offset": 6, "length": 7}
+                {"type": "ton_address", "offset": 6, "length": 7},
+                {"type": "future_format", "offset": 6, "length": 7}
             ]
         })
     }
@@ -1417,6 +1436,9 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "ok": true, "result": [
                     first,
+                    {"message": newer_entity_message()},
+                    {"update_id": -1, "message": newer_entity_message()},
+                    {"update_id": i32::MAX, "message": newer_entity_message()},
                     {"update_id": 22, "message": {
                         "message_id": 13, "date": 1700000001,
                         "chat":{"id":42, "type":"private", "first_name":"Owner"},
@@ -1448,6 +1470,30 @@ mod tests {
         assert!(reply.photo().is_some());
         assert_eq!(next.id.0, 22);
         assert!(matches!(&next.kind, UpdateKind::Message(m) if m.text() == Some("Thanks")));
+    }
+
+    #[tokio::test]
+    async fn polling_reports_an_all_invalid_batch_without_advancing() {
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex("(?i)/getUpdates$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "ok": true, "result": [null, {"update_id": 0, "message": newer_entity_message()}]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let error = TelegramBotApi::isolated(&server)
+            .get_updates(21, 20, &["message"])
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "getUpdates returned no valid update envelopes"
+        );
     }
 
     #[test]
