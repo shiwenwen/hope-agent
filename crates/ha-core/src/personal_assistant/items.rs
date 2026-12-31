@@ -778,7 +778,7 @@ impl SessionDB {
         let mut count = 0;
         for (event, item, revision, next, early_source) in due {
             if let Some(source) = early_source {
-                if !super::research::source_autonomy_current(&tx, &source, now)? {
+                if !checks::source_can_advance(&tx, &source, now)? {
                     continue;
                 }
             }

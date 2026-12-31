@@ -2061,6 +2061,15 @@ fn check_source_baseline_survives_restart_and_enqueues_the_original_plan_once() 
         runtime()
             .block_on(refresh_owner_sources(reopened.clone()))
             .unwrap();
+        let policy = reopened.assistant_policy_status().unwrap();
+        reopened
+            .request_assistant_policy(policy.requested_revision, policy.settings)
+            .unwrap();
+        assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+        configure(
+            &reopened,
+            super::super::policy::AssistantNoticeRoute::Desktop,
+        );
         let peer = SessionDB::open(&path).unwrap();
         let left = reopened.clone();
         let first = std::thread::spawn(move || left.queue_assistant_followups().unwrap());

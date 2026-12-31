@@ -2,7 +2,7 @@
 use super::{
     emit_inbox_changed, needs_owner_input, validate_item, AssistantError, AssistantNextCheck,
 };
-use crate::personal_assistant::research::source_autonomy_current;
+use crate::personal_assistant::{policy, research::source_autonomy_current};
 use crate::session::SessionDB;
 use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -117,7 +117,7 @@ pub(super) fn project_sources(
     })?;
     for candidate in candidates {
         let (source, linked) = candidate?;
-        if source_autonomy_current(conn, &source.id, now)? {
+        if source_can_advance(conn, &source.id, now)? {
             if linked {
                 check.linked_source_id = Some(source.id.clone());
             }
@@ -125,6 +125,12 @@ pub(super) fn project_sources(
         }
     }
     Ok(())
+}
+
+pub(super) fn source_can_advance(conn: &Connection, source: &str, now: i64) -> Result<bool> {
+    Ok(policy::current(conn)?
+        .is_some_and(|policy| policy.settings.research_enabled && !policy.settings.paused)
+        && source_autonomy_current(conn, source, now)?)
 }
 
 impl SessionDB {
@@ -158,7 +164,7 @@ impl SessionDB {
                 source_id,
                 source_revision,
             } if old_due > now => {
-                if !source_autonomy_current(&tx, &source_id, now)? {
+                if !source_can_advance(&tx, &source_id, now)? {
                     bail!(AssistantError::Conflict);
                 }
                 let changed = tx.execute(
