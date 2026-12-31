@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "oauth-loopback-http",
+      "type": "Security",
+      "text": "更新 Codex 登录本地回调的 HTTP 依赖，修复请求解析和响应头校验问题。"
+    }
+  ]
+}
