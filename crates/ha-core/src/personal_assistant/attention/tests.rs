@@ -1994,6 +1994,148 @@ fn move_check(item: &AssistantItem, due_at: i64) -> AssistantCheckChange {
     }
 }
 
+fn share_check_source(db: &Arc<SessionDB>, root: &std::path::Path) -> AssistantSource {
+    db.conn
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE sessions SET working_dir=?1 WHERE id='target'",
+            [root.to_str().unwrap()],
+        )
+        .unwrap();
+    std::fs::write(root.join("approval.md"), "Waiting for review").unwrap();
+    let mut grant = input("approval.md");
+    grant.session_id = "target".into();
+    runtime()
+        .block_on(create_source(db.clone(), grant))
+        .unwrap()
+}
+
+fn edit_check_source(item: &AssistantItem, when: AssistantCheckTime) -> AssistantCheckChange {
+    let mut change = move_check(item, item.next_check.as_ref().unwrap().due_at);
+    change.when = when;
+    change
+}
+
+fn link_check_source(db: &SessionDB, item: &AssistantItem, source: &AssistantSource) -> Result<()> {
+    db.reschedule_assistant_check(
+        &item.id,
+        edit_check_source(
+            item,
+            AssistantCheckTime::OnSourceChange {
+                source_id: source.id.clone(),
+                source_revision: source.revision,
+            },
+        ),
+    )
+}
+
+#[test]
+fn check_source_baseline_survives_restart_and_enqueues_the_original_plan_once() {
+    isolated(|db, root| {
+        let item = seed_external_check(&db);
+        let shared = share_check_source(&db, root);
+        let unrelated = share(db.clone(), root, "unrelated.md");
+        assert!(link_check_source(&db, &item, &unrelated).is_err());
+        link_check_source(&db, &item, &shared).unwrap();
+        assert!(link_check_source(&db, &item, &shared).is_err());
+        runtime()
+            .block_on(refresh_owner_sources(db.clone()))
+            .unwrap();
+        let initial = db.list_assistant_items().unwrap().pop().unwrap();
+        let plan = initial.next_check.unwrap();
+        assert_eq!(plan.linked_source_id.as_deref(), Some(shared.id.as_str()));
+        assert_eq!(plan.source_options.len(), 1);
+        assert_eq!(plan.due_at, item.next_check.unwrap().due_at);
+        assert_eq!(db.queue_assistant_followups().unwrap(), 0);
+
+        let path = root_path(&db);
+        drop(db);
+        std::fs::write(
+            root.join("approval.md"),
+            "Approval text must stay in its source.",
+        )
+        .unwrap();
+        let reopened = Arc::new(SessionDB::open(&path).unwrap());
+        assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+        runtime()
+            .block_on(refresh_owner_sources(reopened.clone()))
+            .unwrap();
+        let peer = SessionDB::open(&path).unwrap();
+        let left = reopened.clone();
+        let first = std::thread::spawn(move || left.queue_assistant_followups().unwrap());
+        assert_eq!(
+            peer.queue_assistant_followups().unwrap() + first.join().unwrap(),
+            1
+        );
+        let (instruction, grants, links): (String, i64, i64) = reopened
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT r.instruction,(SELECT COUNT(*) FROM assistant_budget_grants),
+                (SELECT COUNT(*) FROM assistant_check_sources)
+             FROM assistant_followups f JOIN personal_assistant_requests r ON r.id=f.request_id
+             WHERE f.state='queued'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert!(instruction.contains("Read the approval status."));
+        assert!(!instruction.contains("Approval text must stay"));
+        assert!(!instruction.contains("approval.md"));
+        assert_eq!((grants, links), (0, 0));
+        assert!(claim_notice(&reopened, "desktop", now() + 61).is_none());
+    });
+}
+
+#[test]
+fn removing_or_revoking_a_check_source_preserves_the_scheduled_check() {
+    isolated(|db, root| {
+        let item = seed_external_check(&db);
+        let shared = share_check_source(&db, root);
+        link_check_source(&db, &item, &shared).unwrap();
+        let linked = db.list_assistant_items().unwrap().pop().unwrap();
+        db.reschedule_assistant_check(
+            &item.id,
+            edit_check_source(&linked, AssistantCheckTime::ClearSource {}),
+        )
+        .unwrap();
+        std::fs::write(root.join("approval.md"), "First change").unwrap();
+        runtime()
+            .block_on(refresh_owner_sources(db.clone()))
+            .unwrap();
+        assert_eq!(db.queue_assistant_followups().unwrap(), 0);
+        let cleared = db.list_assistant_items().unwrap().pop().unwrap();
+        assert!(cleared
+            .next_check
+            .as_ref()
+            .unwrap()
+            .linked_source_id
+            .is_none());
+        link_check_source(&db, &cleared, &shared).unwrap();
+        std::fs::write(root.join("approval.md"), "New change before revocation").unwrap();
+        runtime()
+            .block_on(refresh_owner_sources(db.clone()))
+            .unwrap();
+        db.revoke_assistant_source(&shared.id, now()).unwrap();
+        assert_eq!(db.queue_assistant_followups().unwrap(), 0);
+        let revoked = db.list_assistant_items().unwrap().pop().unwrap();
+        let plan = revoked.next_check.as_ref().unwrap();
+        assert!(plan.linked_source_id.is_none());
+        assert!(plan.source_options.is_empty());
+        assert_eq!(plan.due_at, item.next_check.unwrap().due_at);
+        assert!(link_check_source(&db, &revoked, &shared).is_err());
+        db.reschedule_assistant_check(
+            &item.id,
+            edit_check_source(&revoked, AssistantCheckTime::Now {}),
+        )
+        .unwrap();
+        assert_eq!(db.queue_assistant_followups().unwrap(), 1);
+        assert_eq!(db.queue_assistant_followups().unwrap(), 0);
+    });
+}
+
 #[test]
 fn editing_an_external_check_preserves_one_plan_and_the_original_authority_across_restart() {
     isolated(|db, _| {

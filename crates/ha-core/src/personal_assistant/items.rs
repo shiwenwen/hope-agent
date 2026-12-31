@@ -17,7 +17,7 @@ mod questions;
 mod receipts;
 pub use budget::{begin_model_budget, begin_tool_budget, check_execution, check_tool_capability};
 pub(crate) use budget::{bounded_auxiliary_call, custom_hooks_blocked, execution_scope};
-pub use checks::{AssistantCheckChange, AssistantCheckTime};
+pub use checks::{AssistantCheckChange, AssistantCheckSource, AssistantCheckTime};
 pub use lifecycle::{cancel_item_work, stop_item, AssistantPendingWork};
 pub(crate) use provenance::{
     bind_source_with_conn, consume_source_with_conn, AssistantInjectionProof,
@@ -78,6 +78,10 @@ pub struct AssistantNextCheck {
     pub check_version: Option<String>,
     pub due_at: i64,
     pub instruction: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_options: Vec<AssistantCheckSource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub linked_source_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -487,6 +491,8 @@ fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AssistantItem> {
                 due_at,
                 instruction: r.get(18)?,
                 check_version: r.get(19)?,
+                source_options: Vec::new(),
+                linked_source_id: None,
             })
         })
         .transpose()?;
@@ -741,25 +747,41 @@ impl SessionDB {
     pub fn queue_assistant_followups(&self) -> Result<usize> {
         let mut conn = self.conn.lock().map_err(|e| anyhow!("Lock error: {e}"))?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let now = chrono::Utc::now().timestamp();
         let due = {
-            let mut stmt = tx.prepare(
-                "SELECT id,item_id,item_revision,instruction FROM assistant_followups
-                WHERE state='pending' AND due_at<=?1 ORDER BY CASE WHEN id LIKE 'owner-continue:%' THEN 0 ELSE 1 END,due_at,id LIMIT 16",
-            )?;
+            let next_check_join = checks::NEXT_CHECK_JOIN;
+            let mut stmt = tx.prepare(&format!(
+                "SELECT due.id,due.item_id,due.item_revision,due.instruction,
+                        CASE WHEN due.due_at>?1 THEN s.id END
+                 FROM assistant_followups due
+                 LEFT JOIN assistant_check_sources w ON w.check_id=due.id
+                 LEFT JOIN assistant_sources s ON s.id=w.source_id AND s.revision=w.source_revision
+                     AND s.state='active' AND s.expires_at>?1 AND s.error=0 AND s.version<>w.baseline_version
+                 WHERE due.state='pending' AND (due.due_at<=?1 OR (s.id IS NOT NULL AND due.id=(
+                     SELECT f.id FROM assistant_items i {next_check_join} WHERE i.id=due.item_id
+                 )))
+                 ORDER BY CASE WHEN due.id LIKE 'owner-continue:%' THEN 0 ELSE 1 END,due.due_at,due.id LIMIT 16",
+            ))?;
             let rows = stmt
-                .query_map([chrono::Utc::now().timestamp()], |r| {
+                .query_map([now], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
                         r.get::<_, i64>(2)?,
                         r.get::<_, String>(3)?,
+                        r.get::<_, Option<String>>(4)?,
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             rows
         };
         let mut count = 0;
-        for (event, item, revision, next) in due {
+        for (event, item, revision, next, early_source) in due {
+            if let Some(source) = early_source {
+                if !super::research::source_autonomy_current(&tx, &source, now)? {
+                    continue;
+                }
+            }
             let occupied=has_internal_continuation(&tx,&item)? || tx.query_row("SELECT
                 EXISTS(SELECT 1 FROM assistant_item_runs ar JOIN personal_assistant_requests r ON r.id=ar.request_id
                     WHERE ar.item_id=?1 AND r.status IN('running','cancellation_requested'))
@@ -853,6 +875,7 @@ impl SessionDB {
 
     pub fn list_assistant_items(&self) -> Result<Vec<AssistantItem>> {
         let conn = self.read_conn()?;
+        let now = chrono::Utc::now().timestamp();
         let mut stmt = conn.prepare(&format!(
             "SELECT i.id,i.request_id,r.target_session_id,r.instruction,i.state,i.reason,
              i.revision,i.turns_used,i.tools_used,i.active_seconds,i.turn_limit,i.tool_limit,
@@ -863,7 +886,7 @@ impl SessionDB {
                  ORDER BY u.rowid DESC LIMIT 1
              ) END,
              f.due_at,f.instruction,f.check_version,
-             COALESCE(({STYLE_ELIGIBLE}),0),default_style.detailed,item_style.detailed
+             COALESCE(({STYLE_ELIGIBLE}),0),default_style.detailed,item_style.detailed,f.id
              FROM assistant_items i
              JOIN personal_assistant_requests r ON r.id=i.request_id
              {STYLE_JOINS}
@@ -872,10 +895,12 @@ impl SessionDB {
             checks::NEXT_CHECK_JOIN
         ))?;
         let rows = stmt
-            .query_map([chrono::Utc::now().timestamp()], item_from_row)?
+            .query_map([now], |row| {
+                Ok((item_from_row(row)?, row.get::<_, Option<String>>(23)?))
+            })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut items = Vec::with_capacity(rows.len());
-        for mut item in rows {
+        for (mut item, event) in rows {
             if validate_target(&conn, &item.target_session_id).is_err() {
                 continue;
             }
@@ -888,6 +913,9 @@ impl SessionDB {
                     item.pending_question =
                         questions::pending_for_owner(&conn, &item.id, item.revision)?;
                 }
+            }
+            if let (Some(check), Some(event)) = (&mut item.next_check, event) {
+                checks::project_sources(&conn, check, &event, &item.target_session_id, now)?;
             }
             items.push(item);
         }

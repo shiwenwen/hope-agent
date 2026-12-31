@@ -13121,6 +13121,10 @@
       "unscheduled": "Tiada semakan automatik dijadualkan.",
       "requested": "Semakan diminta secepat mungkin.",
       "updated": "Masa semakan dikemas kini.",
+      "earlySource": "Syarat semakan awal",
+      "scheduledOnly": "Pada waktu dijadualkan sahaja",
+      "onFileChange": "Juga apabila {{file}} berubah",
+      "sourceUpdated": "Syarat semakan awal dikemas kini.",
       "failed": "Perubahan tidak dapat disahkan. Muat semula item dan cuba lagi."
     },
     "openResult": "Buka hasil",

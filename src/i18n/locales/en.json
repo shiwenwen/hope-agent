@@ -13121,6 +13121,10 @@
       "unscheduled": "No automatic check scheduled.",
       "requested": "Requested a check as soon as possible.",
       "updated": "Check time updated.",
+      "earlySource": "Early check trigger",
+      "scheduledOnly": "Scheduled time only",
+      "onFileChange": "Also when {{file}} changes",
+      "sourceUpdated": "Early check trigger updated.",
       "failed": "Couldn’t confirm the change. Refresh the item and try again."
     },
     "openResult": "Open result",

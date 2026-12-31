@@ -196,6 +196,8 @@ export function AssistantItemList({
                     dueAt={item.nextCheck.dueAt}
                     expiresAt={item.expiresAt}
                     disabled={disabled}
+                    sourceOptions={item.nextCheck.sourceOptions}
+                    linkedSourceId={item.nextCheck.linkedSourceId}
                     onChange={(when) =>
                       void act(item.id, async () => {
                         try {
@@ -208,7 +210,9 @@ export function AssistantItemList({
                             t(
                               when.kind === "now"
                                 ? "personalAssistant.check.requested"
-                                : "personalAssistant.check.updated",
+                                : when.kind === "at"
+                                  ? "personalAssistant.check.updated"
+                                  : "personalAssistant.check.sourceUpdated",
                             ),
                           )
                         } catch {

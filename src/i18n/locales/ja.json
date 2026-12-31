@@ -13121,6 +13121,10 @@
       "unscheduled": "自動確認の予定はありません。",
       "requested": "できるだけ早く確認するよう依頼しました。",
       "updated": "確認時刻を更新しました。",
+      "earlySource": "前倒し確認の条件",
+      "scheduledOnly": "予定時刻のみ",
+      "onFileChange": "{{file}} の内容が変わったときも確認",
+      "sourceUpdated": "前倒し確認の条件を更新しました。",
       "failed": "変更を確認できません。項目を更新してもう一度お試しください。"
     },
     "openResult": "結果を開く",

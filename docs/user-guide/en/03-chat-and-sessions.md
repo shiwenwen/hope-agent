@@ -326,6 +326,8 @@ Hope follows delegated work as lightweight items; creating a Goal is unnecessary
 
 **Items** puts work that needs your attention first. Expand **Answer here** to choose an option or write your own response. Submit it to continue the original assignment. **Scheduled checks** are sorted by the next check time. If a reply arrives early, choose **Check now** on the original item. Hope will check as soon as it can. To move the check, choose **Change time**, pick a future time before the assignment expires in your device’s local time, and select **Apply**. Only this check changes. The allowance and deadline stay the same. Once a check starts, it can no longer be moved. If another device changed the plan, refresh to see the new time. An external wait without a plan shows **No automatic check scheduled**.
 
+If an assignment depends on a shared file in the same work conversation, enable proactive discovery and choose the file under **Early check trigger** in **Scheduled checks**. Hope brings the check forward after it observes new file contents. The scheduled time still applies if an early check does not start. Choose **Scheduled time only** or revoke sharing to remove the early trigger. The choice applies to this check only.
+
 Each item defaults to eight turns, 64 tool calls, 30 minutes of active execution and seven days of follow-up. Waiting for your answer does not use active time. Explicitly choose **Continue** to add another bounded allowance, or stop the item; silence never resumes it. The owner's combined background allowance defaults to 16 turns, 128 tools and 60 active minutes over a rolling 24 hours. Deleting old conversations does not refund usage. A deliberate **Read update** action records reading; opening the window does not.
 
 

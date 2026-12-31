@@ -1,9 +1,12 @@
 //! Owner control of a single, already authorized external check.
-use super::{emit_inbox_changed, needs_owner_input, validate_item, AssistantError};
+use super::{
+    emit_inbox_changed, needs_owner_input, validate_item, AssistantError, AssistantNextCheck,
+};
+use crate::personal_assistant::research::source_autonomy_current;
 use crate::session::SessionDB;
 use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -22,7 +25,22 @@ pub struct AssistantCheckChange {
 )]
 pub enum AssistantCheckTime {
     Now {},
-    At { due_at: i64 },
+    At {
+        due_at: i64,
+    },
+    OnSourceChange {
+        source_id: String,
+        source_revision: i64,
+    },
+    ClearSource {},
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantCheckSource {
+    pub id: String,
+    pub revision: i64,
+    pub relative_path: String,
 }
 
 // Both projection and mutation must select the same pending check. Owner
@@ -55,24 +73,75 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
          WHERE state='pending' AND id LIKE 'next:%' AND check_version IS NULL",
         [],
     )?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS assistant_check_sources(
+            check_id TEXT PRIMARY KEY REFERENCES assistant_followups(id) ON DELETE CASCADE,
+            source_id TEXT NOT NULL REFERENCES assistant_sources(id) ON DELETE CASCADE,
+            source_revision INTEGER NOT NULL,
+            baseline_version TEXT NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS assistant_clear_inactive_check_source
+            AFTER UPDATE OF state ON assistant_followups WHEN NEW.state<>'pending'
+            BEGIN DELETE FROM assistant_check_sources WHERE check_id=NEW.id; END;",
+    )?;
+    Ok(())
+}
+
+pub(super) fn project_sources(
+    conn: &Connection,
+    check: &mut AssistantNextCheck,
+    event: &str,
+    target: &str,
+    now: i64,
+) -> Result<()> {
+    if check.due_at <= now {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT s.id,s.revision,s.relative_path,w.check_id IS NOT NULL
+         FROM assistant_sources s LEFT JOIN assistant_check_sources w
+             ON w.check_id=?1 AND w.source_id=s.id AND w.source_revision=s.revision
+         WHERE s.session_id=?2 AND s.state='active' AND s.expires_at>?3 AND s.version IS NOT NULL
+         AND (s.error=0 OR w.check_id IS NOT NULL)
+         ORDER BY s.relative_path,s.id",
+    )?;
+    let candidates = stmt.query_map(params![event, target, now], |row| {
+        Ok((
+            AssistantCheckSource {
+                id: row.get(0)?,
+                revision: row.get(1)?,
+                relative_path: row.get(2)?,
+            },
+            row.get::<_, bool>(3)?,
+        ))
+    })?;
+    for candidate in candidates {
+        let (source, linked) = candidate?;
+        if source_autonomy_current(conn, &source.id, now)? {
+            if linked {
+                check.linked_source_id = Some(source.id.clone());
+            }
+            check.source_options.push(source);
+        }
+    }
     Ok(())
 }
 
 impl SessionDB {
-    /// Move the existing check in place. Only the primary coordinator can
-    /// enqueue it, including for an immediate check. No new grant or notice.
+    /// Edit the existing check. Only the primary coordinator can enqueue it.
     pub fn reschedule_assistant_check(&self, id: &str, change: AssistantCheckChange) -> Result<()> {
         let mut conn = self.conn.lock().map_err(|e| anyhow!("Lock error: {e}"))?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let now = chrono::Utc::now().timestamp();
-        let (event, expires_at, old_due): (String, i64, i64) = tx
+        let (event, expires_at, old_due, target): (String, i64, i64, String) = tx
             .query_row(
                 &format!(
-                    "SELECT f.id,i.expires_at,f.due_at FROM assistant_items i {NEXT_CHECK_JOIN}
+                    "SELECT f.id,i.expires_at,f.due_at,r.target_session_id FROM assistant_items i
+                      JOIN personal_assistant_requests r ON r.id=i.request_id {NEXT_CHECK_JOIN}
                       WHERE i.id=?2 AND i.revision=?3 AND f.check_version=?4"
                 ),
                 params![now, id, change.item_revision, change.check_version],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()?
             .ok_or(AssistantError::Conflict)?;
@@ -85,6 +154,34 @@ impl SessionDB {
             AssistantCheckTime::Now {} => bail!(AssistantError::Conflict),
             AssistantCheckTime::At { due_at } if due_at > now && due_at < expires_at => due_at,
             AssistantCheckTime::At { .. } => bail!(AssistantError::InvalidInput),
+            AssistantCheckTime::OnSourceChange {
+                source_id,
+                source_revision,
+            } if old_due > now => {
+                if !source_autonomy_current(&tx, &source_id, now)? {
+                    bail!(AssistantError::Conflict);
+                }
+                let changed = tx.execute(
+                    "INSERT INTO assistant_check_sources(check_id,source_id,source_revision,baseline_version)
+                     SELECT ?1,id,revision,version FROM assistant_sources
+                     WHERE id=?2 AND revision=?3 AND session_id=?4 AND version IS NOT NULL AND error=0
+                     ON CONFLICT(check_id) DO UPDATE SET source_id=excluded.source_id,
+                     source_revision=excluded.source_revision,baseline_version=excluded.baseline_version",
+                    params![event, source_id, source_revision, target],
+                )?;
+                if changed != 1 {
+                    bail!(AssistantError::Conflict);
+                }
+                old_due
+            }
+            AssistantCheckTime::OnSourceChange { .. } => bail!(AssistantError::Conflict),
+            AssistantCheckTime::ClearSource {} => {
+                tx.execute(
+                    "DELETE FROM assistant_check_sources WHERE check_id=?1",
+                    [&event],
+                )?;
+                old_due
+            }
         };
         // A version belongs to one edit, even if the time is later moved back.
         let changed = tx.execute(

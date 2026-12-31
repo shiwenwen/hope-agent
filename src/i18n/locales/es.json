@@ -13121,6 +13121,10 @@
       "unscheduled": "No hay ninguna revisión automática programada.",
       "requested": "Se solicitó una revisión lo antes posible.",
       "updated": "Hora de revisión actualizada.",
+      "earlySource": "Condición para revisar antes",
+      "scheduledOnly": "Solo a la hora programada",
+      "onFileChange": "También si cambia {{file}}",
+      "sourceUpdated": "Se actualizó la condición para revisar antes.",
       "failed": "No se pudo confirmar el cambio. Actualiza la tarea e inténtalo de nuevo."
     },
     "openResult": "Abrir resultado",

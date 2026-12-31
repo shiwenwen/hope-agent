@@ -13121,6 +13121,10 @@
       "unscheduled": "尚未安排自动复查。",
       "requested": "已请求尽快复查。",
       "updated": "已更新复查时间。",
+      "earlySource": "提前复查条件",
+      "scheduledOnly": "仅按计划复查",
+      "onFileChange": "{{file}} 内容变化时也复查",
+      "sourceUpdated": "已更新提前复查条件。",
       "failed": "无法确认更改，请刷新事项后再试。"
     },
     "openResult": "打开原结果",
