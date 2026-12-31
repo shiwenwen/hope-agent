@@ -52,7 +52,13 @@ export interface AssistantItem {
   expiresAt: number
   completionCriteria?: string
   waitingFor?: string
-  nextCheck?: { dueAt: number; instruction: string; checkVersion?: string }
+  nextCheck?: {
+    dueAt: number
+    instruction: string
+    checkVersion?: string
+    sourceOptions?: AssistantCheckSource[]
+    linkedSourceId?: string
+  }
   pendingQuestion?: AskUserQuestionGroup
   reportStyle?: { defaultStyle: AssistantReportStyle; overrideStyle: AssistantReportStyle }
 }
@@ -65,7 +71,17 @@ export interface AssistantItemReportStyleChange {
   overrideStyle: AssistantReportStyle
 }
 
-export type AssistantCheckTime = { kind: "now" } | { kind: "at"; dueAt: number }
+export interface AssistantCheckSource {
+  id: string
+  revision: number
+  relativePath: string
+}
+
+export type AssistantCheckTime =
+  | { kind: "now" }
+  | { kind: "at"; dueAt: number }
+  | { kind: "onSourceChange"; sourceId: string; sourceRevision: number }
+  | { kind: "clearSource" }
 
 export interface AssistantCheckChange {
   itemRevision: number
@@ -225,6 +241,7 @@ export function usePersonalAssistant() {
       scheduleRefresh()
     }
     const offChange = transport.listen("personal_assistant:changed", onChange)
+    const offSourceChange = transport.listen("personal_assistant:research_changed", scheduleRefresh)
     const offResync = transport.listen(TRANSPORT_EVENT_RESYNC_REQUIRED, onVerify)
     const offGoalUpdated = transport.listen("goal:updated", onGoalChange)
     const offGoalEvent = transport.listen("goal:event", onGoalChange)
@@ -245,6 +262,7 @@ export function usePersonalAssistant() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
       requestVersion.current++
       offChange()
+      offSourceChange()
       offResync()
       offGoalUpdated()
       offGoalEvent()

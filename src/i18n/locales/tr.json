@@ -13121,6 +13121,10 @@
       "unscheduled": "Otomatik kontrol planlanmadı.",
       "requested": "En kısa sürede kontrol istendi.",
       "updated": "Kontrol zamanı güncellendi.",
+      "earlySource": "Erken kontrol koşulu",
+      "scheduledOnly": "Yalnızca planlanan saatte",
+      "onFileChange": "{{file}} değiştiğinde de kontrol et",
+      "sourceUpdated": "Erken kontrol koşulu güncellendi.",
       "failed": "Değişiklik doğrulanamadı. Öğeyi yenileyip tekrar deneyin."
     },
     "openResult": "Sonucu aç",

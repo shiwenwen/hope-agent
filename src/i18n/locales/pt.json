@@ -13121,6 +13121,10 @@
       "unscheduled": "Nenhuma verificação automática agendada.",
       "requested": "Verificação solicitada para o quanto antes.",
       "updated": "Horário da verificação atualizado.",
+      "earlySource": "Condição para antecipar a verificação",
+      "scheduledOnly": "Só na hora programada",
+      "onFileChange": "Também quando {{file}} mudar",
+      "sourceUpdated": "Condição de antecipação atualizada.",
       "failed": "Não foi possível confirmar a alteração. Atualize o item e tente novamente."
     },
     "openResult": "Abrir resultado",

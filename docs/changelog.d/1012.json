@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "assistant-source-early-check",
+      "type": "Added",
+      "text": "个人助手可以在指定的共享文件内容变化后提前执行本次交办复查，原定复查时间继续兜底。"
+    }
+  ]
+}
