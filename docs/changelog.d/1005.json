@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "retire-google-search-onboarding",
+      "type": "Changed",
+      "text": "命令行首次设置移除 Google Custom Search 入口，已有用户会看到停用日期及切换搜索服务的提示。"
+    }
+  ]
+}
