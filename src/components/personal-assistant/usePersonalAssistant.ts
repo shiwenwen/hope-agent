@@ -54,6 +54,15 @@ export interface AssistantItem {
   waitingFor?: string
   nextCheck?: { dueAt: number; instruction: string; checkVersion?: string }
   pendingQuestion?: AskUserQuestionGroup
+  reportStyle?: { defaultStyle: AssistantReportStyle; overrideStyle: AssistantReportStyle }
+}
+
+export type AssistantReportStyle = "default" | "concise" | "detailed"
+
+export interface AssistantItemReportStyleChange {
+  itemRevision: number
+  expectedOverride: AssistantReportStyle
+  overrideStyle: AssistantReportStyle
 }
 
 export type AssistantCheckTime = { kind: "now" } | { kind: "at"; dueAt: number }
@@ -302,6 +311,19 @@ export function usePersonalAssistant() {
     [transport, revision, refresh],
   )
 
+  const saveItemReportStyle = useCallback(
+    async (id: string, change: AssistantItemReportStyleChange) => {
+      if (revision !== getTransportRevision()) throw new Error("Assistant connection changed")
+      try {
+        await transport.call("update_personal_assistant_item_report_style", { id, change })
+      } finally {
+        if (revision === getTransportRevision()) await refresh()
+      }
+      if (revision !== getTransportRevision()) throw new Error("Assistant connection changed")
+    },
+    [transport, revision, refresh],
+  )
+
   const getResultLocation = useCallback(
     async (id: string) => {
       if (revision !== getTransportRevision()) return null
@@ -339,6 +361,7 @@ export function usePersonalAssistant() {
     saveProfile,
     itemAction,
     rescheduleCheck,
+    saveItemReportStyle,
     getResultLocation,
   }
 }

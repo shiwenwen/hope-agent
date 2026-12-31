@@ -625,6 +625,7 @@ describe("assistant IM private scope", () => {
       items: [],
       updates: [],
       itemAction: vi.fn(),
+      saveItemReportStyle: vi.fn(),
       rescheduleCheck: vi.fn(),
       getResultLocation: vi.fn(),
       refresh: vi.fn(),

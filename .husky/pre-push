@@ -40,6 +40,10 @@ fi
 
 set -e
 
+echo "[pre-push] changelog fragments"
+node scripts/changelog.mjs check
+node --test scripts/__tests__/changelog.test.mjs
+
 HA_RUN_RUST_CI=$(node scripts/rust-ci-scope.mjs --pre-push "$HA_PREPUSH_REFS")
 if [ "$HA_RUN_RUST_CI" = "true" ]; then
   echo "[pre-push] cargo fmt --all --check"

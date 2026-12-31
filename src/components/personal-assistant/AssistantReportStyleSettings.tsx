@@ -4,15 +4,15 @@ import { Button } from "@/components/ui/button"
 import { RadioPills } from "@/components/ui/radio-pills"
 import { getTransportRevision, useTransport, useTransportRevision } from "@/lib/transport-provider"
 
-type ReportStyle = "default" | "concise" | "detailed"
+import type { AssistantReportStyle } from "./usePersonalAssistant"
 
 export function AssistantReportStyleSettings() {
   const { t } = useTranslation()
   const titleId = useId()
   const transport = useTransport()
   const revision = useTransportRevision()
-  const [stored, setStored] = useState<ReportStyle | null>(null)
-  const [draft, setDraft] = useState<ReportStyle | null>(null)
+  const [stored, setStored] = useState<AssistantReportStyle | null>(null)
+  const [draft, setDraft] = useState<AssistantReportStyle | null>(null)
   const [feedback, setFeedback] = useState<"idle" | "saving" | "saved" | "failed">("idle")
   const [loadFailed, setLoadFailed] = useState(false)
   const active = useRef(false)
@@ -23,7 +23,7 @@ export function AssistantReportStyleSettings() {
     let cancelled = false
     active.current = true
     const current = () => !cancelled && revision === getTransportRevision()
-    void transport.call<ReportStyle>("get_personal_assistant_report_style").then(
+    void transport.call<AssistantReportStyle>("get_personal_assistant_report_style").then(
       (style) => {
         if (!current()) return
         setStored(style)
@@ -47,9 +47,12 @@ export function AssistantReportStyleSettings() {
     clearTimeout(timer.current)
     setFeedback("saving")
     try {
-      const style = await transport.call<ReportStyle>("update_personal_assistant_report_style", {
-        reportStyle: draft,
-      })
+      const style = await transport.call<AssistantReportStyle>(
+        "update_personal_assistant_report_style",
+        {
+          reportStyle: draft,
+        },
+      )
       if (!current()) return
       setStored(style)
       setDraft(style)
