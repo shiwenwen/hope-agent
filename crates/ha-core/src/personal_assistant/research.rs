@@ -138,6 +138,10 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
         error INTEGER NOT NULL DEFAULT 0,
         UNIQUE(session_id,relative_path)
     );
+    CREATE TRIGGER IF NOT EXISTS assistant_clear_invalidated_check_source
+        AFTER UPDATE OF revision,version ON assistant_sources
+        WHEN NEW.revision<>OLD.revision OR (NEW.version IS NULL AND OLD.version IS NOT NULL)
+        BEGIN DELETE FROM assistant_check_sources WHERE source_id=NEW.id; END;
     CREATE TABLE IF NOT EXISTS assistant_source_grants(
         request_key TEXT PRIMARY KEY,
         spec_hash TEXT NOT NULL,

@@ -4236,6 +4236,10 @@
       "name": "Obscurify.ai",
       "description": "Privacy-first AI gateway, no-email accounts, 200+ models"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "Uncensored open-weight model API with 1M context and smart routing"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Open-source model inference (Anthropic compatible)"
@@ -13144,6 +13148,10 @@
       "unscheduled": "No automatic check scheduled.",
       "requested": "Requested a check as soon as possible.",
       "updated": "Check time updated.",
+      "earlySource": "Early check trigger",
+      "scheduledOnly": "Scheduled time only",
+      "onFileChange": "Also when {{file}} changes",
+      "sourceUpdated": "Early check trigger updated.",
       "failed": "Couldn’t confirm the change. Refresh the item and try again."
     },
     "openResult": "Open result",

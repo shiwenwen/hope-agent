@@ -331,6 +331,8 @@ Each item defaults to eight turns, 64 tool calls, 30 minutes of active execution
 
 In Assistant settings → Proactive help, share a text file inside a work chat’s workspace and explain what Hope should watch for. Share up to four UTF-8 files, each up to 64 KiB, for one to thirty days. The first read quietly establishes a baseline. With proactive discovery enabled, later checks identify meaningful changes and prepare options. An unreadable file or an offline service creates an observation gap, never proof that nothing changed.
 
+If an assignment depends on a shared file in the same work conversation, enable proactive discovery and choose the file under **Early check trigger** in **Scheduled checks**. Hope brings the check forward after it observes new file contents. The scheduled time still applies if an early check does not start. Choose **Scheduled time only** or revoke sharing to remove the early trigger. The choice applies to this check only.
+
 Findings appear as compact updates in Hope. Expand one for facts, inference, uncertainty, options and source lines, or ask a follow-up within the card. That question uses only the finding’s currently authorized sources. Revoking any input invalidates its findings and follow-ups; private material is not copied into ordinary chat history, memory or work IM. Explicitly delegate an option when you want it executed; normal approvals still apply. Pausing Hope stops current delegated work; delegate again after resuming. Work waiting on an external result can schedule a later check, while a question waiting for you never treats a timer as your answer.
 
 
