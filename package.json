@@ -102,7 +102,7 @@
     "clsx": "^2.1.1",
     "diff": "^9.0.0",
     "docx-preview": "^0.3.7",
-    "es-toolkit": "^1.45.1",
+    "es-toolkit": "^1.53.1",
     "html2canvas": "^1.4.1",
     "i18next": "^26.3.4",
     "jspdf": "^4.2.1",
