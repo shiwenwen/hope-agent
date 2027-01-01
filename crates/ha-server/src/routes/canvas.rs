@@ -1,4 +1,7 @@
+use std::path::Path as FsPath;
+
 use axum::extract::{Path, Request};
+use axum::http::{header, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -117,8 +120,12 @@ pub async fn serve_canvas_project_file(
     let candidate = base_dir.join(&rest);
     let file_canon = contained_canonical(&base_dir, &candidate).await?;
 
+    serve_canvas_file(&file_canon, request).await
+}
+
+async fn serve_canvas_file(path: &FsPath, request: Request) -> Result<Response, AppError> {
     let mime = resolve_mime_for_path(
-        &file_canon,
+        path,
         MimeOpts {
             html_charset: true,
             sniff_fallback: false,
@@ -126,7 +133,7 @@ pub async fn serve_canvas_project_file(
     )
     .await;
 
-    let mut response = ServeFile::new(&file_canon)
+    let mut response = ServeFile::new(path)
         .oneshot(request)
         .await
         .map_err(|e| AppError::internal(format!("serve canvas file: {}", e)))?
@@ -141,6 +148,15 @@ pub async fn serve_canvas_project_file(
             no_referrer: true,
         },
     );
+
+    // Artifact revisions replace the HTML in place. An open or refreshed
+    // preview must read the current document even though its URL is unchanged.
+    if mime.starts_with("text/html") {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
+        );
+    }
 
     Ok(response)
 }
@@ -164,6 +180,32 @@ fn validate_canvas_project_id(id: &str) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn mutable_canvas_html_disables_browser_storage() {
+        let directory = tempfile::tempdir().unwrap();
+        let html = directory.path().join("index.html");
+        let stylesheet = directory.path().join("style.css");
+        std::fs::write(&html, "<h1>Current revision</h1>").unwrap();
+        std::fs::write(&stylesheet, "h1 { color: black; }").unwrap();
+
+        let preview = serve_canvas_file(&html, Request::default()).await.unwrap();
+        assert_eq!(preview.status(), axum::http::StatusCode::OK);
+        assert_eq!(
+            preview.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
+        assert_eq!(preview.headers()[header::REFERRER_POLICY], "no-referrer");
+
+        let asset = serve_canvas_file(&stylesheet, Request::default())
+            .await
+            .unwrap();
+        assert_eq!(asset.status(), axum::http::StatusCode::OK);
+        assert_eq!(
+            asset.headers()[header::CACHE_CONTROL],
+            "private, max-age=60"
+        );
+    }
 
     #[test]
     fn canvas_id_accepts_typical() {
