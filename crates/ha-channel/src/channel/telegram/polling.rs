@@ -488,6 +488,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn work_bot_keeps_a_forum_attachment_and_advances_past_a_mixed_batch() {
+        use serde_json::json;
+        use std::time::Duration;
+        use wiremock::matchers::{body_partial_json, method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let chat = json!({"id": -100123, "type": "supergroup", "title": "Team", "is_forum": true});
+        let sender = json!({"id": 42, "is_bot": false, "first_name": "Owner"});
+        let photo = json!({
+            "message_id": 10, "date": 1700000000, "chat": chat, "from": sender,
+            "message_thread_id": 42, "is_topic_message": true,
+            "caption": "📷 @hope_bot 08:00",
+            "caption_entities": [
+                {"type":"mention", "offset":3, "length":9},
+                {"type":"future_format", "offset":13, "length":5}
+            ],
+            "photo": [{"file_id":"photo", "file_unique_id":"p", "width":32, "height":32}]
+        });
+        Mock::given(method("POST"))
+            .and(path_regex("(?i)/getUpdates$"))
+            .and(body_partial_json(json!({"offset": 0})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "ok": true, "result": [
+                    {"update_id": 21, "message": photo},
+                    {"message": photo},
+                    {"update_id": 22, "future_event": {"message": photo}}
+                ]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let next = Mock::given(method("POST"))
+            .and(path_regex("(?i)/getUpdates$"))
+            .and(body_partial_json(json!({"offset": 23})))
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(10)))
+            .expect(1)
+            .mount_as_scoped(&server)
+            .await;
+
+        let (tx, mut rx) = mpsc::channel(4);
+        let cancel = CancellationToken::new();
+        let worker = tokio::spawn(run_polling_loop(
+            Arc::new(TelegramBotApi::isolated(&server)),
+            "work-bot".into(),
+            99,
+            "hope_bot".into(),
+            tx,
+            cancel.clone(),
+        ));
+        let event = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let InboundEvent::Message(msg) = event else {
+            panic!("expected the forum message");
+        };
+        assert_eq!(msg.chat_type, ChatType::Forum);
+        assert_eq!(msg.account_id, "work-bot");
+        assert_eq!(msg.chat_id, "-100123");
+        assert_eq!(msg.sender_id, "42");
+        assert_eq!(msg.thread_id.as_deref(), Some("42"));
+        assert!(msg.was_mentioned);
+        assert_eq!(inbound_caption(&msg), Some("📷 @hope_bot 08:00"));
+        assert!(msg.text.is_none());
+        assert!(crate::channel::inbound_media_common::has_pending_refs(&msg));
+
+        tokio::time::timeout(Duration::from_secs(3), next.wait_until_satisfied())
+            .await
+            .unwrap();
+        cancel.cancel();
+        worker.await.unwrap();
+        assert!(rx.recv().await.is_none());
+    }
+
+    #[tokio::test]
     async fn localized_callbacks_only_retire_completed_keyboards_and_ack_slash_commands() {
         use serde_json::{json, Value};
         use wiremock::matchers::{method, path_regex};

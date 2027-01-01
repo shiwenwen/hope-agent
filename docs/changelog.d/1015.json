@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "artifact-browser-preview-refresh",
+      "type": "Fixed",
+      "text": "在网页端更新产物后，预览会立即显示新版本的内容。"
+    }
+  ]
+}

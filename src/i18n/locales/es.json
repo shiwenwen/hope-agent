@@ -4240,6 +4240,10 @@
       "name": "TrustedRouter",
       "description": "Router multimodelo cifrado sobre pasarelas de computación confidencial verificables, más de 700 modelos"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "API de modelos abiertos sin censura con contexto de 1M y enrutamiento inteligente"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferencia de modelos de código abierto (compatible con Anthropic)"
@@ -13125,6 +13129,10 @@
       "unscheduled": "No hay ninguna revisión automática programada.",
       "requested": "Se solicitó una revisión lo antes posible.",
       "updated": "Hora de revisión actualizada.",
+      "earlySource": "Condición para revisar antes",
+      "scheduledOnly": "Solo a la hora programada",
+      "onFileChange": "También si cambia {{file}}",
+      "sourceUpdated": "Se actualizó la condición para revisar antes.",
       "failed": "No se pudo confirmar el cambio. Actualiza la tarea e inténtalo de nuevo."
     },
     "openResult": "Abrir resultado",

@@ -1,9 +1,16 @@
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { CalendarClock, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { AssistantCheckTime } from "./usePersonalAssistant"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import type { AssistantCheckSource, AssistantCheckTime } from "./usePersonalAssistant"
 
 function localMinute(seconds: number) {
   const date = new Date(seconds * 1000)
@@ -14,14 +21,19 @@ export function AssistantCheckControls({
   dueAt,
   expiresAt,
   disabled,
+  sourceOptions,
+  linkedSourceId,
   onChange,
 }: {
   dueAt: number
   expiresAt: number
   disabled: boolean
+  sourceOptions?: AssistantCheckSource[]
+  linkedSourceId?: string
   onChange: (when: AssistantCheckTime) => void
 }) {
   const { t } = useTranslation()
+  const sourceLabelId = useId()
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(() => localMinute(dueAt))
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
@@ -50,6 +62,40 @@ export function AssistantCheckControls({
         <p role="status" className="text-muted-foreground">
           {t("personalAssistant.check.due")}
         </p>
+      )}
+      {now < dueAt && !!sourceOptions?.length && (
+        <div className="space-y-1">
+          <p id={sourceLabelId} className="text-muted-foreground">
+            {t("personalAssistant.check.earlySource")}
+          </p>
+          <Select
+            value={linkedSourceId ?? "scheduled"}
+            disabled={disabled}
+            onValueChange={(id) => {
+              if (id === "scheduled") {
+                onChange({ kind: "clearSource" })
+                return
+              }
+              const source = sourceOptions.find((option) => option.id === id)
+              if (source)
+                onChange({ kind: "onSourceChange", sourceId: id, sourceRevision: source.revision })
+            }}
+          >
+            <SelectTrigger aria-labelledby={sourceLabelId} className="max-w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="scheduled">
+                {t("personalAssistant.check.scheduledOnly")}
+              </SelectItem>
+              {sourceOptions.map((source) => (
+                <SelectItem key={source.id} value={source.id}>
+                  {t("personalAssistant.check.onFileChange", { file: source.relativePath })}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
       {!editing ? (
         <div className="flex flex-wrap gap-1">

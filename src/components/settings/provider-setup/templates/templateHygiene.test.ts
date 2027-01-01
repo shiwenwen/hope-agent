@@ -544,6 +544,7 @@ describe("provider template lifecycle hygiene", () => {
       costOutput: 0.234,
     })
   })
+
   it("offers TrustedRouter as an OpenAI Chat compatible gateway", () => {
     const provider = PROVIDER_TEMPLATES.find((template) => template.key === "trustedrouter")
     expect(provider).toMatchObject({
@@ -551,10 +552,49 @@ describe("provider template lifecycle hygiene", () => {
       baseUrl: "https://api.trustedrouter.com/v1",
       requiresApiKey: true,
     })
-    expect(provider?.models.find((model) => model.id === "deepseek/deepseek-v4-flash")).toMatchObject({
+    expect(
+      provider?.models.find((model) => model.id === "deepseek/deepseek-v4-flash"),
+    ).toMatchObject({
       contextWindow: 1048576,
       costInput: 0.09495,
       costOutput: 0.1899,
     })
+  })
+
+  it("offers bf16.ai as an OpenAI Chat compatible provider with live catalog metadata", () => {
+    const provider = PROVIDER_TEMPLATES.find((template) => template.key === "bf16")
+    expect(provider).toMatchObject({
+      apiType: "openai-chat",
+      baseUrl: "https://api.bf16.ai/v1",
+      apiKeyPlaceholder: "sk-bf16-v1-...",
+      requiresApiKey: true,
+    })
+    expect(provider?.models[0]).toMatchObject({
+      id: "bf16/auto",
+      inputTypes: ["text", "image"],
+      contextWindow: 1_048_576,
+      maxTokens: 131_072,
+      reasoning: true,
+      costInput: null,
+      costOutput: null,
+    })
+    for (const [id, inputTypes, costInput, costOutput] of [
+      ["deepseek/deepseek-v4.1-flash-uncensored", ["text", "image"], 0.14, 0.55],
+      ["deepseek/deepseek-v4.1-flash-uncensored-fast", ["text", "image"], 0.28, 1.12],
+      ["qwen/qwen4-35b-a3b-uncensored", ["text", "image"], 0.058, 0.34],
+      ["zai-org/glm-5.3-flash-uncensored", ["text", "image"], 0.3, 1.12],
+      ["zai-org/glm-5.3-uncensored", ["text"], 1.35, 4.2],
+      ["moonshotai/kimi-k3.1-pro-uncensored", ["text", "image"], 1.95, 6.9],
+    ] as const) {
+      expect(provider?.models.find((model) => model.id === id)).toMatchObject({
+        inputTypes,
+        contextWindow: 1_048_576,
+        maxTokens: 131_072,
+        reasoning: true,
+        costInput,
+        costOutput,
+      })
+    }
+    expect(provider?.models.some((model) => model.id.includes("1017-exl3"))).toBe(false)
   })
 })

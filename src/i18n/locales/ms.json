@@ -4240,6 +4240,10 @@
       "name": "TrustedRouter",
       "description": "Penghala multi-model disulitkan pada get laluan pengkomputeran sulit yang boleh disahkan, lebih 700 model"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "API inferens terbuka tanpa penapisan dengan konteks 1M dan penghalaan pintar"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferens model sumber terbuka (serasi dengan Anthropic)"
@@ -13125,6 +13129,10 @@
       "unscheduled": "Tiada semakan automatik dijadualkan.",
       "requested": "Semakan diminta secepat mungkin.",
       "updated": "Masa semakan dikemas kini.",
+      "earlySource": "Syarat semakan awal",
+      "scheduledOnly": "Pada waktu dijadualkan sahaja",
+      "onFileChange": "Juga apabila {{file}} berubah",
+      "sourceUpdated": "Syarat semakan awal dikemas kini.",
       "failed": "Perubahan tidak dapat disahkan. Muat semula item dan cuba lagi."
     },
     "openResult": "Buka hasil",

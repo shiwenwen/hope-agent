@@ -82,5 +82,5 @@ Tauri 2 + React 19 + Rust AI 助手，支持桌面、HTTP/WS、ACP。依赖与�
 
 - AGENTS.md 仅在全局约束、任务入口或同步义务变化时更新，根文件控制在 12 KiB 内，为嵌套指令留出预算；功能细节不追加到此。
 - 中文文档统一中文主术语；首次可附英文。品牌、协议、代码标识和命令保留原文，标识用反引号。
-- 用户可见功能同步 `CHANGELOG.md`：用户视角一句 + `(#PR)`。边界、数据流及持久化契约在对应架构文档维护，新文档登记索引。
+- 用户可见改动同 PR 加[变更片段](CONTRIBUTING.md#changelog)，发版汇总。边界、数据流及持久化契约在对应架构文档维护，新文档登记索引。
 - 子系统、架构文档、数据库或日志分类增删，同步 `skills/ha-self-diagnosis/references/diagnostic-playbook.md`。手册以 `docs/user-guide/` 为唯一来源，中英同 PR 对齐；README / 发布说明各语言同步。嵌入手册不另复制到产物，Docker 编译期复制保留。

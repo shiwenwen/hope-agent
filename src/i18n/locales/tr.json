@@ -4240,6 +4240,10 @@
       "name": "TrustedRouter",
       "description": "Doğrulanabilir gizli bilişim ağ geçitlerinde çalışan şifreli çoklu model yönlendirici, 700+ model"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "1M bağlam ve akıllı yönlendirmeye sahip sansürsüz açık ağırlıklı yapay zekâ API'si"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Açık kaynak model çıkarımı (Anthropic uyumlu)"
@@ -13125,6 +13129,10 @@
       "unscheduled": "Otomatik kontrol planlanmadı.",
       "requested": "En kısa sürede kontrol istendi.",
       "updated": "Kontrol zamanı güncellendi.",
+      "earlySource": "Erken kontrol koşulu",
+      "scheduledOnly": "Yalnızca planlanan saatte",
+      "onFileChange": "{{file}} değiştiğinde de kontrol et",
+      "sourceUpdated": "Erken kontrol koşulu güncellendi.",
       "failed": "Değişiklik doğrulanamadı. Öğeyi yenileyip tekrar deneyin."
     },
     "openResult": "Sonucu aç",

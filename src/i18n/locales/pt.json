@@ -4240,6 +4240,10 @@
       "name": "TrustedRouter",
       "description": "Roteador multi-modelo criptografado em gateways de computação confidencial verificáveis, mais de 700 modelos"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "API de modelos abertos sem censura com contexto de 1M e roteamento inteligente"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferência de modelos de código aberto (compatível com Anthropic)"
@@ -13125,6 +13129,10 @@
       "unscheduled": "Nenhuma verificação automática agendada.",
       "requested": "Verificação solicitada para o quanto antes.",
       "updated": "Horário da verificação atualizado.",
+      "earlySource": "Condição para antecipar a verificação",
+      "scheduledOnly": "Só na hora programada",
+      "onFileChange": "Também quando {{file}} mudar",
+      "sourceUpdated": "Condição de antecipação atualizada.",
       "failed": "Não foi possível confirmar a alteração. Atualize o item e tente novamente."
     },
     "openResult": "Abrir resultado",

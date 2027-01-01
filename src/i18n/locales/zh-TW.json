@@ -4240,6 +4240,10 @@
       "name": "TrustedRouter",
       "description": "加密多模型路由，閘道運行於可驗證的機密運算環境，700+ 模型"
     },
+    "bf16": {
+      "name": "bf16.ai",
+      "description": "無審查開源模型推理 API，支援 1M 上下文與智慧路由"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "開源模型推理（相容 Anthropic）"
@@ -13125,6 +13129,10 @@
       "unscheduled": "尚未安排自動複查。",
       "requested": "已要求盡快複查。",
       "updated": "已更新複查時間。",
+      "earlySource": "提前複查條件",
+      "scheduledOnly": "僅按計畫複查",
+      "onFileChange": "{{file}} 內容變更時也複查",
+      "sourceUpdated": "已更新提前複查條件。",
       "failed": "無法確認變更，請重新整理事項後再試。"
     },
     "openResult": "開啟原始結果",

@@ -105,7 +105,22 @@ git checkout -b chore/release-v0.1.2
 
 **(b) CHANGELOG**
 
-[CHANGELOG.md](../CHANGELOG.md) 顶部新增 `## [0.1.2]` 段，保留空的 `## [Unreleased]` 在其上。每条 entry 单行 + `(#PR)` 引用，用户视角。规范见 AGENTS.md "## 文档维护"。
+从目标分支的精确提交汇总[变更片段](changelog.d/README.md)。合入迁移前已存在的 `[Unreleased]` 条目会一并读取。先预览并与上一正式 tag 到该提交的已合入 PR 核对，再同步版本并生成日志。同一个 PR 可以有多个不同条目。
+
+```bash
+git fetch origin --tags
+BASE=$(git rev-parse origin/release/v0.1)
+node scripts/changelog.mjs preview --base "$BASE"
+```
+
+完成下一步版本同步后，以同一基准和计划发布日运行：
+
+```bash
+node scripts/changelog.mjs build --base "$BASE" --date YYYY-MM-DD
+node scripts/changelog.mjs check-release --base "$BASE" --tag v0.1.2
+```
+
+把生成的根日志、片段删除、双语说明和版本同步文件提交到同一发布 PR。生成器保留空的 `[Unreleased]` 和既有历史。普通 PR 直接修改根日志或删除别人的片段会被 CI 拒绝。未接入片段流程的旧维护线仍按该线指南记录和发版。
 
 **(c) 版本号**
 
@@ -115,15 +130,13 @@ pnpm version 0.1.2 --no-git-tag-version
 
 `--no-git-tag-version` 不能漏：不带它会直接产生 commit + tag，而 branch protection 不让把它们推上去，发版当场卡死。
 
-提交：
+版本同步脚本暂存版本文件。复查完整暂存内容后提交：
 
 ```bash
-git add CHANGELOG.md \
-        docs/release-notes/v0.1.2.md docs/release-notes/v0.1.2.en.md \
-        package.json Cargo.lock src-tauri/Cargo.toml src-tauri/tauri.conf.json \
-        crates/ha-core/Cargo.toml crates/ha-server/Cargo.toml \
-        crates/ha-browser-host/Cargo.toml crates/ha-eval/Cargo.toml
-git commit -m "release: v0.1.2"
+git add -A -- CHANGELOG.md docs/changelog.d \
+  docs/release-notes/v0.1.2.md docs/release-notes/v0.1.2.en.md
+git diff --cached --stat
+git commit -s -m "release: v0.1.2"
 git push -u origin chore/release-v0.1.2
 gh pr create --base release/v0.1 --title "release: v0.1.2" \
   --body "release notes 见 docs/release-notes/v0.1.2.md"
@@ -132,7 +145,7 @@ gh pr create --base release/v0.1 --title "release: v0.1.2" \
 推送前自查（都是秒级）：
 
 ```bash
-RELEASE_TAG=v0.1.2 node scripts/verify-release-version.mjs
+pnpm release:verify -- --tag v0.1.2
 node scripts/sync-i18n.mjs --check
 node scripts/check-docs-parity.mjs
 node scripts/verify-updater-endpoints.mjs
@@ -157,17 +170,23 @@ CI 全绿仍报 `mergeStateStatus: BLOCKED` 时按这个顺序查：
 
 ### 1.3 打 tag 推 tag 触发 CI
 
-确认目标分支 HEAD 就是要发布的提交，然后：
+发版 PR 合并前重读基线。如果目标分支进了新改动，重新生成并复审。当前规则不会强制 head 跟上 main，发版维护者需做这项核对。
+
+合并后在目标分支检查确切提交的目录、版本、两份说明及待归集条目。切版后又有新变化合入时，先拉取 tag 确认版本尚未打标，再以新基准开一个发版补充 PR。版本及日期沿用原值，重新归集晚到条目、更新双语说明并走现有 CI 和审阅。已打标的版本使用下一版本修正。
+
+确认目标分支 HEAD 仍等于已复核的发布提交，再将 tag 指向该提交：
 
 ```bash
 git checkout release/v0.1 && git pull
-git tag v0.1.2
+git ls-remote origin refs/heads/release/v0.1
+node scripts/changelog.mjs check-tag --ref "$REVIEWED_SHA" --tag v0.1.2
+git tag v0.1.2 "$REVIEWED_SHA"
 git push origin v0.1.2
 ```
 
 tag ref 不在 branch protection 管辖内（仓库未配 tag protection rule），可直推。tag 一上 origin，[release.yml](../.github/workflows/release.yml) 立即：
 
-1. `release:verify` 校验 `package.json` 版本与 tag 名一致
+1. `release:verify` 校验版本与 tag 名。片段流程另在正式发布校验版本段、空未发布区、无待归集片段及双语说明
 2. 读 `docs/release-notes/v0.1.2.md` 填 Release body 与 `latest.json#notes`
 3. tauri-action 在 4 平台 runner 构建产物
 4. 创建 draft Release
@@ -319,7 +338,7 @@ download/
 
 ### 2.1 PR base 改为 main
 
-§1.1 的 `gh pr create --base` 从 `release/v0.1` 换成 `main`。分支名仍用 `chore/release-v0.2.0`。
+§1.1 的 `gh pr create --base` 从 `release/v0.1` 换成 `main`，生成日志使用的 `BASE` 也取核验过的 `origin/main`。分支名仍用 `chore/release-v0.2.0`。
 
 ### 2.2 tag 在 main HEAD 打
 
@@ -354,22 +373,22 @@ Rust PR/合并队列门禁使用 `ubuntu-latest`、`windows-latest`、`macos-15`
 
 ### 3.1 推荐节奏：按版本批量
 
-每发一版 patch 后立刻批量 cherry-pick 该版本全部 commit，N 个 fix 只开一个 PR：
+每发一版 patch 后选择需回移的修复，可合为一个 PR。跳过发版聚合、版本同步、双语说明和片段删除。已在目标线记录的等价修复只保留一份。若源提交带源 PR 的片段，将条目转入目标回移 PR 的片段并在 PR 描述注明原 PR。未启用片段的维护线沿用该线日志格式。
 
 ```bash
 # 列出 v0.1.1 → v0.1.2 之间 release/v0.1 上的所有 commit
 git log v0.1.1..v0.1.2 --oneline
 
-# 切 backport 分支并一次性 cherry-pick 整段
+# 切 backport 分支并 cherry-pick 审阅过的修复提交
 git checkout main && git pull
 git checkout -b backport/v0.1.2-to-main
-git cherry-pick v0.1.1..v0.1.2
+git cherry-pick <修复提交1> <修复提交2>
 
 # 解冲突（如有）后开 PR
 git push -u origin backport/v0.1.2-to-main
 gh pr create --base main \
   --title "backport: v0.1.2 fixes to main" \
-  --body "cherry-pick 自 release/v0.1，含 v0.1.1..v0.1.2 全部 commit"
+  --body "cherry-pick 自 release/v0.1，包含适用于 main 的修复"
 ```
 
 ### 3.2 跳过等价 commit
