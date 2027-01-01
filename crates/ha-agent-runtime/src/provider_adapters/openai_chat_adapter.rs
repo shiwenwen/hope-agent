@@ -699,6 +699,7 @@ async fn send_chat_request(
 ) -> Result<Option<reqwest::Response>> {
     let mut http_req = client
         .post(api_url)
+        .headers(crate::agent::config::app_title_headers(api_url))
         .header("Content-Type", "application/json");
     if !api_key.is_empty() {
         http_req = http_req.header("Authorization", format!("Bearer {}", api_key));

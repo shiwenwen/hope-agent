@@ -4236,6 +4236,10 @@
       "name": "Obscurify.ai",
       "description": "隐私优先 AI 网关，账号无需邮箱，200+ 模型"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "加密多模型路由，网关运行于可验证的机密计算环境，700+ 模型"
+    },
     "bf16": {
       "name": "bf16.ai",
       "description": "无审查开源模型推理 API，支持 1M 上下文与智能路由"

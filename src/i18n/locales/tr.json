@@ -4236,6 +4236,10 @@
       "name": "Obscurify.ai",
       "description": "Gizlilik odaklı yapay zekâ ağ geçidi, e-postasız hesaplar, 200+ model"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "Doğrulanabilir gizli bilişim ağ geçitlerinde çalışan şifreli çoklu model yönlendirici, 700+ model"
+    },
     "bf16": {
       "name": "bf16.ai",
       "description": "1M bağlam ve akıllı yönlendirmeye sahip sansürsüz açık ağırlıklı yapay zekâ API'si"

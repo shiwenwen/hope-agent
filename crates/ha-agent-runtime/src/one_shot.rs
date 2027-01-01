@@ -33,7 +33,7 @@ use summary_reasoning::apply_summary_reasoning;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use super::config::{build_api_url, CODEX_API_URL};
+use super::config::{app_title_headers, build_api_url, CODEX_API_URL};
 use super::errors::parse_error_response;
 use super::provider_adapters::anthropic_adapter::parse_anthropic_sse;
 use super::provider_adapters::codex_adapter::{
@@ -347,8 +347,12 @@ impl<'a> LlmApiAdapter for OpenAIChatAdapter<'a> {
         )?;
         let api_url = build_api_url(self.base_url, "/v1/chat/completions");
         let bearer = format!("Bearer {}", self.key);
-        let result =
-            send_json_request(client, &api_url, &body, &[("Authorization", &bearer)]).await?;
+        let title = app_title_headers(&api_url);
+        let mut headers = vec![("Authorization", bearer.as_str())];
+        for (name, value) in &title {
+            headers.push((name.as_str(), value.to_str()?));
+        }
+        let result = send_json_request(client, &api_url, &body, &headers).await?;
         Ok(OneShotResult {
             text: summary_text_only(&req, &result, extract_chat_text(&result)),
             usage: extract_openai_usage(&result),
@@ -381,6 +385,7 @@ impl<'a> LlmApiAdapter for OpenAIChatAdapter<'a> {
         let request_start = std::time::Instant::now();
         let resp = client
             .post(&api_url)
+            .headers(app_title_headers(&api_url))
             .header("content-type", "application/json")
             .header("Authorization", &bearer)
             .json(&body)
@@ -1148,6 +1153,166 @@ mod tests {
         assert_eq!(text["reasoning_effort"], "low");
     }
     use super::*;
+
+    /// The app title belongs to Chat requests. Conversation and one-shot calls
+    /// send real requests to the HTTPS host, which resolves to a loopback TLS
+    /// server here.
+    #[tokio::test]
+    async fn only_chat_requests_to_trustedrouter_carry_the_app_title() {
+        use crate::provider_adapters::{
+            anthropic_adapter::AnthropicStreamingAdapter,
+            openai_chat_adapter::OpenAIChatStreamingAdapter,
+            openai_responses_adapter::OpenAIResponsesStreamingAdapter, test_support::round_request,
+        };
+        use crate::streaming_adapter::StreamingChatAdapter;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio_rustls::rustls;
+        const HOST: &str = "api.trustedrouter.com";
+        const REFUSED: &[u8] =
+            b"HTTP/1.1 400 Bad Request\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+
+        let signed = rcgen::generate_simple_self_signed([HOST.to_string()]).unwrap();
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![signed.cert.der().clone()],
+            signed.key_pair.serialize_der().try_into().unwrap(),
+        )
+        .unwrap();
+        let tls = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .resolve(HOST, listener.local_addr().unwrap())
+            .danger_accept_invalid_certs(true)
+            .build()
+            .unwrap();
+
+        // Read one whole request, refuse it and return its lowercase head.
+        let receive = || async {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = tls.accept(socket).await.unwrap();
+            let mut bytes = Vec::new();
+            loop {
+                let mut chunk = [0; 2048];
+                let n = socket.read(&mut chunk).await.unwrap();
+                assert!(n > 0 && bytes.len() + n <= 65536);
+                bytes.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
+                let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let length: usize = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|value| value.trim().parse().ok())
+                    .unwrap();
+                if body.len() >= length {
+                    socket.write_all(REFUSED).await.unwrap();
+                    socket.shutdown().await.unwrap();
+                    return head.to_string();
+                }
+            }
+        };
+
+        let base_url = format!("https://{HOST}/v1");
+        let (api_key, base_url, model) = ("synthetic-key", base_url.as_str(), "synthetic-model");
+        let style = crate::provider::ThinkingStyle::Openai;
+        let cases: [(LlmProvider, Box<dyn StreamingChatAdapter>, &str, bool); 3] = [
+            (
+                LlmProvider::OpenAIChat {
+                    api_key: api_key.into(),
+                    base_url: base_url.into(),
+                    model: model.into(),
+                },
+                Box::new(OpenAIChatStreamingAdapter {
+                    api_key,
+                    base_url,
+                    model,
+                    thinking_style: &style,
+                    provider_config: None,
+                    vision_runtime_disabled: Arc::new(AtomicBool::new(false)),
+                    vision_notice_emitted: Arc::new(AtomicBool::new(false)),
+                    prepared_history_had_images: AtomicBool::new(false),
+                }),
+                "/v1/chat/completions",
+                true,
+            ),
+            (
+                LlmProvider::OpenAIResponses {
+                    api_key: api_key.into(),
+                    base_url: base_url.into(),
+                    model: model.into(),
+                },
+                Box::new(OpenAIResponsesStreamingAdapter {
+                    api_key,
+                    base_url,
+                    model,
+                    reasoning: None,
+                }),
+                "/v1/responses",
+                false,
+            ),
+            (
+                LlmProvider::Anthropic {
+                    api_key: api_key.into(),
+                    base_url: base_url.into(),
+                    model: model.into(),
+                    workspace_id: None,
+                },
+                Box::new(AnthropicStreamingAdapter {
+                    api_key,
+                    base_url,
+                    model,
+                    workspace_id: None,
+                }),
+                "/v1/messages",
+                false,
+            ),
+        ];
+        let history = [json!({"role": "user", "content": "hello"})];
+        let cancel = Arc::new(AtomicBool::new(false));
+        for (provider, adapter, path, titled) in &cases {
+            for call in ["conversation", "one-shot", "streamed one-shot"] {
+                let send = async {
+                    let req = OneShotRequest {
+                        instruction: "hello",
+                        max_tokens: 64,
+                        mode: OneShotMode::Bare,
+                        user_content: None,
+                    };
+                    match call {
+                        "conversation" => adapter
+                            .chat_round(&client, round_request(&history), &cancel, &|_| {})
+                            .await
+                            .is_err(),
+                        "one-shot" => Runtime.one_shot(provider, &client, req).await.is_err(),
+                        _ => Runtime
+                            .one_shot_stream(provider, &client, req, &cancel, &|_| {})
+                            .await
+                            .is_err(),
+                    }
+                };
+                let (refused, head) =
+                    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                        tokio::join!(send, receive())
+                    })
+                    .await
+                    .unwrap();
+                assert!(refused);
+                assert!(head.starts_with(&format!("post {path} ")), "{head}");
+                assert_eq!(
+                    head.contains("\r\nx-title: hope agent"),
+                    *titled,
+                    "{path}, {call}"
+                );
+            }
+        }
+    }
 
     fn native_summary_fork(
         format: ProviderFormat,

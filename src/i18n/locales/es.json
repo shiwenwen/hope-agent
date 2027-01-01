@@ -4236,6 +4236,10 @@
       "name": "Obscurify.ai",
       "description": "Pasarela de IA centrada en la privacidad, cuentas sin correo, más de 200 modelos"
     },
+    "trustedrouter": {
+      "name": "TrustedRouter",
+      "description": "Router multimodelo cifrado sobre pasarelas de computación confidencial verificables, más de 700 modelos"
+    },
     "bf16": {
       "name": "bf16.ai",
       "description": "API de modelos abiertos sin censura con contexto de 1M y enrutamiento inteligente"
