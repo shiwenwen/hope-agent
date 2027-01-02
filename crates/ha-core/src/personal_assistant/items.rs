@@ -862,7 +862,13 @@ impl SessionDB {
                 &target,
                 &instruction,
             )?;
-            checks::record_queued(&tx, &event, queued_at.timestamp(), early_source.is_some())?;
+            checks::record_queued(
+                &tx,
+                &event,
+                &item,
+                queued_at.timestamp(),
+                early_source.is_some(),
+            )?;
             tx.execute(
                 "UPDATE assistant_followups SET state='queued',request_id=?2 WHERE id=?1",
                 params![event, request],

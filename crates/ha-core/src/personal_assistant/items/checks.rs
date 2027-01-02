@@ -94,6 +94,7 @@ pub(super) const LAST_CHECK_JOIN: &str = "
 pub(super) fn record_queued(
     conn: &Connection,
     event: &str,
+    item: &str,
     queued_at: i64,
     source_changed: bool,
 ) -> Result<()> {
@@ -102,18 +103,23 @@ pub(super) fn record_queued(
     }
     // Capture the trigger while the binding is still present. Transitioning
     // the follow-up out of pending removes it in the same transaction.
+    // Ordinary automatic continuations also use the next: prefix. Use the
+    // same external-wait selection as the owner's next check.
     conn.execute(
-        "INSERT INTO assistant_last_checks(item_id,queued_at,trigger,source_id,source_revision)
-         SELECT f.item_id,?2,CASE
-             WHEN ?3 THEN 'file_change'
-             WHEN f.owner_requested_check=1 THEN 'manual'
-             WHEN f.owner_requested_check=0 THEN 'scheduled' END,
-             w.source_id,w.source_revision
-         FROM assistant_followups f LEFT JOIN assistant_check_sources w ON ?3 AND w.check_id=f.id
-         WHERE f.id=?1
-         ON CONFLICT(item_id) DO UPDATE SET queued_at=excluded.queued_at,
-             trigger=excluded.trigger,source_id=excluded.source_id,source_revision=excluded.source_revision",
-        params![event, queued_at, source_changed],
+        &format!(
+            "INSERT INTO assistant_last_checks(item_id,queued_at,trigger,source_id,source_revision)
+             SELECT i.id,?1,CASE
+                 WHEN ?3 THEN 'file_change'
+                 WHEN f.owner_requested_check=1 THEN 'manual'
+                 WHEN f.owner_requested_check=0 THEN 'scheduled' END,
+                 w.source_id,w.source_revision
+             FROM assistant_items i {NEXT_CHECK_JOIN}
+             LEFT JOIN assistant_check_sources w ON ?3 AND w.check_id=f.id
+             WHERE i.id=?4 AND f.id=?2
+             ON CONFLICT(item_id) DO UPDATE SET queued_at=excluded.queued_at,
+                 trigger=excluded.trigger,source_id=excluded.source_id,source_revision=excluded.source_revision"
+        ),
+        params![queued_at, event, source_changed, item],
     )?;
     Ok(())
 }
