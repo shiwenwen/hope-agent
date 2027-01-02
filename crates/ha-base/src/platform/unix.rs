@@ -701,9 +701,7 @@ where
 }
 
 fn write_replace(path: &Path, bytes: &[u8], mode: u32) -> super::SecureWriteOutcome {
-    write_replace_with_parent_sync(path, bytes, mode, |parent| {
-        fs::File::open(parent)?.sync_all()
-    })
+    write_replace_with_parent_sync(path, bytes, mode, super::sync_atomic_write_directory)
 }
 
 pub(super) fn write_secure_file_outcome(path: &Path, bytes: &[u8]) -> super::SecureWriteOutcome {
@@ -749,15 +747,11 @@ where
 /// Atomic write for user documents (knowledge-base notes): preserves the
 /// destination's existing permissions when present, else a regular-file default
 /// (0644) — unlike `write_secure_file`, which forces 0600 for secrets.
-pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn write_atomic_outcome(path: &Path, bytes: &[u8]) -> super::AtomicWriteOutcome {
     let mode = fs::metadata(path)
         .map(|m| m.permissions().mode() & 0o777)
         .unwrap_or(0o644);
-    match write_replace(path, bytes, mode) {
-        super::SecureWriteOutcome::Durable => Ok(()),
-        super::SecureWriteOutcome::PublishedButNotDurable(error)
-        | super::SecureWriteOutcome::NotPublished(error) => Err(error),
-    }
+    write_replace(path, bytes, mode)
 }
 
 pub(super) fn publish_dir_atomic(source: &Path, target: &Path) -> io::Result<()> {
