@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "1M 컨텍스트와 스마트 라우팅을 지원하는 무검열 오픈 웨이트 모델 API"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "여러 연구소의 모델을 제공하는 OpenAI 호환 API, 선불"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "오픈 소스 모델 추론(Anthropic 호환)"

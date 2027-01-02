@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "API inferens terbuka tanpa penapisan dengan konteks 1M dan penghalaan pintar"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "API serasi OpenAI untuk model daripada beberapa makmal, prabayar"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferens model sumber terbuka (serasi dengan Anthropic)"

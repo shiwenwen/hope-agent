@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "aiapi-network-template",
+      "type": "Added",
+      "text": "在服务商模板中添加 AI API (aiapi.network)。"
+    }
+  ]
+}

@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "無検閲オープンウェイトモデル推論 API、1M コンテキスト・スマートルーティング対応"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "複数のラボのモデルを使える OpenAI 互換 API（前払い）"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "オープンソースモデル推論（Anthropic 互換）"

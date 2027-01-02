@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "API mô hình trọng số mở không kiểm duyệt với ngữ cảnh 1M và định tuyến thông minh"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "API tương thích OpenAI cho mô hình của nhiều phòng nghiên cứu, trả trước"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Suy luận mô hình nguồn mở (tương thích Anthropic)"

@@ -581,4 +581,18 @@ describe("provider template lifecycle hygiene", () => {
     }
     expect(provider?.models.some((model) => model.id.includes("1017-exl3"))).toBe(false)
   })
+
+  it("offers AI API (aiapi.network) as an OpenAI Chat compatible gateway", () => {
+    const provider = PROVIDER_TEMPLATES.find((template) => template.key === "aiapi-network")
+    expect(provider).toMatchObject({
+      apiType: "openai-chat",
+      baseUrl: "https://api.aiapi.network/v1",
+      requiresApiKey: true,
+    })
+    expect(provider?.models.map((model) => model.id)).toEqual([
+      "gpt-6.1-terra",
+      "deepseek-v4.1-flash",
+      "glm-5.3-flash",
+    ])
+  })
 })
