@@ -1043,6 +1043,7 @@ impl SessionDB {
             .map(|mut item| {
                 // The model can read the plan, but owner controls stay in the UI.
                 item.pending_question = None;
+                item.last_check = None;
                 if let Some(check) = &mut item.next_check {
                     check.check_version = None;
                 }

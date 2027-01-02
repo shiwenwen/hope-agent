@@ -17,7 +17,10 @@ mod questions;
 mod receipts;
 pub use budget::{begin_model_budget, begin_tool_budget, check_execution, check_tool_capability};
 pub(crate) use budget::{bounded_auxiliary_call, custom_hooks_blocked, execution_scope};
-pub use checks::{AssistantCheckChange, AssistantCheckSource, AssistantCheckTime};
+pub use checks::{
+    AssistantCheckChange, AssistantCheckSource, AssistantCheckTime, AssistantCheckTrigger,
+    AssistantLastCheck,
+};
 pub use lifecycle::{cancel_item_work, stop_item, AssistantPendingWork};
 pub(crate) use provenance::{
     bind_source_with_conn, consume_source_with_conn, AssistantInjectionProof,
@@ -65,6 +68,8 @@ pub struct AssistantItem {
     pub waiting_for: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_check: Option<AssistantNextCheck>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_check: Option<AssistantLastCheck>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending_question: Option<crate::ask_user::AskUserQuestionGroup>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -520,6 +525,7 @@ fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AssistantItem> {
         completion_criteria: r.get(15)?,
         waiting_for: r.get(16)?,
         next_check,
+        last_check: checks::project_last_check(r)?,
         pending_question: None,
         report_style: if r.get(20)? {
             Some(AssistantItemReportStyle {
@@ -729,8 +735,8 @@ impl SessionDB {
             )?;
         }
         if let Some(next) = next.filter(|_| !repeated) {
-            tx.execute("INSERT INTO assistant_followups(id,item_id,item_revision,source_turn_id,instruction,due_at,check_version)
-                VALUES(?1,?2,?3,?4,?5,?6,lower(hex(randomblob(16)))) ON CONFLICT(id) DO NOTHING",
+            tx.execute("INSERT INTO assistant_followups(id,item_id,item_revision,source_turn_id,instruction,due_at,check_version,owner_requested_check)
+                VALUES(?1,?2,?3,?4,?5,?6,lower(hex(randomblob(16))),0) ON CONFLICT(id) DO NOTHING",
                 params![format!("next:{execution}"),item,revision,execution,next,
                     chrono::Utc::now().timestamp()+resume_after.unwrap_or(2)])?;
         }
@@ -777,8 +783,8 @@ impl SessionDB {
         };
         let mut count = 0;
         for (event, item, revision, next, early_source) in due {
-            if let Some(source) = early_source {
-                if !checks::source_can_advance(&tx, &source, now)? {
+            if let Some(source) = &early_source {
+                if !checks::source_can_advance(&tx, source, now)? {
                     continue;
                 }
             }
@@ -829,7 +835,8 @@ impl SessionDB {
                 break;
             }
             let request = uuid::Uuid::new_v4().to_string();
-            let now = chrono::Utc::now().to_rfc3339();
+            let queued_at = chrono::Utc::now();
+            let now = queued_at.to_rfc3339();
             let original: String = tx.query_row(
                 "SELECT r.instruction FROM assistant_items i
                 JOIN personal_assistant_requests r ON r.id=i.request_id WHERE i.id=?1",
@@ -854,6 +861,13 @@ impl SessionDB {
                 &request,
                 &target,
                 &instruction,
+            )?;
+            checks::record_queued(
+                &tx,
+                &event,
+                &item,
+                queued_at.timestamp(),
+                early_source.is_some(),
             )?;
             tx.execute(
                 "UPDATE assistant_followups SET state='queued',request_id=?2 WHERE id=?1",
@@ -886,13 +900,17 @@ impl SessionDB {
                  ORDER BY u.rowid DESC LIMIT 1
              ) END,
              f.due_at,f.instruction,f.check_version,
-             COALESCE(({STYLE_ELIGIBLE}),0),default_style.detailed,item_style.detailed,f.id
+             COALESCE(({STYLE_ELIGIBLE}),0),default_style.detailed,item_style.detailed,f.id,
+             {last_check_select}
              FROM assistant_items i
              JOIN personal_assistant_requests r ON r.id=i.request_id
              {STYLE_JOINS}
-             {}
+             {next_check_join}
+             {last_check_join}
              ORDER BY i.updated_at DESC,i.id LIMIT 200",
-            checks::NEXT_CHECK_JOIN
+            next_check_join = checks::NEXT_CHECK_JOIN,
+            last_check_select = checks::LAST_CHECK_SELECT,
+            last_check_join = checks::LAST_CHECK_JOIN,
         ))?;
         let rows = stmt
             .query_map([now], |row| {

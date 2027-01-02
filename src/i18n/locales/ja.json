@@ -13116,6 +13116,12 @@
       "finished": "終了"
     },
     "check": {
+      "lastQueued": "直近の確認のキュー登録",
+      "trigger": {
+        "scheduled": "予定時刻",
+        "manual": "手動リクエスト",
+        "fileChange": "共有ファイルの変更"
+      },
       "now": "今すぐ確認",
       "change": "時刻を変更",
       "localTime": "確認時刻（現地時間）",

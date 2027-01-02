@@ -13116,6 +13116,12 @@
       "finished": "Finished"
     },
     "check": {
+      "lastQueued": "Last check queued",
+      "trigger": {
+        "scheduled": "Scheduled time",
+        "manual": "Requested by you",
+        "fileChange": "Shared file changed"
+      },
       "now": "Check now",
       "change": "Change time",
       "localTime": "Check time (local)",

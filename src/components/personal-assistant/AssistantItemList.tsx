@@ -107,6 +107,8 @@ export function AssistantItemList({
         {group.map((item) => {
           const request = requests.get(item.requestId)
           const checkVersion = item.nextCheck?.checkVersion
+          const lastCheck = item.lastCheck
+          const queuedTime = lastCheck && new Date(lastCheck.queuedAt * 1000)
           const reportStyle = item.reportStyle
           const defaultReportStyle = reportStyle?.defaultStyle ?? "default"
           const continueButton = item.state === "waiting" && item.reason !== "needs_input" && (
@@ -177,6 +179,21 @@ export function AssistantItemList({
                       {new Date(item.nextCheck.dueAt * 1000).toLocaleString()}
                     </time>
                     <p className="whitespace-pre-wrap break-words">{item.nextCheck.instruction}</p>
+                  </dd>
+                </dl>
+              )}
+              {lastCheck && queuedTime && (
+                <dl className="mt-2">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    {t("personalAssistant.check.lastQueued")}
+                  </dt>
+                  <dd className="flex flex-wrap gap-x-2">
+                    <time dateTime={queuedTime.toISOString()}>{queuedTime.toLocaleString()}</time>
+                    {lastCheck.trigger && (
+                      <span className="text-muted-foreground">
+                        {t(`personalAssistant.check.trigger.${lastCheck.trigger}`)}
+                      </span>
+                    )}
                   </dd>
                 </dl>
               )}

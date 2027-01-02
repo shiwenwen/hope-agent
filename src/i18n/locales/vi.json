@@ -13116,6 +13116,12 @@
       "finished": "Đã kết thúc"
     },
     "check": {
+      "lastQueued": "Lần kiểm tra gần nhất được xếp hàng",
+      "trigger": {
+        "scheduled": "Theo lịch",
+        "manual": "Do bạn yêu cầu",
+        "fileChange": "Tệp chia sẻ đã thay đổi"
+      },
       "now": "Kiểm tra ngay",
       "change": "Đổi thời gian",
       "localTime": "Thời gian kiểm tra (giờ địa phương)",

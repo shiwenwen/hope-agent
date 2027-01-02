@@ -363,8 +363,10 @@ fn partial_report_enqueues_one_continuation_under_original_item() {
             .unwrap();
         assert_eq!(db.queue_assistant_followups().unwrap(), 1);
         assert_eq!(db.queue_assistant_followups().unwrap(), 0);
-        assert_eq!(db.list_assistant_items().unwrap().len(), 1);
-        assert_eq!(db.list_assistant_items().unwrap()[0].id, item);
+        let items = db.list_assistant_items().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, item);
+        assert!(items[0].last_check.is_none());
     });
 }
 
@@ -1565,8 +1567,87 @@ fn external_wait_survives_restart_and_runs_once_only_when_due() {
             .unwrap()
             .execute("UPDATE assistant_followups SET due_at=0", [])
             .unwrap();
+        assert!(reopened.list_assistant_items().unwrap()[0]
+            .last_check
+            .is_none());
         assert_eq!(reopened.queue_assistant_followups().unwrap(), 1);
         assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+        let mut receipt = reopened
+            .list_assistant_items()
+            .unwrap()
+            .pop()
+            .unwrap()
+            .last_check
+            .unwrap();
+        assert_eq!(receipt.trigger, Some(AssistantCheckTrigger::Scheduled));
+        assert!(receipt.queued_at > 0);
+        // Move the recorded time into the past to detect an overwrite even
+        // when both test runs reach the queue in the same clock second.
+        receipt.queued_at -= 60;
+        reopened
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE assistant_last_checks SET queued_at=?2 WHERE item_id=?1",
+                params![item, receipt.queued_at],
+            )
+            .unwrap();
+
+        let check_request = reopened
+            .list_personal_assistant_requests()
+            .unwrap()
+            .into_iter()
+            .find(|request| request.status == "queued")
+            .unwrap();
+        let home = reopened.ensure_personal_assistant_home().unwrap();
+        admit(&reopened, &home, &check_request, "review-turn").unwrap();
+        reopened
+            .create_assistant_work_stream(&CreateStreamRun {
+                run_id: "review-stream".into(),
+                session_id: "work".into(),
+                source: "session_tool".into(),
+                stream_id: Some("review-transport".into()),
+                turn_id: Some("review-turn".into()),
+                provider_shape: None,
+            })
+            .unwrap();
+        reopened
+            .report_assistant_item(
+                "work",
+                "review-stream",
+                "continue",
+                "CI passed, verifying the artifact",
+                Some("Inspect the local build artifact"),
+            )
+            .unwrap();
+        reopened
+            .conn
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "UPDATE chat_stream_runs SET status='committed' WHERE run_id='review-stream';
+                 UPDATE chat_turns SET status='completed' WHERE id='review-turn';",
+            )
+            .unwrap();
+        reopened.reconcile_personal_assistant_requests().unwrap();
+        reopened
+            .settle_assistant_execution("review-stream")
+            .unwrap();
+        reopened
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE assistant_followups SET due_at=0 WHERE id='next:review-stream'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(reopened.queue_assistant_followups().unwrap(), 1);
+        assert_eq!(
+            reopened.list_assistant_items().unwrap()[0].last_check,
+            Some(receipt)
+        );
     });
 }
 

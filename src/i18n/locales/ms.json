@@ -13116,6 +13116,12 @@
       "finished": "Selesai"
     },
     "check": {
+      "lastQueued": "Semakan terakhir dalam gilir",
+      "trigger": {
+        "scheduled": "Masa dijadualkan",
+        "manual": "Atas permintaan anda",
+        "fileChange": "Fail kongsi berubah"
+      },
       "now": "Semak sekarang",
       "change": "Ubah masa",
       "localTime": "Masa semakan (tempatan)",
