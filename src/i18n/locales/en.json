@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "Uncensored open-weight model API with 1M context and smart routing"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "OpenAI-compatible API for models from several labs, prepaid"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Open-source model inference (Anthropic compatible)"

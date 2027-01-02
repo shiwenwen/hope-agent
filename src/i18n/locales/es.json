@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "API de modelos abiertos sin censura con contexto de 1M y enrutamiento inteligente"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "API compatible con OpenAI para modelos de varios laboratorios, de prepago"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Inferencia de modelos de código abierto (compatible con Anthropic)"

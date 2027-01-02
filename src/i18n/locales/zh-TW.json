@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "無審查開源模型推理 API，支援 1M 上下文與智慧路由"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "多家實驗室模型的 OpenAI 相容 API，預付費"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "開源模型推理（相容 Anthropic）"

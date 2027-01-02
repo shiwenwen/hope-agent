@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "1M bağlam ve akıllı yönlendirmeye sahip sansürsüz açık ağırlıklı yapay zekâ API'si"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "Birden çok laboratuvarın modelleri için OpenAI uyumlu API, ön ödemeli"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "Açık kaynak model çıkarımı (Anthropic uyumlu)"

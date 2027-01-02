@@ -4240,6 +4240,10 @@
       "name": "bf16.ai",
       "description": "واجهة برمجة لنماذج مفتوحة الأوزان غير خاضعة للرقابة مع سياق 1M وتوجيه ذكي"
     },
+    "aiapi-network": {
+      "name": "AI API (aiapi.network)",
+      "description": "واجهة API متوافقة مع OpenAI لنماذج من عدة مختبرات، برصيد مدفوع مسبقًا"
+    },
     "synthetic": {
       "name": "Synthetic",
       "description": "استدلال للنماذج مفتوحة المصدر (متوافق مع Anthropic)"
