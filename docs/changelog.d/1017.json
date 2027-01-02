@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "assistant-last-external-check-queue",
+      "type": "Added",
+      "text": "个人助手的「事项」可以查看最近一次复查的入队时间，以及是按计划、手动请求还是共享文件变化触发。"
+    }
+  ]
+}
