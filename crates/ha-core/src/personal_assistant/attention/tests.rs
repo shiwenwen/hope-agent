@@ -1,5 +1,7 @@
 use super::*;
-use crate::personal_assistant::items::{AssistantCheckChange, AssistantCheckTime, AssistantItem};
+use crate::personal_assistant::items::{
+    AssistantCheckChange, AssistantCheckTime, AssistantCheckTrigger, AssistantItem,
+};
 use crate::personal_assistant::research::*;
 use crate::personal_assistant::tests::{
     admit as admit_item, input as item_input, seed_source, seed_target,
@@ -2094,6 +2096,29 @@ fn check_source_baseline_survives_restart_and_enqueues_the_original_plan_once() 
         assert!(!instruction.contains("Approval text must stay"));
         assert!(!instruction.contains("approval.md"));
         assert_eq!((grants, links), (0, 0));
+        let restarted = SessionDB::open(&path).unwrap();
+        let queued = restarted.list_assistant_items().unwrap().pop().unwrap();
+        assert!(queued.next_check.is_none());
+        let receipt = queued.last_check.unwrap();
+        assert_eq!(receipt.trigger, Some(AssistantCheckTrigger::FileChange));
+        assert!(receipt.queued_at >= now() - 60);
+        assert!(!restarted
+            .render_personal_assistant_receipts()
+            .unwrap()
+            .contains("lastCheck"));
+
+        restarted
+            .revoke_assistant_source(&shared.id, now())
+            .unwrap();
+        let hidden = restarted
+            .list_assistant_items()
+            .unwrap()
+            .pop()
+            .unwrap()
+            .last_check
+            .unwrap();
+        assert_eq!(hidden.queued_at, receipt.queued_at);
+        assert_eq!(hidden.trigger, None);
         assert!(claim_notice(&reopened, "desktop", now() + 61).is_none());
     });
 }
@@ -2140,8 +2165,17 @@ fn removing_or_revoking_a_check_source_preserves_the_scheduled_check() {
             edit_check_source(&revoked, AssistantCheckTime::Now {}),
         )
         .unwrap();
+        assert!(db.list_assistant_items().unwrap()[0].last_check.is_none());
         assert_eq!(db.queue_assistant_followups().unwrap(), 1);
         assert_eq!(db.queue_assistant_followups().unwrap(), 0);
+        assert_eq!(
+            db.list_assistant_items().unwrap()[0]
+                .last_check
+                .as_ref()
+                .unwrap()
+                .trigger,
+            Some(AssistantCheckTrigger::Manual)
+        );
     });
 }
 

@@ -13116,6 +13116,12 @@
       "finished": "종료됨"
     },
     "check": {
+      "lastQueued": "마지막 확인 대기열 등록",
+      "trigger": {
+        "scheduled": "예약 시간",
+        "manual": "사용자 요청",
+        "fileChange": "공유 파일 변경"
+      },
       "now": "지금 확인",
       "change": "시간 변경",
       "localTime": "확인 시간(현지 시간)",

@@ -1565,8 +1565,20 @@ fn external_wait_survives_restart_and_runs_once_only_when_due() {
             .unwrap()
             .execute("UPDATE assistant_followups SET due_at=0", [])
             .unwrap();
+        assert!(reopened.list_assistant_items().unwrap()[0]
+            .last_check
+            .is_none());
         assert_eq!(reopened.queue_assistant_followups().unwrap(), 1);
         assert_eq!(reopened.queue_assistant_followups().unwrap(), 0);
+        let receipt = reopened
+            .list_assistant_items()
+            .unwrap()
+            .pop()
+            .unwrap()
+            .last_check
+            .unwrap();
+        assert_eq!(receipt.trigger, Some(AssistantCheckTrigger::Scheduled));
+        assert!(receipt.queued_at > 0);
     });
 }
 

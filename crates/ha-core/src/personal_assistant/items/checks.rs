@@ -43,6 +43,81 @@ pub struct AssistantCheckSource {
     pub relative_path: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantLastCheck {
+    pub queued_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<AssistantCheckTrigger>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum AssistantCheckTrigger {
+    Scheduled,
+    Manual,
+    FileChange,
+}
+
+pub(super) fn project_last_check(
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<Option<AssistantLastCheck>> {
+    let Some(queued_at) = row.get::<_, Option<i64>>("last_check_queued_at")? else {
+        return Ok(None);
+    };
+    let trigger = match row
+        .get::<_, Option<String>>("last_check_trigger")?
+        .as_deref()
+    {
+        Some("scheduled") => Some(AssistantCheckTrigger::Scheduled),
+        Some("manual") => Some(AssistantCheckTrigger::Manual),
+        Some("file_change") => Some(AssistantCheckTrigger::FileChange),
+        _ => None,
+    };
+    Ok(Some(AssistantLastCheck { queued_at, trigger }))
+}
+
+pub(super) const LAST_CHECK_SELECT: &str = "
+    last_check.queued_at AS last_check_queued_at,
+    CASE WHEN last_check.trigger<>'file_change' OR last_check_source.id IS NOT NULL
+         THEN last_check.trigger END AS last_check_trigger";
+
+pub(super) const LAST_CHECK_JOIN: &str = "
+    LEFT JOIN assistant_last_checks last_check ON last_check.item_id=i.id
+    LEFT JOIN assistant_sources last_check_source
+        ON last_check_source.id=last_check.source_id
+        AND last_check_source.revision=last_check.source_revision
+        AND last_check_source.session_id=r.target_session_id
+        AND last_check_source.state='active' AND last_check_source.version IS NOT NULL
+        AND last_check_source.expires_at>?1";
+
+pub(super) fn record_queued(
+    conn: &Connection,
+    event: &str,
+    queued_at: i64,
+    source_changed: bool,
+) -> Result<()> {
+    if !event.starts_with("next:") {
+        return Ok(());
+    }
+    // Capture the trigger while the binding is still present. Transitioning
+    // the follow-up out of pending removes it in the same transaction.
+    conn.execute(
+        "INSERT INTO assistant_last_checks(item_id,queued_at,trigger,source_id,source_revision)
+         SELECT f.item_id,?2,CASE
+             WHEN ?3 THEN 'file_change'
+             WHEN f.owner_requested_check=1 THEN 'manual'
+             WHEN f.owner_requested_check=0 THEN 'scheduled' END,
+             w.source_id,w.source_revision
+         FROM assistant_followups f LEFT JOIN assistant_check_sources w ON ?3 AND w.check_id=f.id
+         WHERE f.id=?1
+         ON CONFLICT(item_id) DO UPDATE SET queued_at=excluded.queued_at,
+             trigger=excluded.trigger,source_id=excluded.source_id,source_revision=excluded.source_revision",
+        params![event, queued_at, source_changed],
+    )?;
+    Ok(())
+}
+
 // Both projection and mutation must select the same pending check. Owner
 // supplements, answers and internal continuations have independent lifecycles.
 pub(super) const NEXT_CHECK_JOIN: &str = "
@@ -66,6 +141,17 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
             [],
         )?;
     }
+    let has_owner_request: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('assistant_followups') WHERE name='owner_requested_check')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_owner_request {
+        conn.execute(
+            "ALTER TABLE assistant_followups ADD COLUMN owner_requested_check INTEGER",
+            [],
+        )?;
+    }
     // This also covers a database last used by an older client. Never rotate a
     // version on restart: only the owner changing the plan invalidates it.
     conn.execute(
@@ -79,6 +165,13 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
             source_id TEXT NOT NULL REFERENCES assistant_sources(id) ON DELETE CASCADE,
             source_revision INTEGER NOT NULL,
             baseline_version TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS assistant_last_checks(
+            item_id TEXT PRIMARY KEY REFERENCES assistant_items(id) ON DELETE CASCADE,
+            queued_at INTEGER NOT NULL,
+            trigger TEXT CHECK(trigger IN('scheduled','manual','file_change')),
+            source_id TEXT REFERENCES assistant_sources(id) ON DELETE SET NULL,
+            source_revision INTEGER
         );
         CREATE TRIGGER IF NOT EXISTS assistant_clear_inactive_check_source
             AFTER UPDATE OF state ON assistant_followups WHEN NEW.state<>'pending'
@@ -155,10 +248,12 @@ impl SessionDB {
         if needs_owner_input(&tx, id)? {
             bail!(AssistantError::Conflict);
         }
-        let due_at = match change.when {
-            AssistantCheckTime::Now {} if old_due > now => now,
+        let (due_at, owner_requested) = match change.when {
+            AssistantCheckTime::Now {} if old_due > now => (now, Some(true)),
             AssistantCheckTime::Now {} => bail!(AssistantError::Conflict),
-            AssistantCheckTime::At { due_at } if due_at > now && due_at < expires_at => due_at,
+            AssistantCheckTime::At { due_at } if due_at > now && due_at < expires_at => {
+                (due_at, Some(false))
+            }
             AssistantCheckTime::At { .. } => bail!(AssistantError::InvalidInput),
             AssistantCheckTime::OnSourceChange {
                 source_id,
@@ -178,7 +273,7 @@ impl SessionDB {
                 if changed != 1 {
                     bail!(AssistantError::Conflict);
                 }
-                old_due
+                (old_due, None)
             }
             AssistantCheckTime::OnSourceChange { .. } => bail!(AssistantError::Conflict),
             AssistantCheckTime::ClearSource {} => {
@@ -186,14 +281,15 @@ impl SessionDB {
                     "DELETE FROM assistant_check_sources WHERE check_id=?1",
                     [&event],
                 )?;
-                old_due
+                (old_due, None)
             }
         };
         // A version belongs to one edit, even if the time is later moved back.
         let changed = tx.execute(
-            "UPDATE assistant_followups SET due_at=?2,check_version=lower(hex(randomblob(16)))
+            "UPDATE assistant_followups SET due_at=?2,check_version=lower(hex(randomblob(16))),
+             owner_requested_check=COALESCE(?4,owner_requested_check)
              WHERE id=?1 AND state='pending' AND check_version=?3",
-            params![event, due_at, change.check_version],
+            params![event, due_at, change.check_version, owner_requested],
         )?;
         if changed != 1 {
             bail!(AssistantError::Conflict);

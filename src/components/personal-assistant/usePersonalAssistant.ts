@@ -59,6 +59,7 @@ export interface AssistantItem {
     sourceOptions?: AssistantCheckSource[]
     linkedSourceId?: string
   }
+  lastCheck?: { queuedAt: number; trigger?: "scheduled" | "manual" | "fileChange" }
   pendingQuestion?: AskUserQuestionGroup
   reportStyle?: { defaultStyle: AssistantReportStyle; overrideStyle: AssistantReportStyle }
 }

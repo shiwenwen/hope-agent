@@ -13116,6 +13116,12 @@
       "finished": "Concluídas"
     },
     "check": {
+      "lastQueued": "Última verificação enfileirada",
+      "trigger": {
+        "scheduled": "Horário programado",
+        "manual": "A seu pedido",
+        "fileChange": "O arquivo compartilhado mudou"
+      },
       "now": "Verificar agora",
       "change": "Alterar horário",
       "localTime": "Horário da verificação (local)",

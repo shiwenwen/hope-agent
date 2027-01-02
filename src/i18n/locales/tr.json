@@ -13116,6 +13116,12 @@
       "finished": "Sona erenler"
     },
     "check": {
+      "lastQueued": "Sıraya alınan son kontrol",
+      "trigger": {
+        "scheduled": "Planlanan saat",
+        "manual": "İsteğiniz üzerine",
+        "fileChange": "Paylaşılan dosya değişti"
+      },
       "now": "Şimdi kontrol et",
       "change": "Zamanı değiştir",
       "localTime": "Kontrol zamanı (yerel)",

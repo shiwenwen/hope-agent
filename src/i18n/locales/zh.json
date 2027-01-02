@@ -13116,6 +13116,12 @@
       "finished": "已结束"
     },
     "check": {
+      "lastQueued": "最近一次复查入队",
+      "trigger": {
+        "scheduled": "按计划时间",
+        "manual": "你请求了现在复查",
+        "fileChange": "共享文件内容变化"
+      },
       "now": "现在复查",
       "change": "调整时间",
       "localTime": "复查时间（本地时间）",

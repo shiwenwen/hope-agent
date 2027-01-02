@@ -333,6 +333,8 @@ In Assistant settings → Proactive help, share a text file inside a work chat�
 
 If an assignment depends on a shared file in the same work conversation, enable proactive discovery and choose the file under **Early check trigger** in **Scheduled checks**. Hope brings the check forward after it observes new file contents. The scheduled time still applies if an early check does not start. Choose **Scheduled time only** or revoke sharing to remove the early trigger. The choice applies to this check only.
 
+After a check is queued, open the same item and find **Last check queued**. It shows when Hope queued it and whether it was scheduled, requested by you, or triggered by a shared file change. You can still see the queue time after revoking the share. Look for the result in the item’s updates.
+
 Findings appear as compact updates in Hope. Expand one for facts, inference, uncertainty, options and source lines, or ask a follow-up within the card. That question uses only the finding’s currently authorized sources. Revoking any input invalidates its findings and follow-ups; private material is not copied into ordinary chat history, memory or work IM. Explicitly delegate an option when you want it executed; normal approvals still apply. Pausing Hope stops current delegated work; delegate again after resuming. Work waiting on an external result can schedule a later check, while a question waiting for you never treats a timer as your answer.
 
 
